@@ -20,6 +20,7 @@ import { CameraSources } from "./CameraSources";
 import { DeckLibrary } from "./DeckLibrary";
 import { ImportDialog } from "./ImportDialog";
 import { MediaThumb } from "./MediaThumb";
+import { onThumbs, thumbBacklog } from "../lib/thumbs";
 
 type Filter = "all" | "image" | "video" | "audio" | "presentations" | "stock" | "camera" | "slides";
 
@@ -92,6 +93,8 @@ export function MediaView() {
   const [view, setView] = useState(savedView);
   const [importOpen, setImportOpen] = useState(false);
   const grid = useRef<HTMLDivElement>(null);
+  const [backlog, setBacklog] = useState(thumbBacklog());
+  useEffect(() => onThumbs(() => setBacklog(thumbBacklog())), []);
   const [viewOpen, setViewOpen] = useState(false);
   const [viewAt, setViewAt] = useState({ top: 0, right: 0 });
   const viewBox = useRef<HTMLDivElement>(null);
@@ -362,6 +365,7 @@ export function MediaView() {
           </button>
         ) : (
           <div ref={grid} className="flex-1 overflow-y-auto p-4">
+            {backlog > 1 && <p role="status" className="mb-2 text-[12px] text-ink-faint">Preparing small pictures so this page loads fast from now on ({backlog} left). This is done once.</p>}
             <div className="grid gap-3" style={{ gridTemplateColumns: `repeat(auto-fill, minmax(${view.thumb}px, 1fr))` }}>
               {shown.map((item) => {
                 const on = item.id === selectedId;

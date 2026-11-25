@@ -52,6 +52,10 @@ pub struct ImportSource {
     pub decks: Vec<String>,
     /// Pictures kept inside EasyWorship 2009's own database (its backgrounds), by name.
     pub backgrounds: Vec<String>,
+    /// Files EasyWorship has that are there but in a type WorshipHQ Live can't play yet (WMV, AVI, MPG…).
+    pub unplayable: Vec<String>,
+    /// Files EasyWorship lists that are no longer where it says (moved, deleted, on a drive that isn't plugged in).
+    pub gone: Vec<String>,
     /// The EasyWorship profile it came from (a .ewp file).
     pub profile: Option<String>,
     /// A profile whose folder isn't on this computer: where it should be.
@@ -59,7 +63,7 @@ pub struct ImportSource {
 }
 
 fn source(kind: &str, name: String, path: &Path) -> ImportSource {
-    ImportSource { kind: kind.into(), name, path: path.to_string_lossy().into(), media: vec![], files: vec![], decks: vec![], backgrounds: vec![], profile: None, missing: None }
+    ImportSource { kind: kind.into(), name, path: path.to_string_lossy().into(), media: vec![], files: vec![], decks: vec![], backgrounds: vec![], unplayable: vec![], gone: vec![], profile: None, missing: None }
 }
 
 const DECK_FILES: &[&str] = &["ppt", "pptx", "pps", "ppsx", "pdf"];
@@ -70,17 +74,29 @@ pub fn easyworship_folder(p: &Path, label: &str) -> Vec<ImportSource> {
     // them. (SharedMedia is EasyWorship's own built-in backgrounds, not yours.)
     let mut found: Vec<PathBuf> = Vec::new();
     let mut links: Vec<PathBuf> = Vec::new();
+    let every: Vec<&str> = MEDIA_FILES.iter().chain(OTHER_MEDIA.iter()).copied().collect();
     for f in ["Images", "Videos", "Audio"] {
         let dir = p.join("Resources").join(f);
-        walk(&dir, 3, &mut found, MEDIA_FILES);
+        walk(&dir, 3, &mut found, &every);
         walk(&dir, 3, &mut links, &["lnk"]);
     }
     found.extend(linked_media(p, &links));
     let mut seen = std::collections::HashSet::new();
     found.retain(|f| seen.insert(f.to_string_lossy().to_lowercase()));
+    // Sorted: what can be brought over, what can't be played yet, and what isn't there any more.
+    let mut playable: Vec<PathBuf> = Vec::new();
+    let (mut unplayable, mut gone): (Vec<PathBuf>, Vec<PathBuf>) = (Vec::new(), Vec::new());
+    for f in found {
+        let x = f.extension().and_then(|x| x.to_str()).unwrap_or("").to_lowercase();
+        let ok = MEDIA_FILES.contains(&x.as_str());
+        if !ok && !OTHER_MEDIA.contains(&x.as_str()) { continue; }
+        if !f.is_file() { gone.push(f); } else if ok { playable.push(f); } else { unplayable.push(f); }
+    }
+    let found = playable;
     let mut decks = Vec::new();
     walk(&p.join("Resources").join("Presentations"), 3, &mut decks, DECK_FILES);
     let (mut media, mut decks) = (strings(found), strings(decks));
+    let (mut unplayable, mut gone) = (strings(unplayable), strings(gone));
     let mut out = Vec::new();
     for (data, version) in [(p.join("v6.1\\Databases\\Data"), "6/7"), (p.join("Databases\\Data"), "2009")] {
         if !has_songs(&data) {
@@ -89,19 +105,52 @@ pub fn easyworship_folder(p: &Path, label: &str) -> Vec<ImportSource> {
         let mut s = source("easyworship", format!("EasyWorship {version}{label}"), &data);
         s.media = std::mem::take(&mut media);
         s.decks = std::mem::take(&mut decks);
+        s.unplayable = std::mem::take(&mut unplayable);
+        s.gone = std::mem::take(&mut gone);
         if version == "2009" {
             s.backgrounds = background_names(&data);
         }
         out.push(s);
     }
     // Media without songs.
-    if !media.is_empty() || !decks.is_empty() {
+    if !media.is_empty() || !decks.is_empty() || !unplayable.is_empty() || !gone.is_empty() {
         let mut s = source("easyworship", format!("EasyWorship{label}"), p);
         s.media = media;
         s.decks = decks;
+        s.unplayable = unplayable;
+        s.gone = gone;
         out.push(s);
     }
     out
+}
+
+/// Looks for files by name in a folder (and the folders in it): for files EasyWorship lists that are no longer where it
+/// says. Returns the full path of the first match of each name.
+pub fn find_files(folder: &str, names: &[String]) -> Vec<String> {
+    let want: std::collections::HashSet<String> = names.iter().map(|n| n.to_lowercase()).collect();
+    let mut found: std::collections::HashMap<String, String> = std::collections::HashMap::new();
+    let mut seen = 0usize;
+    let mut stack = vec![(PathBuf::from(folder), 0usize)];
+    while let Some((dir, depth)) = stack.pop() {
+        let Ok(list) = std::fs::read_dir(&dir) else { continue };
+        for entry in list.flatten() {
+            seen += 1;
+            if seen > 400_000 || found.len() == want.len() {
+                return found.into_values().collect();
+            }
+            let path = entry.path();
+            if path.is_dir() {
+                if depth < 12 {
+                    stack.push((path, depth + 1));
+                }
+            } else if let Some(name) = path.file_name().and_then(|n| n.to_str()).map(|n| n.to_lowercase()) {
+                if want.contains(&name) && !found.contains_key(&name) {
+                    found.insert(name, path.to_string_lossy().to_string());
+                }
+            }
+        }
+    }
+    found.into_values().collect()
 }
 
 /// Shortcuts (.lnk) → the files they point to, all at once.
@@ -153,7 +202,13 @@ fn linked_media(p: &Path, links: &[PathBuf]) -> Vec<PathBuf> {
             }
         }
     }
-    out.retain(|f| f.is_file() && f.extension().and_then(|x| x.to_str()).is_some_and(|x| MEDIA_FILES.contains(&x.to_lowercase().as_str())));
+    // EasyWorship 2009 keeps the full path of every video it has used.
+    let videos = p.join("Databases\\Data\\VideoThumbnails.DB");
+    if videos.exists() {
+        if let Ok(rows) = crate::paradox::read_table(&videos) {
+            out.extend(rows.iter().filter_map(|r| r.get("FileName")).filter(|n| !n.trim().is_empty()).map(PathBuf::from));
+        }
+    }
     out
 }
 
@@ -274,6 +329,8 @@ fn walk(dir: &Path, depth: usize, out: &mut Vec<PathBuf>, ext: &[&str]) {
     }
 }
 const SONG_FILES: &[&str] = &["show", "pro", "pro6", "pro5", "xml", "cho", "crd", "chopro", "chordpro", "sng", "usr", "txt", "vpagd", "json"];
+/// Video and sound types the browser engine inside the app can't play.
+const OTHER_MEDIA: &[&str] = &["wmv", "avi", "mpg", "mpeg", "mkv", "flv", "3gp", "mts", "m2ts", "ts", "vob", "asf", "divx", "mod", "wma", "aiff", "aif", "mid", "midi"];
 const MEDIA_FILES: &[&str] = &["jpg", "jpeg", "png", "bmp", "gif", "webp", "mp4", "m4v", "mov", "webm", "mp3", "wav", "m4a"];
 fn strings(v: Vec<PathBuf>) -> Vec<String> {
     v.into_iter().map(|p| p.to_string_lossy().to_string()).collect()
@@ -481,7 +538,7 @@ mod tests {
     fn profile() {
         for f in std::env::var("EWP").unwrap_or_default().split(';').filter(|f| !f.is_empty()) {
             for s in super::easyworship_profile(std::path::Path::new(f)).unwrap() {
-                println!("{} | {} | media {} {:?} decks {} backgrounds {} | missing {:?} | songs {:?}", s.name, s.path, s.media.len(), s.media.iter().take(8).collect::<Vec<_>>(), s.decks.len(), s.backgrounds.len(), s.missing, super::import_easyworship(&s.path).map(|x| x.len()).ok());
+                println!("{} | {} | media {} {:?} decks {} backgrounds {} unplayable {} gone {:?} | missing {:?} | songs {:?}", s.name, s.path, s.media.len(), s.media.iter().take(8).collect::<Vec<_>>(), s.decks.len(), s.backgrounds.len(), s.unplayable.len(), s.gone, s.missing, super::import_easyworship(&s.path).map(|x| x.len()).ok());
             }
         }
         for s in super::find_import_sources() { println!("FOUND {} | {} | missing {:?}", s.name, s.path, s.missing); }

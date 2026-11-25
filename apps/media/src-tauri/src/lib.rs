@@ -443,6 +443,11 @@ async fn easyworship_backgrounds(app: tauri::AppHandle, folder: String, names: V
 }
 
 #[tauri::command]
+async fn find_files(folder: String, names: Vec<String>) -> Vec<String> {
+    extras::find_files(&folder, &names)
+}
+
+#[tauri::command]
 async fn read_text_files(paths: Vec<String>) -> Result<Vec<extras::TextFile>, String> {
     extras::read_text_files(paths)
 }
@@ -941,6 +946,7 @@ pub fn run() {
             easyworship_profile,
             easyworship_in,
             easyworship_backgrounds,
+            find_files,
             phone_start,
             phone_stop,
             phone_state,

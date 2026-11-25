@@ -41,14 +41,22 @@ const hash = (s: string) => { let h = 0x811c9dc5; for (let i = 0; i < s.length; 
 /* One at a time, with a short rest between, so playing a video or moving slides is never held up by it. */
 const queue: (() => Promise<void>)[] = [];
 let running = false;
+const listeners = new Set<() => void>();
+const tell = () => listeners.forEach((f) => f());
+/** How many thumbnails are still being made (for the "preparing" note). */
+export const thumbBacklog = () => queue.length + (running ? 1 : 0);
+export const onThumbs = (f: () => void) => { listeners.add(f); return () => { listeners.delete(f); }; };
 async function pump() {
   if (running) return;
   running = true;
+  tell();
   while (queue.length) {
     await queue.shift()!();
+    tell();
     await new Promise((r) => setTimeout(r, 40));
   }
   running = false;
+  tell();
 }
 
 const wait = <T,>(p: Promise<T>, ms: number) => Promise.race([p, new Promise<never>((_, no) => setTimeout(() => no(new Error("too slow")), ms))]);

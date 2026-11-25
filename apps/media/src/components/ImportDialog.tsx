@@ -14,6 +14,10 @@ interface Source {
   kind: "easyworship" | "openlp" | "files"; name: string; path: string; media: string[]; files: string[]; decks: string[];
   /** EasyWorship 2009's own backgrounds, by name. */
   backgrounds?: string[];
+  /** Files that are there but of a type Live can't play yet (WMV, AVI, MPG…). */
+  unplayable?: string[];
+  /** Files EasyWorship lists that aren't where it says. */
+  gone?: string[];
   /** The EasyWorship profile (.ewp) it came from. */
   profile?: string | null;
   /** A profile whose folder isn't on this computer: where it should be. */
@@ -31,6 +35,14 @@ const ext = (p: string) => (/\.([a-z0-9]+)$/i.exec(fileName(p))?.[1] ?? "").toLo
 const bare = (p: string) => fileName(p).replace(/\.[^.]+$/, "");
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 const blank = { media: [], files: [], decks: [] };
+const PLAYABLE = /\.(jpe?g|png|bmp|gif|webp|mp4|m4v|mov|webm|mp3|wav|m4a)$/i;
+const CANT_PLAY = /\.(wmv|avi|mpe?g|mkv|flv|3gp|mts|m2ts|ts|vob|asf|divx|mod|wma|aiff?|midi?)$/i;
+/** "56 mp4, 159 wmv": how many of each kind. */
+const kinds = (list: string[]) => {
+  const n = new Map<string, number>();
+  for (const f of list) { const k = (/\.([a-z0-9]+)$/i.exec(f)?.[1] ?? "other").toUpperCase(); n.set(k, (n.get(k) ?? 0) + 1); }
+  return [...n].sort((a, b) => b[1] - a[1]).map(([k, c]) => `${c} ${k}`).join(", ");
+};
 
 async function readFiles(paths: string[]): Promise<Song[]> {
   const out: Song[] = [];
@@ -128,7 +140,7 @@ export function ImportDialog({ onClose, openProfile = false }: { onClose: () => 
     const next: Found[] = [];
     for (const s of list) {
       const f = await look(s);
-      if (f.s.missing || groupsOf(f).length) next.push(f);
+      if (f.s.missing || groupsOf(f).length || f.s.gone?.length || f.s.unplayable?.length) next.push(f);
     }
     setOff((o) => {
       const n = new Set(o);
@@ -167,6 +179,28 @@ export function ImportDialog({ onClose, openProfile = false }: { onClose: () => 
     await reading(async () => {
       const got = await add(await call<Source[]>("easyworship_profile", { path: String(picked) }), true);
       if (!got.length) setError("That profile's folder is here, but it has no songs or media in it.");
+    });
+  }
+
+  /** Files EasyWorship lists that aren't where it says: look for them by name in a folder the person chooses. */
+  async function findMissing(f: Found) {
+    const names = [...new Set((f.s.gone ?? []).map(fileName))];
+    const picked = await pickPath({ directory: true, title: "Choose a folder to look in (it can have other folders inside)" });
+    if (!picked) return;
+    await reading(async () => {
+      setBusy("Looking for them…");
+      const hits = await call<string[]>("find_files", { folder: String(picked), names });
+      const byName = new Map(hits.map((h) => [fileName(h).toLowerCase(), h]));
+      const now = (f.s.gone ?? []).filter((g) => byName.has(fileName(g).toLowerCase()));
+      if (!now.length) { setError(`None of the ${names.length} missing files are in that folder.`); return; }
+      const paths = now.map((g) => byName.get(fileName(g).toLowerCase())!);
+      const s: Source = {
+        ...f.s,
+        media: [...(f.s.media ?? []), ...paths.filter((p) => PLAYABLE.test(p))],
+        unplayable: [...(f.s.unplayable ?? []), ...paths.filter((p) => CANT_PLAY.test(p))],
+        gone: (f.s.gone ?? []).filter((g) => !byName.has(fileName(g).toLowerCase())),
+      };
+      setFound((l) => (l ?? []).map((x) => (x.s.path === f.s.path && x.s.name === f.s.name ? { ...x, s } : x)));
     });
   }
 
@@ -265,6 +299,23 @@ export function ImportDialog({ onClose, openProfile = false }: { onClose: () => 
                   <span className="mt-1 block break-all font-mono text-[12px] text-ink-muted">{f.s.missing}</span>
                   <span className="mt-1 block">Open it on the EasyWorship computer, or plug in or copy that folder and press Find the folder.</span>
                   <button onClick={() => findFolder(f)} disabled={!!busy} className="mt-2 flex h-9 items-center gap-2 rounded-lg border border-line-bright bg-surface-2 px-3 font-semibold hover:bg-surface-4"><FolderOpen className="size-4" /> Find the folder…</button>
+                </div>
+              )}
+              {f && ((f.s.gone?.length ?? 0) > 0 || (f.s.unplayable?.length ?? 0) > 0) && (
+                <div className="my-1 grid gap-2 rounded-xl bg-surface-4/60 p-3 text-[13px] text-ink">
+                  {(f.s.unplayable?.length ?? 0) > 0 && (
+                    <div>
+                      <p><b>{plural(f.s.unplayable!.length, "file")} can't be played by Live yet</b> ({kinds(f.s.unplayable!)}). These older video types need to be converted to MP4 first.</p>
+                      <details className="mt-1 text-[12px] text-ink-muted"><summary className="cursor-pointer font-semibold">Which ones</summary><p className="mt-1 max-h-32 overflow-y-auto break-all">{f.s.unplayable!.slice(0, 200).map(fileName).join(" · ")}</p></details>
+                    </div>
+                  )}
+                  {(f.s.gone?.length ?? 0) > 0 && (
+                    <div>
+                      <p><b>{plural(f.s.gone!.length, "file")} EasyWorship lists aren't on this computer</b> ({kinds(f.s.gone!)}). EasyWorship only remembers where they were; they stay on the computer it was used on, or were moved or deleted.</p>
+                      <details className="mt-1 text-[12px] text-ink-muted"><summary className="cursor-pointer font-semibold">Which ones</summary><p className="mt-1 max-h-32 overflow-y-auto break-all">{f.s.gone!.slice(0, 200).map(fileName).join(" · ")}</p></details>
+                      <button onClick={() => findMissing(f)} disabled={!!busy} className="mt-2 flex h-9 items-center gap-2 rounded-lg border border-line-bright bg-surface-2 px-3 font-semibold hover:bg-surface-4 disabled:opacity-40"><FolderOpen className="size-4" /> Look for them in a folder…</button>
+                    </div>
+                  )}
                 </div>
               )}
               {groups.map((g) => {
