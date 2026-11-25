@@ -50,6 +50,8 @@ pub struct ImportSource {
     pub files: Vec<String>,
     /// PowerPoint and PDF files.
     pub decks: Vec<String>,
+    /// Pictures kept inside EasyWorship 2009's own database (its backgrounds), by name.
+    pub backgrounds: Vec<String>,
     /// The EasyWorship profile it came from (a .ewp file).
     pub profile: Option<String>,
     /// A profile whose folder isn't on this computer: where it should be.
@@ -57,17 +59,25 @@ pub struct ImportSource {
 }
 
 fn source(kind: &str, name: String, path: &Path) -> ImportSource {
-    ImportSource { kind: kind.into(), name, path: path.to_string_lossy().into(), media: vec![], files: vec![], decks: vec![], profile: None, missing: None }
+    ImportSource { kind: kind.into(), name, path: path.to_string_lossy().into(), media: vec![], files: vec![], decks: vec![], backgrounds: vec![], profile: None, missing: None }
 }
 
 const DECK_FILES: &[&str] = &["ppt", "pptx", "pps", "ppsx", "pdf"];
 
 /// What is in one EasyWorship data folder (the one with Databases, Resources and v6.1 in it).
 pub fn easyworship_folder(p: &Path, label: &str) -> Vec<ImportSource> {
-    let mut found = Vec::new();
-    for f in ["Images", "Videos", "Audio", "SharedMedia"] {
-        walk(&p.join("Resources").join(f), 3, &mut found, MEDIA_FILES);
+    // What was added in EasyWorship: files in its own folders, shortcuts to files kept elsewhere, and (6/7) its list of
+    // them. (SharedMedia is EasyWorship's own built-in backgrounds, not yours.)
+    let mut found: Vec<PathBuf> = Vec::new();
+    let mut links: Vec<PathBuf> = Vec::new();
+    for f in ["Images", "Videos", "Audio"] {
+        let dir = p.join("Resources").join(f);
+        walk(&dir, 3, &mut found, MEDIA_FILES);
+        walk(&dir, 3, &mut links, &["lnk"]);
     }
+    found.extend(linked_media(p, &links));
+    let mut seen = std::collections::HashSet::new();
+    found.retain(|f| seen.insert(f.to_string_lossy().to_lowercase()));
     let mut decks = Vec::new();
     walk(&p.join("Resources").join("Presentations"), 3, &mut decks, DECK_FILES);
     let (mut media, mut decks) = (strings(found), strings(decks));
@@ -79,6 +89,9 @@ pub fn easyworship_folder(p: &Path, label: &str) -> Vec<ImportSource> {
         let mut s = source("easyworship", format!("EasyWorship {version}{label}"), &data);
         s.media = std::mem::take(&mut media);
         s.decks = std::mem::take(&mut decks);
+        if version == "2009" {
+            s.backgrounds = background_names(&data);
+        }
         out.push(s);
     }
     // Media without songs.
@@ -89,6 +102,92 @@ pub fn easyworship_folder(p: &Path, label: &str) -> Vec<ImportSource> {
         out.push(s);
     }
     out
+}
+
+/// Shortcuts (.lnk) → the files they point to, all at once.
+fn resolve_links(links: &[PathBuf]) -> Vec<PathBuf> {
+    if links.is_empty() {
+        return vec![];
+    }
+    let list = std::env::temp_dir().join("worshiphq-links.txt");
+    let text = links.iter().map(|p| p.to_string_lossy().to_string()).collect::<Vec<_>>().join("\n");
+    if std::fs::write(&list, text).is_err() {
+        return vec![];
+    }
+    let script = format!(
+        "[Console]::OutputEncoding=[Text.Encoding]::UTF8; $s=New-Object -ComObject WScript.Shell; Get-Content -LiteralPath '{}' -Encoding UTF8 | ForEach-Object {{ try {{ $s.CreateShortcut($_).TargetPath }} catch {{}} }}",
+        list.to_string_lossy().replace('\'', "''")
+    );
+    let mut cmd = std::process::Command::new("powershell.exe");
+    cmd.args(["-NoProfile", "-NonInteractive", "-Command", &script]);
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        cmd.creation_flags(0x0800_0000);
+    }
+    let out = cmd.output().ok();
+    let _ = std::fs::remove_file(&list);
+    out.map(|o| String::from_utf8_lossy(&o.stdout).lines().map(|l| l.trim()).filter(|l| !l.is_empty()).map(PathBuf::from).collect()).unwrap_or_default()
+}
+
+/// The pictures, videos and sounds EasyWorship was given, wherever they are (only those still there).
+fn linked_media(p: &Path, links: &[PathBuf]) -> Vec<PathBuf> {
+    let mut out = resolve_links(links);
+    let db = p.join("v6.1\\Databases\\Data\\Media.db");
+    if db.exists() {
+        if let Ok(c) = Connection::open_with_flags(&db, OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX) {
+            if let Ok(mut st) = c.prepare("SELECT COALESCE(path,''), COALESCE(filename,'') FROM media") {
+                let rows: Vec<(String, String)> = match st.query_map([], |r| Ok((r.get(0)?, r.get(1)?))) { Ok(it) => it.flatten().collect(), Err(_) => vec![] };
+                for (dir, name) in rows {
+                    if name.is_empty() {
+                        continue;
+                    }
+                    let base = match dir.to_lowercase().as_str() {
+                        "<images>" => p.join("Resources\\Images"),
+                        "<videos>" => p.join("Resources\\Videos"),
+                        "<audio>" => p.join("Resources\\Audio"),
+                        _ => PathBuf::from(&dir),
+                    };
+                    out.push(base.join(name));
+                }
+            }
+        }
+    }
+    out.retain(|f| f.is_file() && f.extension().and_then(|x| x.to_str()).is_some_and(|x| MEDIA_FILES.contains(&x.to_lowercase().as_str())));
+    out
+}
+
+fn stem(name: &str) -> String {
+    let file = name.rsplit(['\\', '/']).next().unwrap_or(name);
+    file.rsplit_once('.').map(|(a, _)| a).unwrap_or(file).to_string()
+}
+
+/// The names of the pictures inside EasyWorship 2009's own database (its backgrounds).
+fn background_names(data: &Path) -> Vec<String> {
+    let mut names: Vec<String> = crate::paradox::read_pictures(&data.join("BackGrounds.DB"), "BK Bitmap", "BK Bitmap Name")
+        .map(|v| v.into_iter().map(|(n, _)| stem(&n)).filter(|n| !n.is_empty()).collect())
+        .unwrap_or_default();
+    names.sort_by_key(|n| n.to_lowercase());
+    names.dedup();
+    names
+}
+
+/// Saves the chosen EasyWorship 2009 backgrounds as pictures in the media folder.
+pub fn save_backgrounds(data: &str, names: &[String], dest: &Path) -> Result<Vec<crate::media::MediaFile>, String> {
+    std::fs::create_dir_all(dest).map_err(|e| format!("Couldn't create the media folder: {e}"))?;
+    let mut out = Vec::new();
+    let mut done = std::collections::HashSet::new();
+    for (name, bytes) in crate::paradox::read_pictures(&Path::new(data).join("BackGrounds.DB"), "BK Bitmap", "BK Bitmap Name")? {
+        let s = stem(&name);
+        if !names.contains(&s) || !done.insert(s.to_lowercase()) {
+            continue;
+        }
+        let ext = if bytes.starts_with(&[0xFF, 0xD8]) { "jpg" } else if bytes.starts_with(b"GIF8") { "gif" } else if bytes.starts_with(b"BM") { "bmp" } else { "png" };
+        let file = dest.join(format!("{}.{}", uuid::Uuid::new_v4(), ext));
+        std::fs::write(&file, &bytes).map_err(|e| format!("Couldn't save {s}: {e}"))?;
+        out.push(crate::media::MediaFile { path: file.to_string_lossy().to_string(), name: s, kind: "image".into(), size: bytes.len() as u64 });
+    }
+    Ok(out)
 }
 
 /// A folder the user chose: an EasyWorship data folder, or one just above or inside it.
@@ -382,7 +481,7 @@ mod tests {
     fn profile() {
         for f in std::env::var("EWP").unwrap_or_default().split(';').filter(|f| !f.is_empty()) {
             for s in super::easyworship_profile(std::path::Path::new(f)).unwrap() {
-                println!("{} | {} | media {} decks {} | missing {:?} | songs {:?}", s.name, s.path, s.media.len(), s.decks.len(), s.missing, super::import_easyworship(&s.path).map(|x| x.len()).ok());
+                println!("{} | {} | media {} {:?} decks {} backgrounds {} | missing {:?} | songs {:?}", s.name, s.path, s.media.len(), s.media.iter().take(8).collect::<Vec<_>>(), s.decks.len(), s.backgrounds.len(), s.missing, super::import_easyworship(&s.path).map(|x| x.len()).ok());
             }
         }
         for s in super::find_import_sources() { println!("FOUND {} | {} | missing {:?}", s.name, s.path, s.missing); }

@@ -22,6 +22,11 @@ export interface MediaItem {
   temporary?: boolean;
   /** A WorshipHQ free background (its id in the stock library). */
   stockId?: string;
+  /** Brought over from EasyWorship (or added by hand when empty). */
+  from?: "easyworship";
+  /** How many times it has been put on the screen, and when last. */
+  uses?: number;
+  lastUsed?: number;
 }
 
 interface MediaState {
@@ -36,7 +41,11 @@ interface MediaState {
   /** Ask Windows for files, then copy them in. */
   pickFiles: () => Promise<MediaItem[]>;
   /** Copy files that were dropped onto the window (desktop: real paths). */
-  importPaths: (paths: string[]) => Promise<MediaItem[]>;
+  importPaths: (paths: string[], from?: MediaItem["from"]) => Promise<MediaItem[]>;
+  /** Files that are already in the media folder (EasyWorship backgrounds saved there). */
+  addFiles: (files: { path: string; name: string; kind: "image" | "video" | "audio"; size: number }[], from?: MediaItem["from"]) => MediaItem[];
+  /** It was put on the screen. */
+  noteUsed: (path: string) => void;
   /** Browser preview: files from a file input or a drop. */
   importBrowserFiles: (files: File[]) => MediaItem[];
   /** Files already in our media folder (free backgrounds), added to the library. */
@@ -102,7 +111,15 @@ export const useMediaStore = create<MediaState>()(persist((set, get) => ({
     return get().importPaths(paths.map(String));
   },
 
-  importPaths: async (paths) => {
+  addFiles: (files, from) => {
+    const added: MediaItem[] = files.map((f) => ({ id: crypto.randomUUID(), name: f.name, kind: f.kind, path: f.path, size: f.size, addedAt: Date.now(), from }));
+    set((s) => ({ items: [...added, ...s.items] }));
+    return added;
+  },
+
+  noteUsed: (path) => set((s) => (s.items.some((i) => i.path === path) ? { items: s.items.map((i) => (i.path === path ? { ...i, uses: (i.uses ?? 0) + 1, lastUsed: Date.now() } : i)) } : s)),
+
+  importPaths: async (paths, from) => {
     const usable = paths.filter((p) => IMAGE.test(p) || VIDEO.test(p) || AUDIO.test(p));
     if (!usable.length) {
       set({ error: "Those files aren't pictures or videos WorshipHQ can show (try JPG, PNG, MP4 or WEBM)." });
@@ -112,7 +129,7 @@ export const useMediaStore = create<MediaState>()(persist((set, get) => ({
     try {
       const { invoke } = await import("@tauri-apps/api/core");
       const files = await invoke<{ path: string; name: string; kind: "image" | "video" | "audio"; size: number }[]>("media_import", { paths: usable });
-      const added: MediaItem[] = files.map((f) => ({ id: crypto.randomUUID(), name: f.name, kind: f.kind, path: f.path, size: f.size, addedAt: Date.now() }));
+      const added: MediaItem[] = files.map((f) => ({ id: crypto.randomUUID(), name: f.name, kind: f.kind, path: f.path, size: f.size, addedAt: Date.now(), from }));
       set((s) => ({ items: [...added, ...s.items], importing: false }));
       return added;
     } catch (e) {

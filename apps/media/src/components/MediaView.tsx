@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useShowStore } from "../stores/show-store";
 import {
   Check, Film, Image as ImageIcon, ImagePlus, Loader2, MonitorOff, MonitorPlay, Pause, Play, Plus,
-  RotateCcw, Search, Trash2, Upload, X, Church,
+  RotateCcw, Search, Trash2, Upload, X, Church, SlidersHorizontal, Download,
 } from "lucide-react";
 import { useMediaStore, type MediaItem } from "../stores/media-store";
 import { useProjectionStore } from "../stores/projection-store";
@@ -18,8 +18,54 @@ import type { ThemeKind } from "../lib/themes";
 import { StockLibrary } from "./StockLibrary";
 import { CameraSources } from "./CameraSources";
 import { DeckLibrary } from "./DeckLibrary";
+import { ImportDialog } from "./ImportDialog";
 
 type Filter = "all" | "image" | "video" | "audio" | "presentations" | "stock" | "camera" | "slides";
+
+/** How the library is laid out (kept between visits). */
+type Sort = "name" | "name-desc" | "newest" | "oldest" | "most-used" | "recent" | "largest" | "smallest";
+type Narrow = "all" | "used" | "never" | "week" | "easyworship" | "stock" | "mine";
+const SORTS: [Sort, string][] = [["name", "Name A–Z"], ["name-desc", "Name Z–A"], ["newest", "Newest added"], ["oldest", "Oldest added"], ["most-used", "Most used"], ["recent", "Used most recently"], ["largest", "Largest file"], ["smallest", "Smallest file"]];
+const NARROWS: [Narrow, string][] = [["all", "Everything"], ["used", "Used before"], ["never", "Never used"], ["week", "Added this week"], ["easyworship", "From EasyWorship"], ["stock", "WorshipHQ free backgrounds"], ["mine", "Added by me"]];
+const VIEW_KEY = "whq-media-view";
+const THUMB_MIN = 110, THUMB_MAX = 420;
+function savedView(): { sort: Sort; narrow: Narrow; thumb: number } {
+  try {
+    const v = JSON.parse(localStorage.getItem(VIEW_KEY) ?? "{}");
+    return {
+      sort: SORTS.some(([k]) => k === v.sort) ? v.sort : "name",
+      narrow: NARROWS.some(([k]) => k === v.narrow) ? v.narrow : "all",
+      thumb: typeof v.thumb === "number" ? Math.min(THUMB_MAX, Math.max(THUMB_MIN, v.thumb)) : 190,
+    };
+  } catch { return { sort: "name", narrow: "all", thumb: 190 }; }
+}
+const WEEK = 7 * 24 * 3600 * 1000;
+function sortItems(list: MediaItem[], sort: Sort): MediaItem[] {
+  const byName = (a: MediaItem, b: MediaItem) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: "base" });
+  const out = [...list];
+  out.sort((a, b) => {
+    switch (sort) {
+      case "name-desc": return byName(b, a);
+      case "newest": return b.addedAt - a.addedAt || byName(a, b);
+      case "oldest": return a.addedAt - b.addedAt || byName(a, b);
+      case "most-used": return (b.uses ?? 0) - (a.uses ?? 0) || byName(a, b);
+      case "recent": return (b.lastUsed ?? 0) - (a.lastUsed ?? 0) || byName(a, b);
+      case "largest": return b.size - a.size || byName(a, b);
+      case "smallest": return a.size - b.size || byName(a, b);
+      default: return byName(a, b);
+    }
+  });
+  return out;
+}
+const when = (t?: number) => (t ? new Date(t).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" }) : "never");
+/** The small line under a name that goes with how the list is sorted. */
+function detail(i: MediaItem, sort: Sort): string {
+  if (sort === "most-used") return i.uses ? `Used ${i.uses} time${i.uses === 1 ? "" : "s"}` : "Never used";
+  if (sort === "recent") return `Last used ${when(i.lastUsed)}`;
+  if (sort === "newest" || sort === "oldest") return `Added ${when(i.addedAt)}`;
+  if (sort === "largest" || sort === "smallest") return formatBytes(i.size);
+  return "";
+}
 
 export function MediaView() {
   const { items, importing, error, pickFiles, importPaths, importBrowserFiles, remove, rename, clearError, presentations, importPresentation, removePresentation, renamePresentation } = useMediaStore();
@@ -42,10 +88,56 @@ export function MediaView() {
     setToast(`“${item.name}” is now the background for ${kinds.length === 3 ? "everything" : kinds.map((k) => ({ song: "songs", scripture: "Bible verses", announcement: "announcements" })[k]).join(" and ")}`);
   };
 
-  const shown = useMemo(
-    () => items.filter((i) => (filter === "all" || i.kind === filter) && i.name.toLowerCase().includes(query.toLowerCase())),
-    [items, filter, query],
-  );
+  const [view, setView] = useState(savedView);
+  const [importOpen, setImportOpen] = useState(false);
+  const grid = useRef<HTMLDivElement>(null);
+  const [viewOpen, setViewOpen] = useState(false);
+  const [viewAt, setViewAt] = useState({ top: 0, right: 0 });
+  const viewBox = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!viewOpen) return;
+    const close = (e: MouseEvent) => { if (!viewBox.current?.contains(e.target as Node)) setViewOpen(false); };
+    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") { e.stopPropagation(); setViewOpen(false); } };
+    window.addEventListener("mousedown", close);
+    window.addEventListener("keydown", esc, true);
+    return () => { window.removeEventListener("mousedown", close); window.removeEventListener("keydown", esc, true); };
+  }, [viewOpen]);
+  const setLook = (v: Partial<typeof view>) => setView((o) => {
+    const n = { ...o, ...v };
+    try { localStorage.setItem(VIEW_KEY, JSON.stringify(n)); } catch { /* ignore */ }
+    return n;
+  });
+  const shown = useMemo(() => {
+    const now = Date.now();
+    const keep = (i: MediaItem) => {
+      switch (view.narrow) {
+        case "used": return (i.uses ?? 0) > 0;
+        case "never": return !i.uses;
+        case "week": return now - i.addedAt < WEEK;
+        case "easyworship": return i.from === "easyworship";
+        case "stock": return !!i.stockId;
+        case "mine": return !i.stockId && i.from !== "easyworship";
+        default: return true;
+      }
+    };
+    const q = query.trim().toLowerCase();
+    return sortItems(items.filter((i) => (filter === "all" || i.kind === filter) && keep(i) && (!q || i.name.toLowerCase().includes(q))), view.sort);
+  }, [items, filter, query, view.sort, view.narrow]);
+  const inLibrary = filter === "all" || filter === "image" || filter === "video" || filter === "audio";
+  // Ctrl + scroll changes the size of the pictures, like in Windows.
+  const zoomRef = useRef(view.thumb);
+  zoomRef.current = view.thumb;
+  useEffect(() => {
+    const el = grid.current;
+    if (!el) return;
+    const wheel = (e: WheelEvent) => {
+      if (!e.ctrlKey) return;
+      e.preventDefault();
+      setLook({ thumb: Math.min(THUMB_MAX, Math.max(THUMB_MIN, zoomRef.current + (e.deltaY < 0 ? 20 : -20))) });
+    };
+    el.addEventListener("wheel", wheel, { passive: false });
+    return () => el.removeEventListener("wheel", wheel);
+  });
   const selected = items.find((i) => i.id === selectedId) ?? null;
   const opts = selected ? options[selected.id] ?? defaultMediaOptions(selected) : null;
   const slide = selected && opts && selected.kind !== "audio" ? buildMediaSlide(selected, opts) : null;
@@ -125,6 +217,7 @@ export function MediaView() {
         if (added[0]) setSelectedId(added[0].id);
       }}
     >
+      {importOpen && <ImportDialog onClose={() => setImportOpen(false)} />}
       <input
         ref={fileInput}
         type="file"
@@ -163,13 +256,42 @@ export function MediaView() {
               className="h-9 w-full rounded-lg border border-line-bright pl-9 pr-3 text-[14px] text-ink outline-none focus:border-primary"
             />
           </div>
+          {inLibrary && items.length > 0 && (
+            <div ref={viewBox} className="relative">
+              <button onClick={() => { const b = viewBox.current?.getBoundingClientRect(); if (b) setViewAt({ top: Math.max(8, Math.min(b.bottom + 4, window.innerHeight - 280)), right: window.innerWidth - b.right }); setViewOpen(!viewOpen); }} aria-expanded={viewOpen} title="Sort, filter and picture size"
+                className={`relative grid size-10 place-items-center rounded-lg border border-line-bright text-ink hover:bg-surface-4 ${viewOpen ? "bg-surface-4" : ""}`}>
+                <SlidersHorizontal className="size-4" aria-label="View" />
+                {(view.narrow !== "all" || view.sort !== "name") && <span className="absolute right-1.5 top-1.5 size-2 rounded-full bg-primary" />}
+              </button>
+              {viewOpen && (
+                <div style={{ top: viewAt.top, right: viewAt.right, maxHeight: `calc(100vh - ${viewAt.top + 12}px)` }} className="fixed z-50 grid w-64 gap-3 overflow-y-auto rounded-xl border border-line-bright bg-surface-2 p-3 shadow-xl">
+                  <label className="grid gap-1 text-[12px] font-semibold text-ink-muted">Picture size
+                    <input type="range" min={THUMB_MIN} max={THUMB_MAX} step={10} value={view.thumb} onChange={(e) => setLook({ thumb: +e.target.value })} aria-label="Size of the pictures" className="accent-[var(--color-primary)]" />
+                    <span className="text-[11px] font-normal text-ink-faint">Ctrl and scroll does the same</span>
+                  </label>
+                  <label className="grid gap-1 text-[12px] font-semibold text-ink-muted">Sort by
+                    <select value={view.sort} onChange={(e) => setLook({ sort: e.target.value as Sort })} aria-label="Sort by" className="h-9 rounded-lg border border-line bg-surface px-2 text-[14px] font-normal text-ink">
+                      {SORTS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+                    </select>
+                  </label>
+                  <label className="grid gap-1 text-[12px] font-semibold text-ink-muted">Show
+                    <select value={view.narrow} onChange={(e) => setLook({ narrow: e.target.value as Narrow })} aria-label="Show" className="h-9 rounded-lg border border-line bg-surface px-2 text-[14px] font-normal text-ink">
+                      {NARROWS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+                    </select>
+                  </label>
+                  <p className="text-[12px] text-ink-muted">{shown.length} of {items.filter((i) => filter === "all" || i.kind === filter).length}</p>
+                </div>
+              )}
+            </div>
+          )}
+          {inLibrary && isDesktopApp() && <button onClick={() => setImportOpen(true)} title="Bring over pictures, videos and backgrounds from EasyWorship" aria-label="From EasyWorship" className="grid size-10 place-items-center rounded-lg border border-line-bright text-ink hover:bg-surface-4"><Download className="size-4" /></button>}
           {filter !== "presentations" && <button
             onClick={addFiles}
             disabled={importing}
             className="flex h-10 items-center gap-2 rounded-lg bg-primary px-4 text-[14px] font-bold text-white hover:bg-primary-bright disabled:opacity-70"
           >
             {importing ? <Loader2 className="size-4 whq-spin" /> : <ImagePlus className="size-4" />}
-            {importing ? "Copying…" : "Add pictures, videos or audio"}
+            <span className="max-xl:hidden">{importing ? "Copying…" : "Add pictures, videos or audio"}</span><span className="xl:hidden">{importing ? "Copying…" : "Add"}</span>
           </button>}
           {filter === "presentations" && <button
             onClick={async () => { const p = await importPresentation(); if (p) { setFilter("presentations"); setPresId(p.id); } }}
@@ -226,6 +348,7 @@ export function MediaView() {
               Click here, or drag files from your computer or USB stick onto this window. They are copied into WorshipHQ, so they keep working after you unplug the USB stick.
             </span>
             <span className="text-[13px] text-ink-faint">Pictures: JPG, PNG, GIF, WEBP · Videos: MP4, WEBM, MOV</span>
+            {isDesktopApp() && <span role="button" tabIndex={0} onClick={(e) => { e.stopPropagation(); setImportOpen(true); }} onKeyDown={(e) => { if (e.key === "Enter") { e.stopPropagation(); setImportOpen(true); } }} className="mt-2 rounded-lg border border-line-bright px-4 py-2 text-[14px] font-semibold text-ink hover:bg-surface-4">Bring over what is in EasyWorship</span>}
             <span
               role="button"
               tabIndex={0}
@@ -237,8 +360,8 @@ export function MediaView() {
             </span>
           </button>
         ) : (
-          <div className="flex-1 overflow-y-auto p-4">
-            <div className="grid gap-3" style={{ gridTemplateColumns: "repeat(auto-fill, minmax(190px, 1fr))" }}>
+          <div ref={grid} className="flex-1 overflow-y-auto p-4">
+            <div className="grid gap-3" style={{ gridTemplateColumns: `repeat(auto-fill, minmax(${view.thumb}px, 1fr))` }}>
               {shown.map((item) => {
                 const on = item.id === selectedId;
                 const live = liveMedia?.src === item.path;
@@ -274,11 +397,12 @@ export function MediaView() {
                       {live && <span className="rounded bg-danger px-1.5 py-0.5 text-[10px] font-bold text-white">ON SCREEN</span>}
                       {logo?.src === item.path && <Church className="size-3.5 text-primary-bright" aria-label="Church logo" />}
                     </div>
+                    {detail(item, view.sort) && <p className="truncate px-0.5 text-[11px] text-ink-faint">{detail(item, view.sort)}</p>}
                   </button>
                 );
               })}
             </div>
-            {shown.length === 0 && <p className="py-12 text-center text-[14px] text-ink-muted">Nothing matches “{query}”.</p>}
+            {shown.length === 0 && <p className="py-12 text-center text-[14px] text-ink-muted">{query ? `Nothing matches “${query}”.` : "Nothing here with that filter."}</p>}
           </div>
         )}
       </section>

@@ -119,6 +119,29 @@ fn go_clear(app: tauri::AppHandle, output: State<OutputState>) -> Result<(), Str
 
 /// Tauri's default WebView2 switches, plus letting videos and music play with sound without a click
 /// (the projector window is never clicked).
+/// The app asks for the microphone, MIDI controllers and the like, on its own pages only. Windows' browser engine would
+/// show a pop-up headed "tauri.localhost" for each. They are answered yes here, for our own pages and nothing else.
+#[cfg(windows)]
+fn allow_own_permissions(window: &tauri::WebviewWindow) {
+    let _ = window.with_webview(|webview| unsafe {
+        use webview2_com::Microsoft::Web::WebView2::Win32::COREWEBVIEW2_PERMISSION_STATE_ALLOW;
+        let Ok(core) = webview.controller().CoreWebView2() else { return };
+        let handler = webview2_com::PermissionRequestedEventHandler::create(Box::new(|_, args| {
+            if let Some(args) = args {
+                let mut uri = Default::default();
+                args.Uri(&mut uri)?;
+                let uri = webview2_com::take_pwstr(uri);
+                if uri.starts_with("http://tauri.localhost") || uri.starts_with("https://tauri.localhost") || uri.starts_with("http://localhost:1420") {
+                    args.SetState(COREWEBVIEW2_PERMISSION_STATE_ALLOW)?;
+                }
+            }
+            Ok(())
+        }));
+        let mut token = 0i64;
+        let _ = core.add_PermissionRequested(&handler, &mut token);
+    });
+}
+
 const BROWSER_ARGS: &str = "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection,CalculateNativeWinOcclusion --disable-background-timer-throttling --disable-renderer-backgrounding --disable-backgrounding-occluded-windows --autoplay-policy=no-user-gesture-required --use-fake-ui-for-media-stream";
 
 /// Opens (or moves) one of the output windows: the projector, or the stage display for the preacher and band.
@@ -411,6 +434,12 @@ async fn import_openlp(path: String) -> Result<Vec<extras::ImportedSong>, String
 #[tauri::command]
 async fn song_files_in(folder: String) -> Vec<String> {
     extras::song_files_in(&folder)
+}
+
+#[tauri::command]
+async fn easyworship_backgrounds(app: tauri::AppHandle, folder: String, names: Vec<String>) -> Result<Vec<media::MediaFile>, String> {
+    let dir = app.path().app_data_dir().map_err(|e| e.to_string())?;
+    extras::save_backgrounds(&folder, &names, &media::media_dir(&dir))
 }
 
 #[tauri::command]
@@ -791,6 +820,10 @@ pub fn run() {
             }
         })
         .setup(|app| {
+            #[cfg(windows)]
+            if let Some(main) = app.get_webview_window("main") {
+                allow_own_permissions(&main);
+            }
             let data_dir = app
                 .path()
                 .app_data_dir()
@@ -888,6 +921,7 @@ pub fn run() {
             import_openlp,
             easyworship_profile,
             easyworship_in,
+            easyworship_backgrounds,
             phone_start,
             phone_stop,
             phone_state,

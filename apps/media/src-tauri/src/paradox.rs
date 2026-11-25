@@ -12,12 +12,27 @@ fn u32_at(b: &[u8], o: usize) -> Option<usize> {
 
 /// Every row as field name → text (text and memo fields only).
 pub fn read_table(db: &Path) -> Result<Vec<HashMap<String, String>>, String> {
-    let b = std::fs::read(db).map_err(|e| format!("Couldn't read {}: {e}", db.display()))?;
-    let mb = std::fs::read(db.with_extension("MB")).unwrap_or_default();
-    table(&b, &mb).ok_or_else(|| "That isn't a song table WorshipHQ can read.".to_string())
+    Ok(read_rows(db, None)?.into_iter().map(|r| r.0).collect())
 }
 
-fn table(b: &[u8], mb: &[u8]) -> Option<Vec<HashMap<String, String>>> {
+/// Pictures kept inside a table (EasyWorship 2009's backgrounds): each name, with the picture's bytes.
+pub fn read_pictures(db: &Path, field: &str, name_field: &str) -> Result<Vec<(String, Vec<u8>)>, String> {
+    Ok(read_rows(db, Some(field))?
+        .into_iter()
+        .filter(|(_, blob)| blob.starts_with(&[0xFF, 0xD8]) || blob.starts_with(&[0x89, b'P', b'N', b'G']) || blob.starts_with(b"GIF8") || blob.starts_with(b"BM"))
+        .map(|(row, blob)| (row.get(name_field).cloned().unwrap_or_default(), blob))
+        .collect())
+}
+
+type Row = (HashMap<String, String>, Vec<u8>);
+
+fn read_rows(db: &Path, blob_field: Option<&str>) -> Result<Vec<Row>, String> {
+    let b = std::fs::read(db).map_err(|e| format!("Couldn't read {}: {e}", db.display()))?;
+    let mb = std::fs::read(db.with_extension("MB")).unwrap_or_default();
+    table(&b, &mb, blob_field).ok_or_else(|| "That isn't a table WorshipHQ can read.".to_string())
+}
+
+fn table(b: &[u8], mb: &[u8], blob_field: Option<&str>) -> Option<Vec<Row>> {
     let record = u16_at(b, 0)?;
     let header = u16_at(b, 2)?;
     let kind = *b.get(4)?;
@@ -66,6 +81,7 @@ fn table(b: &[u8], mb: &[u8]) -> Option<Vec<HashMap<String, String>>> {
             for r in 0..=(used as usize / record) {
                 let Some(row) = data.get(6 + r * record..6 + (r + 1) * record) else { break };
                 let mut map = HashMap::new();
+                let mut blob = Vec::new();
                 let mut o = 0;
                 for (f, name) in fields.iter().zip(&names) {
                     let raw = &row[o..o + f.1];
@@ -74,11 +90,13 @@ fn table(b: &[u8], mb: &[u8]) -> Option<Vec<HashMap<String, String>>> {
                         0x01 => text(raw),
                         // Memo, formatted memo
                         0x0c | 0x0e => memo(raw, mb),
+                        // Graphic, blob
+                        0x0d | 0x0f if blob_field == Some(name.as_str()) => { blob = memo_bytes(raw, mb); continue; }
                         _ => continue,
                     };
                     map.insert(name.clone(), value);
                 }
-                out.push(map);
+                out.push((map, blob));
             }
         }
         n = next;
@@ -87,13 +105,17 @@ fn table(b: &[u8], mb: &[u8]) -> Option<Vec<HashMap<String, String>>> {
 }
 
 fn memo(raw: &[u8], mb: &[u8]) -> String {
+    text(&memo_bytes(raw, mb))
+}
+
+fn memo_bytes(raw: &[u8], mb: &[u8]) -> Vec<u8> {
     if raw.len() < 10 {
-        return String::new();
+        return Vec::new();
     }
     let lead = raw.len() - 10;
-    let (Some(ptr), Some(len)) = (u32_at(raw, lead), u32_at(raw, lead + 4)) else { return String::new() };
+    let (Some(ptr), Some(len)) = (u32_at(raw, lead), u32_at(raw, lead + 4)) else { return Vec::new() };
     if len <= lead {
-        return text(&raw[..len]);
+        return raw[..len].to_vec();
     }
     let (offset, index) = (ptr & 0xffff_ff00, ptr & 0xff);
     let start = if index == 0xff {
@@ -102,10 +124,10 @@ fn memo(raw: &[u8], mb: &[u8]) -> String {
         // A block shared by small pieces: its own list says where each one is (in 16-byte steps).
         match mb.get(offset + 12 + 5 * index) {
             Some(&o) => offset + o as usize * 16,
-            None => return String::new(),
+            None => return Vec::new(),
         }
     };
-    mb.get(start..start + len).map(text).unwrap_or_default()
+    mb.get(start..start + len).map(|x| x.to_vec()).unwrap_or_default()
 }
 
 /// Windows-1252, up to the first zero.

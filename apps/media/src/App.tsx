@@ -5,7 +5,7 @@ import { plainText } from "./lib/rich-text";
 import { backgroundSlide } from "./components/BackgroundPicker";
 import { lastBackground } from "./stores/show-store";
 import { useExtrasStore } from "./stores/extras-store";
-import { runRemoteAction, startMidi } from "./lib/remote";
+import { readMidiMap, runRemoteAction, startMidi } from "./lib/remote";
 import { PreviewLive } from "./components/PreviewLive";
 import { useShowStore } from "./stores/show-store";
 import type { MenuAction } from "./components/MenuBar";
@@ -28,6 +28,7 @@ import type { Slide } from "./types";
 import { NotesView } from "./components/NotesView";
 import { startNotes } from "./stores/notes-store";
 import { startPhoneRemote } from "./lib/phone-remote";
+import { startMediaUsage } from "./lib/media-usage";
 import { WholeSchedule } from "./components/WholeSchedule";
 import { UpdateBanner } from "./components/UpdateBanner";
 import { startUpdateChecks, useUpdateStore } from "./lib/updates";
@@ -108,6 +109,7 @@ export default function App() {
   // Notes of the message are taken in the background, whatever page is open.
   useEffect(() => startNotes(), []);
   useEffect(() => startPhoneRemote(), []);
+  useEffect(() => startMediaUsage(), []);
   const [whole, setWhole] = useState(false);
   useEffect(() => { const on = () => setWhole(true); window.addEventListener("whq-whole-schedule", on); return () => window.removeEventListener("whq-whole-schedule", on); }, []);
 
@@ -222,7 +224,8 @@ export default function App() {
       if (voice.autoStart && voice.status === "off") voice.start();
       off.push(await listen("video-ended", () => useShowStore.getState().liveStep(1)));
       off.push(await listen<string>("remote-action", (e) => runRemoteAction(e.payload)));
-      startMidi();
+      // MIDI makes Windows ask for permission: only for people who have linked a MIDI button.
+      if (Object.keys(readMidiMap()).length) startMidi();
       off.push(await listen("projection-closed", () => useProjectionStore.getState().markProjectionClosed()));
       off.push(await listen("stage-closed", () => useProjectionStore.getState().markStageClosed()));
       // After a reload, find out whether the projector window is still open.

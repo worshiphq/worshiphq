@@ -521,7 +521,10 @@ function ControllerSetup() {
   const [map, setMap] = useState<Record<string, string>>(() => readMidiMap());
   const [devices, setDevices] = useState<string[]>([]);
   const [waiting, setWaiting] = useState<string | null>(null);
-  useEffect(() => { startMidi().then(setDevices); return () => learnMidi(null); }, []);
+  // MIDI makes Windows ask for permission, so it waits until it is wanted (or buttons are already linked).
+  const [looked, setLooked] = useState(false);
+  const look = () => { setLooked(true); startMidi().then(setDevices); };
+  useEffect(() => { if (Object.keys(readMidiMap()).length) look(); return () => learnMidi(null); }, []);
   const keyFor = (action: string) => Object.entries(map).find(([, a]) => a === action)?.[0];
   function learn(action: string) {
     setWaiting(action);
@@ -537,7 +540,7 @@ function ControllerSetup() {
     <Card title="Stream Deck and MIDI buttons" icon={<Keyboard className="size-5 text-primary-bright" />}>
       <p className="mb-3 text-[13px] text-ink-muted">
         <b className="text-ink">Stream Deck:</b> in Bitfocus Companion add a <i>Generic HTTP › GET request</i> to each button with the address below.
-        <b className="ml-1 text-ink">MIDI:</b> {devices.length ? <>found {devices.join(", ")}. Press <i>Link a MIDI button</i>, then press the pad or key.</> : "plug in a MIDI pad, keyboard or foot switch to use it."}
+        <b className="ml-1 text-ink">MIDI:</b> {devices.length ? <>found {devices.join(", ")}. Press <i>Link a MIDI button</i>, then press the pad or key.</> : looked ? "no MIDI pad, keyboard or foot switch found. Plug one in." : <button onClick={look} className="font-semibold text-primary-bright hover:underline">Look for a MIDI controller</button>}
       </p>
       <table className="w-full text-left text-[13px]">
         <tbody>

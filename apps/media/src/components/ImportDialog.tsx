@@ -12,6 +12,8 @@ import { isDesktopApp } from "../lib/media-src";
 
 interface Source {
   kind: "easyworship" | "openlp" | "files"; name: string; path: string; media: string[]; files: string[]; decks: string[];
+  /** EasyWorship 2009's own backgrounds, by name. */
+  backgrounds?: string[];
   /** The EasyWorship profile (.ewp) it came from. */
   profile?: string | null;
   /** A profile whose folder isn't on this computer: where it should be. */
@@ -54,10 +56,10 @@ async function look(s: Source): Promise<Found> {
 }
 
 /** Copies media in, skipping names that are already in the library. */
-async function addMedia(paths: string[], kind: string): Promise<string> {
+async function addMedia(paths: string[], kind: string, from?: "easyworship"): Promise<string> {
   const have = new Set(useMediaStore.getState().items.map((i) => i.name.toLowerCase()));
   const fresh = paths.filter((p) => !have.has(bare(p).toLowerCase()));
-  const n = fresh.length ? (await useMediaStore.getState().importPaths(fresh)).length : 0;
+  const n = fresh.length ? (await useMediaStore.getState().importPaths(fresh, from)).length : 0;
   return `${n} ${kind}${paths.length - n ? ` (${paths.length - n} were already here or couldn't be read)` : ""}`;
 }
 
@@ -76,11 +78,24 @@ function groupsOf({ s, songs, fresh }: Found): Group[] {
   }
   const media = (re: RegExp, one: string, many: string) => {
     const list = s.media.filter((p) => re.test(p));
-    if (list.length) out.push({ id: `${s.path}|${many}`, title: plural(list.length, one, many), note: "Only use what your church may show", items: list.map((p) => ({ id: p, label: fileName(p) })), run: (ids) => addMedia(list.filter((p) => ids.has(p)), many) });
+    if (list.length) out.push({ id: `${s.path}|${many}`, title: plural(list.length, one, many), note: "Only use what your church may show", items: list.map((p) => ({ id: p, label: fileName(p) })), run: (ids) => addMedia(list.filter((p) => ids.has(p)), many, s.kind === "easyworship" ? "easyworship" : undefined) });
   };
   media(/\.(jpe?g|png|bmp|gif|webp)$/i, "picture", "pictures");
   media(/\.(mp4|m4v|mov|webm)$/i, "video", "videos");
   media(/\.(mp3|wav|m4a)$/i, "sound", "sounds");
+  if (s.backgrounds?.length) {
+    out.push({
+      id: `${s.path}|backgrounds`, title: plural(s.backgrounds.length, "background"), note: "EasyWorship's own pictures; only use what your church may show",
+      items: s.backgrounds.map((n) => ({ id: n, label: n })),
+      run: async (ids) => {
+        const have = new Set(useMediaStore.getState().items.map((i) => i.name.toLowerCase()));
+        const want = s.backgrounds!.filter((n) => ids.has(n) && !have.has(n.toLowerCase()));
+        const files = want.length ? await call<{ path: string; name: string; kind: "image"; size: number }[]>("easyworship_backgrounds", { folder: s.path, names: want }) : [];
+        useMediaStore.getState().addFiles(files, "easyworship");
+        return `${plural(files.length, "background")}${ids.size - files.length ? ` (${ids.size - files.length} were already here)` : ""}`;
+      },
+    });
+  }
   if (s.decks.length) {
     out.push({
       id: `${s.path}|decks`, title: plural(s.decks.length, "presentation"), note: "PowerPoint and PDF; each takes a little while", items: s.decks.map((p) => ({ id: p, label: fileName(p) })),
