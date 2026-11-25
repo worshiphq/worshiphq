@@ -19,6 +19,7 @@ import { StockLibrary } from "./StockLibrary";
 import { CameraSources } from "./CameraSources";
 import { DeckLibrary } from "./DeckLibrary";
 import { ImportDialog } from "./ImportDialog";
+import { MediaThumb } from "./MediaThumb";
 
 type Filter = "all" | "image" | "video" | "audio" | "presentations" | "stock" | "camera" | "slides";
 
@@ -577,10 +578,10 @@ function Thumb({ item, live }: { item: MediaItem; live: boolean }) {
           <Music2 className={`size-10 text-white ${playing ? "live-dot" : ""}`} />
         </div>
       ) : item.kind === "image" ? (
-        <img src={mediaUrl(item.path)} alt="" loading="lazy" className="h-full w-full object-cover" />
+        <MediaThumb path={item.path} kind="image" />
       ) : (
         <>
-          <video src={mediaUrl(item.path) + "#t=0.5"} muted preload="metadata" playsInline className="h-full w-full object-cover" />
+          <MediaThumb path={item.path} kind="video" />
           <span className="absolute bottom-1.5 left-1.5 grid size-6 place-items-center rounded-full bg-black/60 text-white">
             <Play className="size-3.5" />
           </span>

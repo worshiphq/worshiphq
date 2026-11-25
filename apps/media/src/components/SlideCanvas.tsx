@@ -1,3 +1,4 @@
+import { MediaThumb } from "./MediaThumb";
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type RefObject } from "react";
 import { richText } from "../lib/rich-text";
 import type { Slide } from "../types";
@@ -41,13 +42,13 @@ export function SlideCanvas({
     return (
       <div style={{ width: CANVAS_W, height: CANVAS_H, background: "#000", position: "relative", overflow: "hidden" }}>
         {m.kind === "image" ? (
-          <img src={mediaUrl(m.src)} alt="" style={{ width: "100%", height: "100%", objectFit: fit }} />
+          live ? <img src={mediaUrl(m.src)} alt="" style={{ width: "100%", height: "100%", objectFit: fit }} /> : <MediaThumb path={m.src} kind="image" fit={fit} />
         ) : live ? (
           m.kind === "camera" ? <CameraFeed deviceId={m.deviceId} fit={fit} /> : <LiveVideo m={m} fit={fit} videoRef={videoRef} />
         ) : (
           m.kind === "camera"
             ? <div style={{ width: "100%", height: "100%", display: "grid", placeItems: "center", background: "#0f172a", color: "#94a3b8", fontSize: 90, fontWeight: 700 }}>● Live camera</div>
-            : <video src={mediaUrl(m.src) + `#t=${(m.start ?? 0) + 0.5}`} muted playsInline preload="metadata" style={{ width: "100%", height: "100%", objectFit: fit }} />
+            : <MediaThumb path={m.src} kind="video" fit={fit} />
         )}
       </div>
     );

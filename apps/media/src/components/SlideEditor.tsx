@@ -1,3 +1,4 @@
+import { MediaThumb } from "./MediaThumb";
 import { ask, dialogOpen } from "./Dialogs";
 import { useEffect, useMemo, useRef, useState, type PointerEvent as RPointerEvent } from "react";
 import { ArrowDown, ArrowUp, Copy, Image as ImageIcon, Plus, Square, Trash2, Type, X } from "lucide-react";
@@ -244,7 +245,7 @@ export function SlideEditor({ deck, onSave, onClose }: { deck: Deck; onSave: (d:
                     } else setSlide({ background: { kind: p.kind === "video" ? "video" : "image", value: p.path } });
                     setPicking(null);
                   }} className="aspect-video overflow-hidden rounded-md ring-1 ring-line hover:ring-2 hover:ring-primary">
-                    {p.kind === "video" ? <video src={mediaUrl(p.path) + "#t=1"} muted className="h-full w-full object-cover" /> : <img src={mediaUrl(p.path)} alt="" className="h-full w-full object-cover" />}
+                    <MediaThumb path={p.path} kind={p.kind === "video" ? "video" : "image"} />
                   </button>
                 ))}
               </div>

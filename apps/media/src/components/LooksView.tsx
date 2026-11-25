@@ -1,3 +1,4 @@
+import { MediaThumb } from "./MediaThumb";
 import { useMemo, useState, type ReactNode } from "react";
 import { AlignCenter, AlignLeft, AlignRight, Copy, Film, Image as ImageIcon, MonitorPlay, RotateCcw } from "lucide-react";
 import { useThemeStore } from "../stores/theme-store";
@@ -144,8 +145,8 @@ export function LooksView() {
                       className={`relative aspect-video overflow-hidden rounded-md bg-black ${on ? "ring-2 ring-primary ring-offset-2" : "ring-1 ring-line hover:opacity-90"}`}
                     >
                       {m.kind === "image"
-                        ? <img src={mediaUrl(m.path)} alt="" className="h-full w-full object-cover" />
-                        : <video src={mediaUrl(m.path) + "#t=1"} muted preload="metadata" className="h-full w-full object-cover" />}
+                        ? <MediaThumb path={m.path} kind="image" />
+                        : <MediaThumb path={m.path} kind="video" />}
                       <span className="absolute bottom-1 left-1 grid size-5 place-items-center rounded bg-black/60 text-white">
                         {m.kind === "video" ? <Film className="size-3" /> : <ImageIcon className="size-3" />}
                       </span>

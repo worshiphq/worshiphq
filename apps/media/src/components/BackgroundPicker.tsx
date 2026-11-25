@@ -1,3 +1,4 @@
+import { MediaThumb } from "./MediaThumb";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Camera, Film, Image as ImageIcon } from "lucide-react";
 import type { Slide } from "../types";
@@ -85,8 +86,8 @@ export function BackgroundPicker() {
                     onClick={() => pick({ kind: m.kind === "video" ? "video" : "image", value: m.path }, m.name)}
                     onDoubleClick={() => pick({ kind: m.kind === "video" ? "video" : "image", value: m.path }, m.name, true)}>
                     {m.kind === "video"
-                      ? <><video src={mediaUrl(m.path)} muted preload="metadata" className="h-full w-full object-cover" /><Film className="absolute left-1 top-1 size-3.5 text-white drop-shadow" /></>
-                      : <img src={mediaUrl(m.path)} alt="" className="h-full w-full object-cover" loading="lazy" />}
+                      ? <><MediaThumb path={m.path} kind="video" /><Film className="absolute left-1 top-1 size-3.5 text-white drop-shadow" /></>
+                      : <MediaThumb path={m.path} kind="image" />}
                   </button>
                 ))}
               </Group>

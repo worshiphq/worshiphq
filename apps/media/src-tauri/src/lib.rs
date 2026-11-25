@@ -597,6 +597,24 @@ async fn import_presentation(app: tauri::AppHandle, path: String) -> Result<Vec<
     Ok(slides)
 }
 
+/// Saves a small thumbnail (a JPEG, as base64) in the media folder, and says where it is.
+#[tauri::command]
+fn media_save_thumb(app: tauri::AppHandle, key: String, data: String) -> Result<String, String> {
+    use base64::Engine;
+    if key.is_empty() || key.len() > 64 || !key.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_') {
+        return Err("Bad thumbnail name.".into());
+    }
+    let bytes = base64::engine::general_purpose::STANDARD.decode(data.trim()).map_err(|e| e.to_string())?;
+    if bytes.len() > 2_000_000 || !bytes.starts_with(&[0xFF, 0xD8]) {
+        return Err("That isn't a thumbnail.".into());
+    }
+    let dir = media::media_dir(&bible_dir(&app)).join("thumbs");
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    let file = dir.join(format!("{key}.jpg"));
+    std::fs::write(&file, bytes).map_err(|e| e.to_string())?;
+    Ok(file.to_string_lossy().to_string())
+}
+
 #[tauri::command]
 fn media_delete(app: tauri::AppHandle, path: String) -> Result<(), String> {
     media::delete(&bible_dir(&app), &path)
@@ -887,6 +905,7 @@ pub fn run() {
             projection_is_open,
             media_import,
             media_delete,
+            media_save_thumb,
             import_presentation,
             list_easyworship_bibles,
             whisper_status,

@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import { isDesktopApp } from "../lib/media-src";
+import { forgetThumb } from "../lib/thumbs";
 
 /** A PowerPoint or PDF turned into one picture per slide. */
 export interface Presentation {
@@ -167,6 +168,7 @@ export const useMediaStore = create<MediaState>()(persist((set, get) => ({
     const item = get().items.find((i) => i.id === id);
     set((s) => ({ items: s.items.filter((i) => i.id !== id) }));
     if (!item) return;
+    forgetThumb(item.path, true);
     if (item.temporary) URL.revokeObjectURL(item.path);
     else if (isDesktopApp()) {
       try {
