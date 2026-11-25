@@ -23,6 +23,8 @@ export interface MediaItem {
   temporary?: boolean;
   /** A WorshipHQ free background (its id in the stock library). */
   stockId?: string;
+  /** In the Background picker. Only what was added there (right-click › Add to backgrounds, or imported as backgrounds). */
+  background?: boolean;
   /** Brought over from EasyWorship (or added by hand when empty). */
   from?: "easyworship";
   /** How many times it has been put on the screen, and when last. */
@@ -30,7 +32,15 @@ export interface MediaItem {
   lastUsed?: number;
 }
 
+/** Free WorshipHQ backgrounds are backgrounds by nature; everything else only when it was added. */
+export const isBackground = (i: MediaItem) => !!i.background || !!i.stockId;
+
 interface MediaState {
+  /** Cameras added to the Background picker. */
+  bgCameras: { id: string; label: string }[];
+  toggleBgCamera: (id: string, label: string) => void;
+  /** Add pictures or videos to the Background picker (or take them out). */
+  setBackground: (ids: string[], on: boolean) => void;
   items: MediaItem[];
   presentations: Presentation[];
   importing: boolean;
@@ -40,11 +50,11 @@ interface MediaState {
   renamePresentation: (id: string, name: string) => void;
   error: string | null;
   /** Ask Windows for files, then copy them in. */
-  pickFiles: () => Promise<MediaItem[]>;
+  pickFiles: (background?: boolean) => Promise<MediaItem[]>;
   /** Copy files that were dropped onto the window (desktop: real paths). */
-  importPaths: (paths: string[], from?: MediaItem["from"]) => Promise<MediaItem[]>;
+  importPaths: (paths: string[], from?: MediaItem["from"], background?: boolean) => Promise<MediaItem[]>;
   /** Files that are already in the media folder (EasyWorship backgrounds saved there). */
-  addFiles: (files: { path: string; name: string; kind: "image" | "video" | "audio"; size: number }[], from?: MediaItem["from"]) => MediaItem[];
+  addFiles: (files: { path: string; name: string; kind: "image" | "video" | "audio"; size: number }[], from?: MediaItem["from"], background?: boolean) => MediaItem[];
   /** It was put on the screen. */
   noteUsed: (path: string) => void;
   /** Browser preview: files from a file input or a drop. */
@@ -64,6 +74,10 @@ export const useMediaStore = create<MediaState>()(persist((set, get) => ({
   items: [],
   presentations: [],
   importing: false,
+
+  bgCameras: [],
+  toggleBgCamera: (id, label) => set((s) => ({ bgCameras: s.bgCameras.some((c) => c.id === id) ? s.bgCameras.filter((c) => c.id !== id) : [...s.bgCameras, { id, label }] })),
+  setBackground: (ids, on) => set((s) => ({ items: s.items.map((i) => (ids.includes(i.id) && i.kind !== "audio" ? { ...i, background: on } : i)) })),
 
   importPresentation: async (path) => {
     if (!isDesktopApp()) { set({ error: "Importing PowerPoint and PDF works in the installed app." }); return null; }
@@ -97,7 +111,7 @@ export const useMediaStore = create<MediaState>()(persist((set, get) => ({
   renamePresentation: (id, name) => set((st) => ({ presentations: st.presentations.map((x) => (x.id === id ? { ...x, name } : x)) })),
   error: null,
 
-  pickFiles: async () => {
+  pickFiles: async (background) => {
     if (!isDesktopApp()) return [];
     const { open } = await import("@tauri-apps/plugin-dialog");
     const picked = await open({
@@ -109,18 +123,18 @@ export const useMediaStore = create<MediaState>()(persist((set, get) => ({
     });
     if (!picked) return [];
     const paths = Array.isArray(picked) ? picked : [picked];
-    return get().importPaths(paths.map(String));
+    return get().importPaths(paths.map(String), undefined, background);
   },
 
-  addFiles: (files, from) => {
-    const added: MediaItem[] = files.map((f) => ({ id: crypto.randomUUID(), name: f.name, kind: f.kind, path: f.path, size: f.size, addedAt: Date.now(), from }));
+  addFiles: (files, from, background) => {
+    const added: MediaItem[] = files.map((f) => ({ id: crypto.randomUUID(), name: f.name, kind: f.kind, path: f.path, size: f.size, addedAt: Date.now(), from, ...(background && f.kind !== "audio" ? { background: true } : {}) }));
     set((s) => ({ items: [...added, ...s.items] }));
     return added;
   },
 
   noteUsed: (path) => set((s) => (s.items.some((i) => i.path === path) ? { items: s.items.map((i) => (i.path === path ? { ...i, uses: (i.uses ?? 0) + 1, lastUsed: Date.now() } : i)) } : s)),
 
-  importPaths: async (paths, from) => {
+  importPaths: async (paths, from, background) => {
     const usable = paths.filter((p) => IMAGE.test(p) || VIDEO.test(p) || AUDIO.test(p));
     if (!usable.length) {
       set({ error: "Those files aren't pictures or videos WorshipHQ can show (try JPG, PNG, MP4 or WEBM)." });
@@ -130,7 +144,7 @@ export const useMediaStore = create<MediaState>()(persist((set, get) => ({
     try {
       const { invoke } = await import("@tauri-apps/api/core");
       const files = await invoke<{ path: string; name: string; kind: "image" | "video" | "audio"; size: number }[]>("media_import", { paths: usable });
-      const added: MediaItem[] = files.map((f) => ({ id: crypto.randomUUID(), name: f.name, kind: f.kind, path: f.path, size: f.size, addedAt: Date.now(), from }));
+      const added: MediaItem[] = files.map((f) => ({ id: crypto.randomUUID(), name: f.name, kind: f.kind, path: f.path, size: f.size, addedAt: Date.now(), from, ...(background && f.kind !== "audio" ? { background: true } : {}) }));
       set((s) => ({ items: [...added, ...s.items], importing: false }));
       return added;
     } catch (e) {
@@ -157,7 +171,7 @@ export const useMediaStore = create<MediaState>()(persist((set, get) => ({
   },
 
   addStockFile: (f, stockId) => {
-    const item: MediaItem = { id: crypto.randomUUID(), name: f.name, kind: f.kind, path: f.path, size: f.size, addedAt: Date.now(), stockId };
+    const item: MediaItem = { id: crypto.randomUUID(), name: f.name, kind: f.kind, path: f.path, size: f.size, addedAt: Date.now(), stockId, background: true };
     set((s) => ({ items: [item, ...s.items.filter((i) => i.stockId !== stockId)] }));
     return item;
   },
@@ -182,5 +196,5 @@ export const useMediaStore = create<MediaState>()(persist((set, get) => ({
 }), {
   name: "whq-media-library",
   version: 1,
-  partialize: (s) => ({ items: s.items.filter((i) => !i.temporary), presentations: s.presentations }),
+  partialize: (s) => ({ items: s.items.filter((i) => !i.temporary), presentations: s.presentations, bgCameras: s.bgCameras }),
 }));

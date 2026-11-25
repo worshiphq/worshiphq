@@ -1,5 +1,6 @@
 import type { ServiceItem, Slide } from "../types";
 import type { MediaItem } from "../stores/media-store";
+import { videoLoopDefault } from "./video-prefs";
 
 export interface MediaOptions {
   fit: "cover" | "contain";
@@ -15,7 +16,8 @@ export interface MediaOptions {
 
 export const defaultMediaOptions = (item: MediaItem): MediaOptions => ({
   fit: item.kind === "image" ? "contain" : "cover",
-  loop: false,
+  // Videos repeat by default if that is switched on (Settings); each video can still be changed.
+  loop: item.kind === "video" && videoLoopDefault(),
   sound: true,
 });
 

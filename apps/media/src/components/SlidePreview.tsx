@@ -3,12 +3,14 @@ import { ScaledSlide } from "./SlideCanvas";
 
 /** A small copy of the projector screen, drawn by the same renderer as the projector. */
 export function SlidePreview({
-  slide, placeholder, highlight, className = "",
+  slide, placeholder, highlight, className = "", playable = false,
 }: {
   slide: Slide | null;
   placeholder?: string;
   highlight?: "live" | "ready" | "next";
   className?: string;
+  /** A video can be played in the preview (Preview panel and Media page), not just shown as a still. */
+  playable?: boolean;
 }) {
   const ring =
     highlight === "live" ? "ring-2 ring-danger"
@@ -22,5 +24,5 @@ export function SlidePreview({
       </div>
     );
   }
-  return <ScaledSlide slide={slide} className={`rounded-lg ${ring} ${className}`} />;
+  return <ScaledSlide slide={slide} playable={playable} className={`rounded-lg ${ring} ${className}`} />;
 }

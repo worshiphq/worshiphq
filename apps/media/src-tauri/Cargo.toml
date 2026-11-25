@@ -1,6 +1,6 @@
 [package]
 name = "worshiphq-media"
-version = "1.0.7"
+version = "1.0.10"
 description = "WorshipHQ Media — Church Presentation Software"
 authors = ["WorshipHQ"]
 edition = "2021"

@@ -1,4 +1,5 @@
 import { useEffect, useState, type ReactNode } from "react";
+import { latestSlides } from "../lib/latest";
 import { useShowStore } from "../stores/show-store";
 import logoMark from "../assets/worshiphq-mark.png";
 import { MenuBar, type MenuAction } from "./MenuBar";
@@ -328,12 +329,13 @@ function ScheduleBox({ onOpen }: { onOpen: (w: Workspace) => void }) {
   const open = (i: number) => {
     setActiveItem(i);
     const it = serviceItems[i];
-    if (it?.slides?.length) useShowStore.getState().setPreview(it.title, it.slides, 0, it.data?.songId);
+    if (it?.slides?.length) useShowStore.getState().setPreview(it.title, latestSlides(it.slides, it.data?.songId), 0, it.data?.songId);
   };
   const show = (i: number) => {
     const it = serviceItems[i];
     if (!it?.slides?.length) return;
     setActiveItem(i);
+    // sendPreviewLive brings the latest version of a song (and keeps this list's copy in step).
     useShowStore.getState().setPreview(it.title, it.slides, 0, it.data?.songId);
     useShowStore.getState().sendPreviewLive(0);
   };

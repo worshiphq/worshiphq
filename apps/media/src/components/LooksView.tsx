@@ -1,5 +1,6 @@
 import { MediaThumb } from "./MediaThumb";
 import { useMemo, useState, type ReactNode } from "react";
+import { setVideoLoopDefault, videoLoopDefault } from "../lib/video-prefs";
 import { AlignCenter, AlignLeft, AlignRight, Copy, Film, Image as ImageIcon, MonitorPlay, RotateCcw } from "lucide-react";
 import { useThemeStore } from "../stores/theme-store";
 import { useMediaStore } from "../stores/media-store";
@@ -30,6 +31,7 @@ const SAMPLES: Record<ThemeKind, Slide> = {
 const WEIGHTS = [[400, "Normal"], [600, "Semi-bold"], [700, "Bold"], [800, "Extra bold"], [900, "Black"]] as const;
 
 export function LooksView() {
+  const [loopVideos, setLoopVideos] = useState(videoLoopDefault());
   const { themes, update, updateBackground, updateSub, reset, copyTo, transition, setTransition } = useThemeStore();
   const mediaItems = useMediaStore((s) => s.items);
   const { goLive, projectionOpen, openProjection } = useProjectionStore();
@@ -79,6 +81,15 @@ export function LooksView() {
               <RotateCcw className="size-4" /> Reset {THEME_LABELS[kind].toLowerCase()}
             </button>
           </div>
+        </section>
+
+        {/* Videos */}
+        <section className="rounded-xl border border-line bg-surface-2 p-4 shadow-sm">
+          <h3 className="mb-1 text-[15px] font-semibold text-ink">Videos on the screen</h3>
+          <label className="flex cursor-pointer items-start gap-2.5">
+            <input type="checkbox" checked={loopVideos} onChange={(e) => { setLoopVideos(e.target.checked); setVideoLoopDefault(e.target.checked); }} className="mt-0.5 size-4 accent-[var(--color-primary)]" />
+            <span><span className="block text-[14px] font-semibold text-ink">Repeat videos when they are shown on the screen</span><span className="block text-[13px] text-ink-muted">Applies to videos you show from now on. In Media you can still turn Repeat on or off for each video.</span></span>
+          </label>
         </section>
 
         {/* Transitions */}

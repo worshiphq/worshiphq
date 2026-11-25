@@ -2,9 +2,9 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useShowStore } from "../stores/show-store";
 import {
   Check, Film, Image as ImageIcon, ImagePlus, Loader2, MonitorOff, MonitorPlay, Pause, Play, Plus,
-  RotateCcw, Search, Trash2, Upload, X, Church, SlidersHorizontal, Download,
+  RotateCcw, Search, Trash2, Upload, X, Church, Camera, LayoutGrid, Shapes, Sparkles, SlidersHorizontal, Download, Layers,
 } from "lucide-react";
-import { useMediaStore, type MediaItem } from "../stores/media-store";
+import { isBackground, useMediaStore, type MediaItem } from "../stores/media-store";
 import { useProjectionStore } from "../stores/projection-store";
 import { buildMediaSlide, controlVideo, defaultMediaOptions, mediaToServiceItem, type MediaOptions } from "../lib/media-slides";
 import { formatBytes, isDesktopApp, mediaUrl } from "../lib/media-src";
@@ -26,9 +26,9 @@ type Filter = "all" | "image" | "video" | "audio" | "presentations" | "stock" | 
 
 /** How the library is laid out (kept between visits). */
 type Sort = "name" | "name-desc" | "newest" | "oldest" | "most-used" | "recent" | "largest" | "smallest";
-type Narrow = "all" | "used" | "never" | "week" | "easyworship" | "stock" | "mine";
+type Narrow = "all" | "backgrounds" | "used" | "never" | "week" | "easyworship" | "stock" | "mine";
 const SORTS: [Sort, string][] = [["name", "Name A–Z"], ["name-desc", "Name Z–A"], ["newest", "Newest added"], ["oldest", "Oldest added"], ["most-used", "Most used"], ["recent", "Used most recently"], ["largest", "Largest file"], ["smallest", "Smallest file"]];
-const NARROWS: [Narrow, string][] = [["all", "Everything"], ["used", "Used before"], ["never", "Never used"], ["week", "Added this week"], ["easyworship", "From EasyWorship"], ["stock", "WorshipHQ free backgrounds"], ["mine", "Added by me"]];
+const NARROWS: [Narrow, string][] = [["all", "Everything"], ["backgrounds", "My backgrounds"], ["used", "Used before"], ["never", "Never used"], ["week", "Added this week"], ["easyworship", "From EasyWorship"], ["stock", "WorshipHQ free backgrounds"], ["mine", "Added by me"]];
 const VIEW_KEY = "whq-media-view";
 const THUMB_MIN = 110, THUMB_MAX = 420;
 function savedView(): { sort: Sort; narrow: Narrow; thumb: number } {
@@ -115,6 +115,7 @@ export function MediaView() {
     const now = Date.now();
     const keep = (i: MediaItem) => {
       switch (view.narrow) {
+        case "backgrounds": return isBackground(i);
         case "used": return (i.uses ?? 0) > 0;
         case "never": return !i.uses;
         case "week": return now - i.addedAt < WEEK;
@@ -221,7 +222,7 @@ export function MediaView() {
         if (added[0]) setSelectedId(added[0].id);
       }}
     >
-      {importOpen && <ImportDialog onClose={() => setImportOpen(false)} />}
+      {importOpen && <ImportDialog focus={filter === "video" ? "videos" : filter === "audio" ? "sounds" : filter === "image" ? "pictures" : "all"} onClose={() => setImportOpen(false)} />}
       <input
         ref={fileInput}
         type="file"
@@ -237,21 +238,25 @@ export function MediaView() {
 
       {/* ─── Library ─── */}
       <section className="flex min-h-0 flex-col overflow-hidden rounded-xl border border-line bg-surface-2 shadow-sm max-lg:min-h-[480px]">
-        <div className="flex shrink-0 flex-wrap items-center gap-3 border-b border-line px-4 py-3">
-          <h2 className="text-[18px] font-bold text-ink">Media</h2>
-          <div className="flex max-w-full flex-wrap rounded-lg bg-surface-4 p-1">
-            {([["image", "Images"], ["video", "Videos"], ["audio", "Audio"], ["presentations", "Presentations"], ["slides", "My slides"], ["stock", "✦ Free backgrounds"], ["camera", "Camera"], ["all", "All"]] as [Filter, string][]).map(([f, label]) => (
+        <div className="flex shrink-0 flex-wrap items-center gap-x-2 gap-y-2 border-b border-line px-3 py-2.5">
+          <h2 className="mr-1 text-[18px] font-bold text-ink">Media</h2>
+          <div role="tablist" aria-label="What to show" className="flex items-center rounded-lg bg-surface-4 p-0.5">
+            {([["image", "Images", ImageIcon], ["video", "Videos", Film], ["audio", "Audio", Music2], ["presentations", "Presentations", PresIcon], ["slides", "My slides", Shapes], ["stock", "Free backgrounds", Sparkles], ["camera", "Camera", Camera], ["all", "All", LayoutGrid]] as [Filter, string, typeof Film][]).map(([f, label, Icon]) => (
               <button
                 key={f}
+                role="tab"
                 onClick={() => setFilter(f)}
-                aria-pressed={filter === f}
-                className={`whitespace-nowrap rounded-md px-3 py-1 text-[13px] font-medium ${filter === f ? "bg-surface-2 font-semibold text-primary-bright shadow-sm" : "text-ink-muted hover:text-ink"}`}
+                aria-selected={filter === f}
+                aria-label={label}
+                title={label}
+                className={`flex h-8 items-center gap-1.5 rounded-md px-2 text-[13px] font-semibold ${filter === f ? "bg-surface-2 text-primary-bright shadow-sm" : "text-ink-muted hover:text-ink"}`}
               >
-                {label}
+                <Icon className="size-4 shrink-0" />
+                {filter === f && <span className="whitespace-nowrap">{label}</span>}
               </button>
             ))}
           </div>
-          <div className="relative min-w-[180px] flex-1">
+          <div className="relative min-w-[120px] flex-1">
             <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-ink-faint" />
             <input
               value={query}
@@ -288,7 +293,7 @@ export function MediaView() {
               )}
             </div>
           )}
-          {inLibrary && isDesktopApp() && <button onClick={() => setImportOpen(true)} title="Bring over pictures, videos and backgrounds from EasyWorship" aria-label="From EasyWorship" className="grid size-10 place-items-center rounded-lg border border-line-bright text-ink hover:bg-surface-4"><Download className="size-4" /></button>}
+          {inLibrary && isDesktopApp() && <button onClick={() => setImportOpen(true)} title={filter === "video" ? "Bring over videos from EasyWorship" : filter === "audio" ? "Bring over sounds from EasyWorship" : filter === "image" ? "Bring over pictures from EasyWorship" : "Bring over pictures, videos and sounds from EasyWorship"} aria-label="From EasyWorship" className="grid size-10 place-items-center rounded-lg border border-line-bright text-ink hover:bg-surface-4"><Download className="size-4" /></button>}
           {filter !== "presentations" && <button
             onClick={addFiles}
             disabled={importing}
@@ -382,6 +387,7 @@ export function MediaView() {
                       return [
                         { label: "Show on screen", icon: <MonitorPlay className="size-4" />, onClick: () => { if (isDesktopApp() && !projectionOpen) openProjection(); goLive(buildMediaSlide(item, o)); } },
                         { label: "Add to service", icon: <Plus className="size-4" />, onClick: () => { addToService(mediaToServiceItem(item, o)); setToast(`${item.name} added to the service`); } },
+                        ...(item.kind !== "audio" ? [{ label: isBackground(item) ? "Remove from backgrounds" : "Add to backgrounds", icon: <Layers className="size-4" />, onClick: () => { useMediaStore.getState().setBackground([item.id], !isBackground(item)); setToast(isBackground(item) ? `${item.name} is no longer a background` : `${item.name} is in the Background list`); } }] : []),
                         { divider: true },
                         { heading: `Use as ${bgWord}` },
                         { label: "For songs", icon: <ImageIcon className="size-4" />, onClick: () => setBackground(item, ["song"]) },
@@ -393,9 +399,10 @@ export function MediaView() {
                         { label: "Delete", icon: <Trash2 className="size-4" />, danger: true, onClick: () => { remove(item.id); setSelectedId(null); } },
                       ];
                     })}
-                    className={`rounded-lg p-1.5 text-left transition-colors ${on ? "bg-primary-soft ring-2 ring-primary" : "hover:bg-surface-4"}`}
+                    className={`relative rounded-lg p-1.5 text-left transition-colors ${on ? "bg-primary-soft ring-2 ring-primary" : "hover:bg-surface-4"}`}
                   >
                     <Thumb item={item} live={live} />
+                    {isBackground(item) && <span title="In the Background list" className="pointer-events-none absolute right-2.5 top-2.5 grid size-6 place-items-center rounded-md bg-primary text-white shadow"><Layers className="size-3.5" /></span>}
                     <div className="mt-1.5 flex items-center gap-1.5 px-0.5">
                       {item.kind === "video" ? <Film className="size-3.5 shrink-0 text-ink-faint" /> : <ImageIcon className="size-3.5 shrink-0 text-ink-faint" />}
                       <span className="min-w-0 flex-1 truncate text-[13px] font-semibold text-ink">{item.name}</span>
@@ -461,7 +468,7 @@ export function MediaView() {
                 {selected.kind === "video" ? "Video" : "Picture"}{selected.size ? ` · ${formatBytes(selected.size)}` : ""}
                 {selected.temporary && " · browser preview only, gone after reload"}
               </p>
-              <SlidePreview slide={slide} highlight={selectedIsLive ? "live" : "ready"} />
+              <SlidePreview slide={slide} playable highlight={selectedIsLive ? "live" : "ready"} />
 
               <div className="mt-3 space-y-3">
                 <Choice
@@ -507,6 +514,12 @@ export function MediaView() {
                   className="flex h-11 items-center justify-center gap-2 rounded-xl border border-line-bright text-[15px] font-semibold text-ink hover:bg-surface-4"
                 >
                   <Plus className="size-5" /> Add to service
+                </button>
+                <button
+                  onClick={() => { const on = !isBackground(selected); useMediaStore.getState().setBackground([selected.id], on); setToast(on ? "Added to the Background list" : "Taken out of the Background list"); }}
+                  className="flex h-10 items-center justify-center gap-2 rounded-xl text-[14px] font-semibold text-ink-muted hover:bg-surface-4 hover:text-ink"
+                >
+                  <Layers className="size-4" /> {isBackground(selected) ? "In backgrounds (remove)" : "Add to backgrounds"}
                 </button>
                 {selected.kind === "image" && (
                   <button

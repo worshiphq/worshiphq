@@ -1,9 +1,10 @@
 import { MediaThumb } from "./MediaThumb";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Camera, Film, Image as ImageIcon } from "lucide-react";
+import { Camera, Film, FolderOpen, Image as ImageIcon, Download } from "lucide-react";
+import { ImportDialog } from "./ImportDialog";
 import type { Slide } from "../types";
 import { GRADIENTS } from "../lib/themes";
-import { useMediaStore } from "../stores/media-store";
+import { isBackground, useMediaStore } from "../stores/media-store";
 import { useShowStore } from "../stores/show-store";
 import { useSongStore } from "../stores/song-store";
 import { isDesktopApp, mediaUrl } from "../lib/media-src";
@@ -23,6 +24,8 @@ export function BackgroundPicker() {
   const [open, setOpen] = useState(false);
   const [bundled, setBundled] = useState<{ id: string; title: string; path: string; thumb: string }[]>([]);
   const items = useMediaStore((s) => s.items);
+  const bgCameras = useMediaStore((s) => s.bgCameras);
+  const [importOpen, setImportOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -42,7 +45,9 @@ export function BackgroundPicker() {
     if (!open) return;
     navigator.mediaDevices?.enumerateDevices().then((d) => setCams(d.filter((x) => x.kind === "videoinput" && x.label))).catch(() => {});
   }, [open]);
-  const mine = useMemo(() => items.filter((i) => i.kind === "image" || i.kind === "video"), [items]);
+  // Only what was added as a background (Media › right-click › Add to backgrounds, or imported as backgrounds).
+  const mine = useMemo(() => items.filter((i) => (i.kind === "image" || i.kind === "video") && isBackground(i)), [items]);
+  const myCams = useMemo(() => cams.filter((c) => bgCameras.some((b) => b.id === c.deviceId)), [cams, bgCameras]);
 
   /** Put the background on what is in Preview (or on its own), ready to go live. */
   function pick(bg: Bg, name: string, sendNow = false) {
@@ -68,9 +73,14 @@ export function BackgroundPicker() {
       >
         <ImageIcon className="size-4" /> Background
       </button>
+      {importOpen && <ImportDialog focus="backgrounds" onClose={() => setImportOpen(false)} />}
       {open && (
         <div className="absolute left-0 top-full z-[70] mt-1 w-[min(560px,90vw)] rounded-xl border border-line-bright bg-surface-2 p-3 shadow-[0_16px_40px_rgba(15,23,42,0.25)]">
           <p className="mb-2 text-[12px] text-ink-muted">Click to put it in <b>Preview</b>. Double-click to show it now.</p>
+          <div className="mb-2 flex flex-wrap items-center gap-1.5">
+            <button onClick={() => useMediaStore.getState().pickFiles(true)} className="flex h-8 items-center gap-1.5 rounded-lg bg-surface-4 px-2.5 text-[12px] font-semibold text-ink hover:bg-surface-5"><FolderOpen className="size-3.5" /> Add from this computer…</button>
+            {isDesktopApp() && <button onClick={() => setImportOpen(true)} className="flex h-8 items-center gap-1.5 rounded-lg bg-surface-4 px-2.5 text-[12px] font-semibold text-ink hover:bg-surface-5"><Download className="size-3.5" /> From EasyWorship…</button>}
+          </div>
           <div className="max-h-[60vh] space-y-3 overflow-y-auto pr-1">
             <Group title="Colours">
               {GRADIENTS.map((g) => (
@@ -80,7 +90,7 @@ export function BackgroundPicker() {
               ))}
             </Group>
             {mine.length > 0 && (
-              <Group title="Your pictures and videos">
+              <Group title="My backgrounds">
                 {mine.map((m) => (
                   <button key={m.id} title={m.name} className={tile}
                     onClick={() => pick({ kind: m.kind === "video" ? "video" : "image", value: m.path }, m.name)}
@@ -92,9 +102,9 @@ export function BackgroundPicker() {
                 ))}
               </Group>
             )}
-            {cams.length > 0 && (
+            {myCams.length > 0 && (
               <Group title="Live camera behind the words">
-                {cams.map((c) => (
+                {myCams.map((c) => (
                   <button key={c.deviceId} title={c.label} className={tile + " grid place-items-center bg-ink text-[11px] font-semibold text-white"}
                     onClick={() => pick({ kind: "camera", value: c.deviceId }, c.label || "Camera")}
                     onDoubleClick={() => pick({ kind: "camera", value: c.deviceId }, c.label || "Camera", true)}>
@@ -102,6 +112,9 @@ export function BackgroundPicker() {
                   </button>
                 ))}
               </Group>
+            )}
+            {mine.length === 0 && myCams.length === 0 && (
+              <p className="rounded-lg bg-surface-4/60 px-3 py-2 text-[12px] text-ink-muted">Nothing of yours here yet. In <b>Media</b>, right-click a picture or video and choose <b>Add to backgrounds</b>, or add some with the buttons above.</p>
             )}
             {bundled.length > 0 && (
               <Group title="WorshipHQ backgrounds">

@@ -27,7 +27,17 @@ interface Raw { title: string; author: string; copyright: string; words: string 
 interface Found { s: Source; songs: Song[]; fresh: Set<string> }
 /** One thing that can be brought over. */
 interface Item { id: string; label: string; note?: string }
-interface Group { id: string; title: string; note?: string; items: Item[]; run: (ids: Set<string>) => Promise<string> }
+interface Group { id: string; kind: "songs" | "pictures" | "videos" | "sounds" | "other"; title: string; note?: string; items: Item[]; run: (ids: Set<string>) => Promise<string> }
+/** What to look for: everything, or only one kind. */
+export type Focus = "all" | "songs" | "pictures" | "videos" | "sounds" | "backgrounds";
+const FOCUS: [Focus, string][] = [["all", "Everything"], ["songs", "Songs"], ["pictures", "Pictures"], ["videos", "Videos"], ["sounds", "Sounds"]];
+const KIND_OF: Record<Exclude<Focus, "all">, RegExp> = {
+  backgrounds: /\.(jpe?g|png|bmp|gif|webp|mp4|m4v|mov|webm|ogv|wmv|avi|mpe?g|mkv|flv|3gp|mts|m2ts|ts|vob|asf|divx|mod)$/i,
+  songs: /$^/,
+  pictures: /\.(jpe?g|png|bmp|gif|webp)$/i,
+  videos: /\.(mp4|m4v|mov|webm|ogv|wmv|avi|mpe?g|mkv|flv|3gp|mts|m2ts|ts|vob|asf|divx|mod)$/i,
+  sounds: /\.(mp3|wav|m4a|aac|ogg|oga|flac|wma|aiff?|midi?)$/i,
+};
 
 const call = async <T,>(cmd: string, args?: Record<string, unknown>): Promise<T> => (await import("@tauri-apps/api/core")).invoke<T>(cmd, args);
 const fileName = (p: string) => p.split(/[\\/]/).pop()!;
@@ -68,18 +78,23 @@ async function look(s: Source): Promise<Found> {
 }
 
 /** Copies media in, skipping names that are already in the library. */
-async function addMedia(paths: string[], kind: string, from?: "easyworship"): Promise<string> {
-  const have = new Set(useMediaStore.getState().items.map((i) => i.name.toLowerCase()));
-  const fresh = paths.filter((p) => !have.has(bare(p).toLowerCase()));
-  const n = fresh.length ? (await useMediaStore.getState().importPaths(fresh, from)).length : 0;
-  return `${n} ${kind}${paths.length - n ? ` (${paths.length - n} were already here or couldn't be read)` : ""}`;
+async function addMedia(paths: string[], kind: string, from?: "easyworship", background?: boolean): Promise<string> {
+  const store = useMediaStore.getState();
+  const byName = new Map(store.items.map((i) => [i.name.toLowerCase(), i]));
+  const fresh = paths.filter((p) => !byName.has(bare(p).toLowerCase()));
+  // Already in the library: when bringing backgrounds, they are put in the Background list instead.
+  const there = background ? paths.filter((p) => byName.has(bare(p).toLowerCase())).map((p) => byName.get(bare(p).toLowerCase())!) : [];
+  if (there.length) store.setBackground(there.map((i) => i.id), true);
+  const n = fresh.length ? (await store.importPaths(fresh, from, background)).length : 0;
+  const left = paths.length - n - there.length;
+  return `${n + there.length} ${kind}${there.length ? ` (${there.length} were already in your Media and are now in backgrounds)` : ""}${left ? ` (${left} couldn't be read)` : ""}`;
 }
 
-function groupsOf({ s, songs, fresh }: Found): Group[] {
+function groupsOf({ s, songs, fresh }: Found, background = false): Group[] {
   const out: Group[] = [];
   if (songs.length) {
     out.push({
-      id: `${s.path}|songs`, title: plural(songs.length, "song"), note: fresh.size === songs.length ? "All new" : fresh.size ? `${fresh.size} new` : "All already here",
+      id: `${s.path}|songs`, kind: "songs", title: plural(songs.length, "song"), note: fresh.size === songs.length ? "All new" : fresh.size ? `${fresh.size} new` : "All already here",
       items: songs.map((x) => ({ id: x.id, label: x.title, note: fresh.has(x.id) ? x.author : "Already here" })),
       run: async (ids) => {
         const picked = songs.filter((x) => ids.has(x.id));
@@ -90,27 +105,32 @@ function groupsOf({ s, songs, fresh }: Found): Group[] {
   }
   const media = (re: RegExp, one: string, many: string) => {
     const list = s.media.filter((p) => re.test(p));
-    if (list.length) out.push({ id: `${s.path}|${many}`, title: plural(list.length, one, many), note: "Only use what your church may show", items: list.map((p) => ({ id: p, label: fileName(p) })), run: (ids) => addMedia(list.filter((p) => ids.has(p)), many, s.kind === "easyworship" ? "easyworship" : undefined) });
+    if (list.length) out.push({ id: `${s.path}|${many}`, kind: many as Group["kind"], title: plural(list.length, one, many), note: "Only use what your church may show", items: list.map((p) => ({ id: p, label: fileName(p) })), run: (ids) => addMedia(list.filter((p) => ids.has(p)), many, s.kind === "easyworship" ? "easyworship" : undefined, background && many !== "sounds") });
   };
   media(/\.(jpe?g|png|bmp|gif|webp)$/i, "picture", "pictures");
   media(/\.(mp4|m4v|mov|webm)$/i, "video", "videos");
   media(/\.(mp3|wav|m4a)$/i, "sound", "sounds");
   if (s.backgrounds?.length) {
     out.push({
-      id: `${s.path}|backgrounds`, title: plural(s.backgrounds.length, "background"), note: "EasyWorship's own pictures; only use what your church may show",
+      id: `${s.path}|backgrounds`, kind: "pictures", title: plural(s.backgrounds.length, "background"), note: "EasyWorship's own pictures; only use what your church may show",
       items: s.backgrounds.map((n) => ({ id: n, label: n })),
       run: async (ids) => {
-        const have = new Set(useMediaStore.getState().items.map((i) => i.name.toLowerCase()));
-        const want = s.backgrounds!.filter((n) => ids.has(n) && !have.has(n.toLowerCase()));
+        // EasyWorship's own backgrounds are backgrounds: they go straight to the Background list.
+        const store = useMediaStore.getState();
+        const byName = new Map(store.items.map((i) => [i.name.toLowerCase(), i]));
+        const chosen = s.backgrounds!.filter((n) => ids.has(n));
+        const want = chosen.filter((n) => !byName.has(n.toLowerCase()));
+        const there = chosen.filter((n) => byName.has(n.toLowerCase())).map((n) => byName.get(n.toLowerCase())!.id);
+        if (there.length) store.setBackground(there, true);
         const files = want.length ? await call<{ path: string; name: string; kind: "image"; size: number }[]>("easyworship_backgrounds", { folder: s.path, names: want }) : [];
-        useMediaStore.getState().addFiles(files, "easyworship");
-        return `${plural(files.length, "background")}${ids.size - files.length ? ` (${ids.size - files.length} were already here)` : ""}`;
+        store.addFiles(files, "easyworship", true);
+        return `${plural(files.length + there.length, "background")} in the Background list`
       },
     });
   }
   if (s.decks.length) {
     out.push({
-      id: `${s.path}|decks`, title: plural(s.decks.length, "presentation"), note: "PowerPoint and PDF; each takes a little while", items: s.decks.map((p) => ({ id: p, label: fileName(p) })),
+      id: `${s.path}|decks`, kind: "other", title: plural(s.decks.length, "presentation"), note: "PowerPoint and PDF; each takes a little while", items: s.decks.map((p) => ({ id: p, label: fileName(p) })),
       run: async (ids) => {
         let n = 0;
         const list = s.decks.filter((p) => ids.has(p));
@@ -123,7 +143,12 @@ function groupsOf({ s, songs, fresh }: Found): Group[] {
 }
 
 /** Brings songs, pictures, videos and Bibles over from other church software, and puts them with what is here. */
-export function ImportDialog({ onClose, openProfile = false }: { onClose: () => void; /** Start by choosing an EasyWorship profile. */ openProfile?: boolean }) {
+export function ImportDialog({ onClose, openProfile = false, focus: first = "all" }: { onClose: () => void; /** Start by choosing an EasyWorship profile. */ openProfile?: boolean; /** Look for one kind only (the Media page's Videos tab asks for videos). */ focus?: Focus }) {
+  const [focus, setFocus] = useState<Focus>(first);
+  /** Opened from the Background picker: pictures and videos go into the Background list. */
+  const asBackground = first === "backgrounds";
+  /** Only the files of the chosen kind. */
+  const inFocus = (list?: string[]) => (list ?? []).filter((p) => focus === "all" || KIND_OF[focus].test(p));
   const [found, setFound] = useState<Found[] | null>(null);
   const [bibles, setBibles] = useState<string[]>([]);
   /** What is not wanted: "group|item". */
@@ -140,7 +165,7 @@ export function ImportDialog({ onClose, openProfile = false }: { onClose: () => 
     const next: Found[] = [];
     for (const s of list) {
       const f = await look(s);
-      if (f.s.missing || groupsOf(f).length || f.s.gone?.length || f.s.unplayable?.length) next.push(f);
+      if (f.s.missing || groupsOf(f, asBackground).length || f.s.gone?.length || f.s.unplayable?.length) next.push(f);
     }
     setOff((o) => {
       const n = new Set(o);
@@ -184,15 +209,15 @@ export function ImportDialog({ onClose, openProfile = false }: { onClose: () => 
 
   /** Files EasyWorship lists that aren't where it says: look for them by name in a folder the person chooses. */
   async function findMissing(f: Found) {
-    const names = [...new Set((f.s.gone ?? []).map(fileName))];
+    const names = [...new Set(inFocus(f.s.gone).map(fileName))];
     const picked = await pickPath({ directory: true, title: "Choose a folder to look in (it can have other folders inside)" });
     if (!picked) return;
     await reading(async () => {
       setBusy("Looking for them…");
       const hits = await call<string[]>("find_files", { folder: String(picked), names });
       const byName = new Map(hits.map((h) => [fileName(h).toLowerCase(), h]));
-      const now = (f.s.gone ?? []).filter((g) => byName.has(fileName(g).toLowerCase()));
-      if (!now.length) { setError(`None of the ${names.length} missing files are in that folder.`); return; }
+      const now = inFocus(f.s.gone).filter((g) => byName.has(fileName(g).toLowerCase()));
+      if (!now.length) { setError(`None of the ${names.length} missing ${focus === "all" ? "files" : focus} are in that folder.`); return; }
       const paths = now.map((g) => byName.get(fileName(g).toLowerCase())!);
       const s: Source = {
         ...f.s,
@@ -237,14 +262,14 @@ export function ImportDialog({ onClose, openProfile = false }: { onClose: () => 
   }
 
   const sections = useMemo(() => {
-    const out: { title: string; found?: Found; groups: Group[] }[] = (found ?? []).map((f) => ({ title: f.s.name, found: f, groups: groupsOf(f) }));
+    const out: { title: string; found?: Found; groups: Group[] }[] = (found ?? []).map((f) => ({ title: f.s.name, found: f, groups: groupsOf(f, asBackground) }));
     const names = [...new Set((found ?? []).filter((f) => f.s.profile && !f.s.missing).map((f) => f.s.profile!))].filter((n) => !listProfiles().includes(n.slice(0, 40)));
     for (const n of names) {
       const i = out.findIndex((x) => x.found?.s.profile === n);
-      out[i].groups = [...out[i].groups, { id: `profile|${n}`, title: `A profile called “${n}”`, note: "Starts with the looks you have now", items: [{ id: n, label: n }], run: async () => { createProfile(n); return `the profile “${n}”, which is on now`; } }];
+      out[i].groups = [...out[i].groups, { id: `profile|${n}`, kind: "other" as const, title: `A profile called “${n}”`, note: "Starts with the looks you have now", items: [{ id: n, label: n }], run: async () => { createProfile(n); return `the profile “${n}”, which is on now`; } }];
     }
     if (bibles.length) out.push({ title: "EasyWorship Bibles", groups: [{
-      id: "bibles", title: plural(bibles.length, "Bible"), note: "For this computer", items: bibles.map((b) => ({ id: b, label: bare(b) })),
+      id: "bibles", kind: "other", title: plural(bibles.length, "Bible"), note: "For this computer", items: bibles.map((b) => ({ id: b, label: bare(b) })),
       run: async (ids) => {
         let n = 0;
         for (const b of bibles.filter((x) => ids.has(x))) { setBusy(`Bible: ${bare(b)}…`); await call("import_easyworship_bible", { path: b }).then(() => n++, () => {}); }
@@ -255,14 +280,20 @@ export function ImportDialog({ onClose, openProfile = false }: { onClose: () => 
     return out;
   }, [found, bibles]);
 
+  /** Only what was asked for (sections with nothing to show are left out). */
+  const shown = useMemo(() => sections
+    .map((x) => ({ ...x, groups: x.groups.filter((g) => focus === "all" || (focus === "backgrounds" ? g.kind === "pictures" || g.kind === "videos" : g.kind === focus)) }))
+    .filter((x) => x.groups.length || x.found?.s.missing || (x.found && (inFocus(x.found.s.gone).length || inFocus(x.found.s.unplayable).length))),
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  [sections, focus]);
   const key = (g: Group, i: Item) => `${g.id}|${i.id}`;
   const wanted = (g: Group) => g.items.filter((i) => !off.has(key(g, i)));
   const flip = (g: Group, items: Item[], on: boolean) => setOff((o) => { const n = new Set(o); for (const i of items) if (on) n.delete(key(g, i)); else n.add(key(g, i)); return n; });
-  const total = sections.reduce((n, x) => n + x.groups.reduce((m, g) => m + wanted(g).length, 0), 0);
+  const total = shown.reduce((n, x) => n + x.groups.reduce((m, g) => m + wanted(g).length, 0), 0);
 
   async function run() {
     const said: string[] = [];
-    for (const { title, groups } of sections) for (const g of groups) {
+    for (const { title, groups } of shown) for (const g of groups) {
       const want = wanted(g);
       if (!want.length) continue;
       setBusy(`${title}: ${g.title}…`);
@@ -279,18 +310,27 @@ export function ImportDialog({ onClose, openProfile = false }: { onClose: () => 
         <div className="flex items-start gap-3 px-5 pb-3 pt-5">
           <div className="flex-1">
             <h3 className="text-[18px] font-bold text-ink">Import</h3>
-            <p className="text-[13px] text-ink-muted">Choose what you want. It is copied in with what you have; nothing here is replaced.</p>
+            <p className="text-[13px] text-ink-muted">{asBackground ? "Pictures and videos you choose go into your Background list. Nothing here is replaced." : "Choose what you want. It is copied in with what you have; nothing here is replaced."}</p>
           </div>
           <button onClick={onClose} disabled={!!busy} aria-label="Close" className="rounded p-1 text-ink-faint hover:bg-surface-4 hover:text-ink"><X className="size-5" /></button>
         </div>
+        {!done && (
+          <div role="group" aria-label="Look for" className="flex flex-wrap items-center gap-1 px-5 pb-3">
+            <span className="mr-1 text-[12px] font-semibold text-ink-muted">Look for</span>
+            {(asBackground ? ([["backgrounds", "Backgrounds"], ...FOCUS] as [Focus, string][]) : FOCUS).map(([k, l]) => (
+              <button key={k} onClick={() => setFocus(k)} aria-pressed={focus === k} disabled={!!busy}
+                className={`h-8 rounded-full px-3 text-[13px] font-semibold ${focus === k ? "bg-primary text-white" : "bg-surface-4 text-ink-muted hover:text-ink"}`}>{l}</button>
+            ))}
+          </div>
+        )}
         <div className="min-h-0 flex-1 overflow-y-auto border-t border-line px-5 py-3">
           {done ? (
             <ul className="space-y-1 text-[14px] text-ink">{done.map((x, i) => <li key={i}>✓ {x}</li>)}</ul>
           ) : !found ? (
             <p className="flex items-center gap-2 py-3 text-[14px] text-ink-muted"><Loader2 className="size-4 whq-spin" /> Looking for EasyWorship and its profiles, OpenLP, FreeShow, ProPresenter, OpenSong and VideoPsalm…</p>
-          ) : sections.length === 0 && !error ? (
-            <p className="py-3 text-[14px] text-ink-muted">{openProfile ? "Choose an EasyWorship profile (a .ewp file)." : "No other church software was found. Open an EasyWorship profile, or choose a folder or files."}</p>
-          ) : sections.map(({ title, found: f, groups }) => (
+          ) : shown.length === 0 && !error ? (
+            <p className="py-3 text-[14px] text-ink-muted">{focus !== "all" ? `No ${focus} were found. Try another kind, open an EasyWorship profile, or choose a folder.` : openProfile ? "Choose an EasyWorship profile (a .ewp file)." : "No other church software was found. Open an EasyWorship profile, or choose a folder or files."}</p>
+          ) : shown.map(({ title, found: f, groups }) => (
             <section key={f?.s.path ?? title} className="mb-4 last:mb-0">
               <h4 className="mb-1 text-[14px] font-bold text-ink">{title}</h4>
               {f?.s.missing && (
@@ -301,18 +341,18 @@ export function ImportDialog({ onClose, openProfile = false }: { onClose: () => 
                   <button onClick={() => findFolder(f)} disabled={!!busy} className="mt-2 flex h-9 items-center gap-2 rounded-lg border border-line-bright bg-surface-2 px-3 font-semibold hover:bg-surface-4"><FolderOpen className="size-4" /> Find the folder…</button>
                 </div>
               )}
-              {f && ((f.s.gone?.length ?? 0) > 0 || (f.s.unplayable?.length ?? 0) > 0) && (
+              {f && (inFocus(f.s.gone).length > 0 || inFocus(f.s.unplayable).length > 0) && (
                 <div className="my-1 grid gap-2 rounded-xl bg-surface-4/60 p-3 text-[13px] text-ink">
-                  {(f.s.unplayable?.length ?? 0) > 0 && (
+                  {inFocus(f.s.unplayable).length > 0 && (
                     <div>
-                      <p><b>{plural(f.s.unplayable!.length, "file")} can't be played by Live yet</b> ({kinds(f.s.unplayable!)}). These older video types need to be converted to MP4 first.</p>
-                      <details className="mt-1 text-[12px] text-ink-muted"><summary className="cursor-pointer font-semibold">Which ones</summary><p className="mt-1 max-h-32 overflow-y-auto break-all">{f.s.unplayable!.slice(0, 200).map(fileName).join(" · ")}</p></details>
+                      <p><b>{plural(inFocus(f.s.unplayable).length, "file")} can't be played by Live yet</b> ({kinds(inFocus(f.s.unplayable))}). These older video types need to be converted to MP4 first.</p>
+                      <details className="mt-1 text-[12px] text-ink-muted"><summary className="cursor-pointer font-semibold">Which ones</summary><p className="mt-1 max-h-32 overflow-y-auto break-all">{inFocus(f.s.unplayable).slice(0, 200).map(fileName).join(" · ")}</p></details>
                     </div>
                   )}
-                  {(f.s.gone?.length ?? 0) > 0 && (
+                  {inFocus(f.s.gone).length > 0 && (
                     <div>
-                      <p><b>{plural(f.s.gone!.length, "file")} EasyWorship lists aren't on this computer</b> ({kinds(f.s.gone!)}). EasyWorship only remembers where they were; they stay on the computer it was used on, or were moved or deleted.</p>
-                      <details className="mt-1 text-[12px] text-ink-muted"><summary className="cursor-pointer font-semibold">Which ones</summary><p className="mt-1 max-h-32 overflow-y-auto break-all">{f.s.gone!.slice(0, 200).map(fileName).join(" · ")}</p></details>
+                      <p><b>{plural(inFocus(f.s.gone).length, "file")} EasyWorship lists aren't on this computer</b> ({kinds(inFocus(f.s.gone))}). EasyWorship only remembers where they were; they stay on the computer it was used on, or were moved or deleted.</p>
+                      <details className="mt-1 text-[12px] text-ink-muted"><summary className="cursor-pointer font-semibold">Which ones</summary><p className="mt-1 max-h-32 overflow-y-auto break-all">{inFocus(f.s.gone).slice(0, 200).map(fileName).join(" · ")}</p></details>
                       <button onClick={() => findMissing(f)} disabled={!!busy} className="mt-2 flex h-9 items-center gap-2 rounded-lg border border-line-bright bg-surface-2 px-3 font-semibold hover:bg-surface-4 disabled:opacity-40"><FolderOpen className="size-4" /> Look for them in a folder…</button>
                     </div>
                   )}

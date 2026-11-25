@@ -369,9 +369,11 @@ function FitBlock({ text, label, style }: { text: string; label: string; style: 
  * (the projector window); otherwise the box is 16:9 and the canvas fills it.
  */
 export function ScaledSlide({
-  slide, live = false, videoRef, className = "", fill = false, part = "full",
+  slide, live = false, videoRef, className = "", fill = false, part = "full", playable = false,
 }: {
   slide: Slide;
+  /** A video can be played in this preview (see SlidePreview). */
+  playable?: boolean;
   live?: boolean;
   videoRef?: RefObject<HTMLVideoElement | null>;
   className?: string;
@@ -409,6 +411,71 @@ export function ScaledSlide({
         >
           <SlideCanvas slide={slide} style={style} live={live} videoRef={videoRef} part={part} />
         </div>
+      )}
+      {playable && !live && slide.media?.kind === "video" && <PreviewPlayer key={slide.media.src} m={slide.media} />}
+    </div>
+  );
+}
+
+const mmss = (t: number) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, "0")}`;
+
+/**
+ * Plays a video inside the preview, with play/pause, a bar to move through it, and sound on/off. It stays silent by
+ * default (the preview is not the screen), and follows the video's own start, end and repeat settings.
+ */
+function PreviewPlayer({ m }: { m: NonNullable<Slide["media"]> }) {
+  const v = useRef<HTMLVideoElement>(null);
+  const [started, setStarted] = useState(false);
+  const [playing, setPlaying] = useState(false);
+  const [muted, setMuted] = useState(true);
+  const [t, setT] = useState(0);
+  const [dur, setDur] = useState(0);
+  const start = m.start ?? 0;
+  const stop = (e: React.SyntheticEvent) => e.stopPropagation();
+
+  const end = () => (m.end && m.end > start ? m.end : v.current?.duration || 0);
+  const onTime = () => {
+    const el = v.current;
+    if (!el) return;
+    setT(el.currentTime);
+    if (m.end && el.currentTime >= m.end) { if (m.loop) el.currentTime = start; else { el.pause(); el.currentTime = start; } }
+  };
+  const toggle = () => {
+    const el = v.current;
+    if (!el) { setStarted(true); return; }
+    if (el.paused) el.play().catch(() => {}); else el.pause();
+  };
+
+  return (
+    <div className="absolute inset-0" onClick={stop} onDoubleClick={stop}>
+      {!started ? (
+        <button onClick={() => setStarted(true)} aria-label="Play the video here" title="Play the video here"
+          className="absolute left-1/2 top-1/2 grid size-11 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full bg-black/65 text-white ring-2 ring-white/80 hover:bg-black/80">
+          <svg viewBox="0 0 24 24" className="ml-0.5 size-5 fill-current"><path d="M8 5v14l11-7z" /></svg>
+        </button>
+      ) : (
+        <>
+          <video ref={v} src={mediaUrl(m.src)} autoPlay muted={muted} playsInline loop={!!m.loop && !m.end}
+            onLoadedMetadata={() => { setDur(v.current?.duration || 0); if (start && v.current) v.current.currentTime = start; }}
+            onTimeUpdate={onTime} onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)}
+            onEnded={() => setPlaying(false)} onClick={toggle}
+            className="absolute inset-0 h-full w-full bg-black" style={{ objectFit: m.fit === "contain" ? "contain" : "cover" }} />
+          <div className="absolute inset-x-0 bottom-0 flex items-center gap-2 bg-gradient-to-t from-black/75 to-transparent px-2 pb-1.5 pt-5 text-white">
+            <button onClick={toggle} aria-label={playing ? "Pause" : "Play"} className="grid size-7 place-items-center rounded-full hover:bg-white/20">
+              {playing
+                ? <svg viewBox="0 0 24 24" className="size-4 fill-current"><path d="M7 5h4v14H7zM13 5h4v14h-4z" /></svg>
+                : <svg viewBox="0 0 24 24" className="ml-0.5 size-4 fill-current"><path d="M8 5v14l11-7z" /></svg>}
+            </button>
+            <input type="range" min={start} max={end() || 1} step={0.1} value={Math.min(t, end() || 1)} aria-label="Position in the video"
+              onChange={(e) => { const el = v.current; if (el) { el.currentTime = +e.target.value; setT(+e.target.value); } }} className="h-1 min-w-0 flex-1 accent-white" />
+            <span className="text-[11px] tabular-nums">{mmss(Math.max(0, t - start))} / {mmss(Math.max(0, (end() || dur) - start))}</span>
+            <button onClick={() => setMuted(!muted)} aria-label={muted ? "Sound on" : "Sound off"} title={muted ? "Sound is off in the preview. Click to hear it." : "Sound is on"} className="grid size-7 place-items-center rounded-full hover:bg-white/20">
+              {muted
+                ? <svg viewBox="0 0 24 24" className="size-4 fill-current"><path d="M16.5 12a4.5 4.5 0 0 0-2.5-4v2.2l2.4 2.4c.1-.2.1-.4.1-.6zM19 12c0 .9-.2 1.8-.5 2.6l1.5 1.5A9 9 0 0 0 21 12a9 9 0 0 0-6-8.5v2.1A7 7 0 0 1 19 12zM4.3 3 3 4.3 7.7 9H3v6h4l5 5v-6.7l4.3 4.3a8 8 0 0 1-2.3 1.2v2.1a10 10 0 0 0 3.6-1.9l2.1 2.1 1.3-1.3L4.3 3zM12 4 9.9 6.1 12 8.2V4z" /></svg>
+                : <svg viewBox="0 0 24 24" className="size-4 fill-current"><path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3A4.5 4.5 0 0 0 14 8v8a4.5 4.5 0 0 0 2.5-4zM14 3.2v2.1a7 7 0 0 1 0 13.4v2.1a9 9 0 0 0 0-17.6z" /></svg>}
+            </button>
+          </div>
+        </>
       )}
     </div>
   );

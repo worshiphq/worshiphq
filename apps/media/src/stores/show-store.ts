@@ -4,6 +4,7 @@ import { useProjectionStore } from "./projection-store";
 import { useThemeStore } from "./theme-store";
 import { themeKindFor } from "../lib/themes";
 import { noteSongShown } from "../lib/ccli";
+import { latestSlides, sameSlides } from "../lib/latest";
 
 /**
  * Preview and Live, like EasyWorship: clicking a song, verse, picture or background puts it in Preview;
@@ -38,6 +39,12 @@ let autoTimer: number | null = null;
 
 const isDesktop = () => typeof window !== "undefined" && !!(window as any).__TAURI_INTERNALS__;
 
+/** The schedule's copy of the song is brought up to date too, so it still knows what is on screen. */
+function keepScheduleInStep(songId: string, slides: Slide[]) {
+  const p = useProjectionStore.getState();
+  p.serviceItems.forEach((it, i) => { if (it.data?.songId === songId) p.updateServiceItem(i, { slides }); });
+}
+
 function show(slide: Slide) {
   const p = useProjectionStore.getState();
   if (isDesktop() && !p.projectionOpen) p.openProjection();
@@ -50,18 +57,29 @@ export const useShowStore = create<ShowState>()((set, get) => ({
   setPreview: (title, slides, index = 0, songId) => set({ preview: slides.length ? { title, slides, index: Math.max(0, Math.min(index, slides.length - 1)), songId } : null }),
   setPreviewIndex: (index) => set((s) => (s.preview ? { preview: { ...s.preview, index: Math.max(0, Math.min(index, s.preview.slides.length - 1)) } } : s)),
   sendPreviewLive: (index) => {
-    const p = get().preview;
+    let p = get().preview;
     if (!p) return;
-    const i = index ?? p.index;
+    // Sending again brings the latest version: a song edited since it was put in Preview is shown as it is now.
+    if (p.songId) {
+      const slides = latestSlides(p.slides, p.songId);
+      if (!sameSlides(slides, p.slides)) { p = { ...p, slides }; keepScheduleInStep(p.songId!, slides); }
+    }
+    const i = Math.min(index ?? p.index, p.slides.length - 1);
     set({ live: { ...p, index: i }, preview: { ...p, index: i } });
     show(p.slides[i]);
     if (p.songId) noteSongShown(p.songId);
   },
   liveGo: (index) => {
-    const l = get().live;
+    let l = get().live;
     if (!l || !l.slides[index]) return;
-    set({ live: { ...l, index } });
-    show(l.slides[index]);
+    // Clicking a slide in the Live list again also brings the latest version of a song.
+    if (l.songId) {
+      const slides = latestSlides(l.slides, l.songId);
+      if (!sameSlides(slides, l.slides)) { l = { ...l, slides }; keepScheduleInStep(l.songId!, slides); }
+    }
+    const at = Math.min(index, l.slides.length - 1);
+    set({ live: { ...l, index: at } });
+    show(l.slides[at]);
   },
   auto: { seconds: 0, loop: true },
   setAuto: (auto) => {

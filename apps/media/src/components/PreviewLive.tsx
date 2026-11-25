@@ -97,7 +97,7 @@ function Panel({ kind, set, screen, empty, note, onPick, onSend }: {
       <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] gap-2 p-2">
         <div className="flex min-h-0 items-start justify-center">
           <div className="aspect-video max-h-full w-full" onDoubleClick={() => set && !isLivePanel && onSend(set.index)}>
-            <SlidePreview slide={screen} placeholder={empty} highlight={isLivePanel && screen ? "live" : undefined} />
+            <SlidePreview slide={screen} placeholder={empty} playable={!isLivePanel} highlight={isLivePanel && screen ? "live" : undefined} />
           </div>
         </div>
         <div
