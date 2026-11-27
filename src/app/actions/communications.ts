@@ -4,11 +4,9 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { db } from "@/lib/db";
 import { requireSession, assertCanWrite } from "@/lib/auth";
-import { sendEmail } from "@/lib/integrations/email";
 import { sendChurchSms } from "@/lib/sms/credits";
 import { audit } from "@/lib/audit";
 import type { Channel } from "@prisma/client";
-import { textToHtml } from "@/lib/html";
 
 interface Recipient {
   id: string | null;
@@ -228,22 +226,22 @@ export async function sendBroadcast(formData: FormData) {
   }
 
   let outOfCredits = false;
+  let emailLimited = false;
   if (recipients.length) {
     if (channel === "Email") {
       // One email per person, never one email with everyone in "To" (that would show every member's address to all).
       // A few at a time so a big church stays inside the email provider's rate limit. Replies go to whoever sent it.
       const me = await db.user.findUnique({ where: { id: session.userId }, select: { email: true } });
       const churchName = churchInfo?.name ?? "Your church";
-      const html = (text: string) => `<div style="font-family:Arial,sans-serif;font-size:15px;line-height:1.55;color:#1c1a16"><p>${textToHtml(text)}</p><p style="margin-top:24px;font-size:12px;color:#7a7a7a">Sent by ${textToHtml(churchName)} through WorshipHQ.</p></div>`;
-      statusByIndex = [];
-      for (let i = 0; i < recipientObjs.length; i += 8) {
-        const batch = recipientObjs.slice(i, i + 8);
-        const results = await Promise.all(batch.map((r) =>
-          sendEmail({ to: r.contact, subject: `${name} · ${churchName}`, html: html(personalize ? renderFor(r.name) : outMessage), ...(me?.email ? { replyTo: me.email } : {}) })
-            .catch(() => ({ ok: false }))));
-        statusByIndex.push(...results.map((r) => !!r.ok));
-      }
-      sent = statusByIndex.filter(Boolean).length;
+      // Inside the daily email limits, and on record like every other send (see member-email.ts).
+      const { sendMemberEmails } = await import("@/lib/sms/member-email");
+      const out = await sendMemberEmails({
+        churchId: session.churchId, churchName, label: name,
+        items: recipientObjs.map((r) => ({ to: r.contact, subject: `${name} · ${churchName}`, text: personalize ? renderFor(r.name) : outMessage, ...(me?.email ? { replyTo: me.email } : {}) })),
+      });
+      statusByIndex = out.ok;
+      sent = out.sent;
+      emailLimited = out.limited;
     } else {
       // SMS is billed against the church's prepaid credits.
       const result = await sendChurchSms(session.churchId, recipients, outMessage, {
@@ -268,6 +266,10 @@ export async function sendBroadcast(formData: FormData) {
   if (outOfCredits) {
     revalidatePath("/app/communications");
     redirect("/app/communications?error=credits");
+  }
+  if (emailLimited) {
+    revalidatePath("/app/communications");
+    redirect(`/app/communications?error=emaillimit&sent=${sent}`);
   }
 
   await audit(session, "send", "broadcast", `Sent "${name}" to ${sent} recipient(s)`);

@@ -10,6 +10,7 @@ import { resolveSmsPricing } from "@/lib/sms/intl";
 import { formatDate, cn } from "@/lib/utils";
 import { getCollectionProvider } from "@/lib/billing/collection-provider";
 import { isGhana } from "@/lib/billing/local-price";
+import { SMS_PAUSED_OUTSIDE_GHANA, MEMBER_EMAILS_PER_CHURCH_PER_DAY } from "@/config/member-email";
 
 export const metadata = { title: "SMS credits" };
 
@@ -63,6 +64,7 @@ export default async function SmsCreditsPage({ searchParams }: { searchParams: P
         // Only for a church in Ghana; elsewhere the card checkout opens directly.
         momoEnabled={provider === "paystack" && !session.impersonating && isGhana(church?.country)}
         defaultPhone={me?.phone ?? null}
+        pausedPerDay={SMS_PAUSED_OUTSIDE_GHANA && !isGhana(church?.country) ? MEMBER_EMAILS_PER_CHURCH_PER_DAY : null}
       />
 
       {/* History */}

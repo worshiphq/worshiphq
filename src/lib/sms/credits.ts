@@ -97,7 +97,31 @@ const AUDIT_NUMBER_CAP = 2000;
  * or the write fails, the message has still been sent and billed, and losing the log entry must not
  * turn that into an error the church sees.
  */
-async function logSmsSend(row: {
+/** Did a person at this church press send (a cookie session), or is this an automatic send (timer, public form)? */
+export async function sentByPerson(churchId: string): Promise<boolean> {
+  try {
+    const { getSession } = await import("@/lib/auth");
+    const session = await getSession();
+    return !!(session && !session.isDemo && session.churchId === churchId);
+  } catch {
+    return false; // no request context: an automatic send
+  }
+}
+
+/** A send of this kind already failed for this church in the last day, and is on record. */
+export async function alreadyBlockedToday(churchId: string, label?: string): Promise<boolean> {
+  try {
+    const row = await db.smsAuditLog.findFirst({
+      where: { churchId, label: label ?? null, sent: 0, createdAt: { gte: new Date(Date.now() - 24 * 3600_000) } },
+      select: { id: true },
+    });
+    return !!row;
+  } catch {
+    return false;
+  }
+}
+
+export async function logSmsSend(row: {
   churchId: string;
   label?: string;
   body: string;
@@ -215,6 +239,7 @@ export async function sendChurchSms(
       smsSenderIdProvider: true,
       isInternal: true,
       deletionRequestedAt: true,
+      country: true,
     },
   });
 
@@ -235,6 +260,13 @@ export async function sendChurchSms(
       communicationId: opts?.communicationId,
     });
     return { ok: true, sent: recipients.length, cost: 0, balance: await getSmsBalance(churchId), results, logId };
+  }
+
+  // A church outside Ghana cannot buy credits yet, so its SMS is paused: the message goes to members by email instead,
+  // inside the daily limits (see member-email.ts). Nothing is charged.
+  if (church) {
+    const { smsPausedFor, emailInsteadOfSms } = await import("@/lib/sms/member-email");
+    if (smsPausedFor(church.country)) return emailInsteadOfSms(churchId, church.name, recipients, messageAt, opts?.note);
   }
 
   // Its own sender name only counts on the carrier that approved it. Empty means Hubtel: everything approved
@@ -271,8 +303,10 @@ export async function sendChurchSms(
   if (recipients.length === 0) return { ok: true, sent: 0, cost: 0, balance };
   if (balance < estimatedCost) {
     // Worth a row of its own: "the birthday texts never went out because the wallet was empty" is the
-    // single most useful thing the log can tell a church weeks later.
-    const logId = await logSmsSend({
+    // single most useful thing the log can tell a church weeks later. An automation that tries again every half hour
+    // writes it once a day, not every time (Nov 2026: one church had 18 identical failed "we miss you" rows in 6 days).
+    const skipLog = !(await sentByPerson(churchId)) && (await alreadyBlockedToday(churchId, opts?.note));
+    const logId = skipLog ? null : await logSmsSend({
       churchId, label: opts?.note, body: message, segments: maxSegments,
       recipients: recipients.length, sent: 0, credits: 0,
       senderName: ownSender ? church?.smsSenderId : nameLine,

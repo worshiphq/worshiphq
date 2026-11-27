@@ -34,7 +34,9 @@ export async function churchesOutOfCredits(days = LIST_DAYS): Promise<OutOfCredi
     where: {
       createdAt: { gte: new Date(Date.now() - days * DAY) },
       numbers: { contains: BLOCKED },
-      church: { ...LIVE_CHURCH, suspended: false, deletionRequestedAt: null, smsCredits: { lte: LOW_CREDITS } },
+      // Churches outside Ghana are left out: their SMS is paused and they have no way to buy credits, so asking them to
+      // top up would be asking for something we cannot sell.
+      church: { ...LIVE_CHURCH, suspended: false, deletionRequestedAt: null, smsCredits: { lte: LOW_CREDITS }, country: { in: ["Ghana", "ghana", "GHANA", "GH", "gh"] } },
     },
     select: { churchId: true, recipients: true, sent: true, createdAt: true },
     orderBy: { createdAt: "desc" },

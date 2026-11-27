@@ -75,6 +75,35 @@ export function naloStatusIn(payload: unknown): string | null {
   return null;
 }
 
+/* Every call to our report address is kept (the last 15), accepted or not, so "Nalo never calls" and "Nalo calls but we
+   turn it away" can be told apart. */
+const HITS_KEY = "nalo-report-hits";
+let lastRejectedNote = 0;
+export async function naloHits(): Promise<NaloHit[]> {
+  try {
+    const row = await db.siteContent.findUnique({ where: { key: HITS_KEY } });
+    return Array.isArray(row?.value) ? (row.value as unknown as NaloHit[]) : [];
+  } catch {
+    return [];
+  }
+}
+export async function noteNaloHit(hit: Omit<NaloHit, "at">) {
+  // Turned-away calls are noted at most once a minute, so nobody can make us write to the database in a loop.
+  if (!hit.accepted) {
+    if (Date.now() - lastRejectedNote < 60_000) return;
+    lastRejectedNote = Date.now();
+  }
+  try {
+    const list = [{ at: new Date().toISOString(), ...hit }, ...(await naloHits())].slice(0, 15);
+    await db.siteContent.upsert({ where: { key: HITS_KEY }, update: { value: list }, create: { key: HITS_KEY, value: list } });
+  } catch { /* a missing note must never stop a report */ }
+}
+
+/** The reference and signature, read from the raw address so a stray "?" or "&" Nalo adds cannot spoil them. */
+export function refAndSig(url: string): { ref: string; sig: string } {
+  return { ref: /[?&]r=([0-9a-f-]{36})/.exec(url)?.[1] ?? "", sig: /[?&]s=([0-9a-f]{32})/.exec(url)?.[1] ?? "" };
+}
+
 export async function recordNaloReport(ref: string, payload: unknown) {
   const status = naloStatusIn(payload);
   const state = mapNaloStatus(status);
@@ -92,22 +121,26 @@ export async function naloState(jobId: string): Promise<{ state: DeliveryState |
   return r ? { state: r.state as DeliveryState, raw: r.status ?? undefined } : { state: null };
 }
 
-export type NaloHealth = { mode: NaloReportMode; ready: boolean; asked: number; delivered: number; failed: number; waiting: number; silent: number; recent: { to: string; state: string; status: string | null; raw: string | null; at: string }[] };
+export type NaloHit = { at: string; method: string; accepted: boolean; query: string; body: string };
+
+export type NaloHealth = { hits: NaloHit[]; everReported: boolean; mode: NaloReportMode; ready: boolean; asked: number; delivered: number; failed: number; waiting: number; silent: number; recent: { to: string; state: string; status: string | null; raw: string | null; at: string }[] };
 
 /** The last 24 hours, for SuperAdmin. `silent` = sent over an hour ago with no report at all. */
 export async function naloHealth(): Promise<NaloHealth> {
   const mode = await getNaloReportMode();
-  const empty: NaloHealth = { mode, ready: false, asked: 0, delivered: 0, failed: 0, waiting: 0, silent: 0, recent: [] };
+  const empty: NaloHealth = { hits: [], everReported: false, mode, ready: false, asked: 0, delivered: 0, failed: 0, waiting: 0, silent: 0, recent: [] };
   try {
     const since = new Date(Date.now() - 86_400_000);
-    const [groups, silent, recent] = await Promise.all([
+    const [groups, silent, recent, reported, hits] = await Promise.all([
       db.naloReport.groupBy({ by: ["state"], where: { createdAt: { gte: since } }, _count: { _all: true } }),
       db.naloReport.count({ where: { createdAt: { gte: since, lt: new Date(Date.now() - 3_600_000) }, reportedAt: null } }),
       db.naloReport.findMany({ orderBy: { createdAt: "desc" }, take: 8 }),
+      db.naloReport.count({ where: { reportedAt: { not: null } } }),
+      naloHits(),
     ]);
     const n = (s: string) => groups.find((g) => g.state === s)?._count._all ?? 0;
     return {
-      mode, ready: true, asked: groups.reduce((a, g) => a + g._count._all, 0), delivered: n("delivered"), failed: n("failed"), waiting: n("pending"), silent,
+      hits, everReported: reported > 0, mode, ready: true, asked: groups.reduce((a, g) => a + g._count._all, 0), delivered: n("delivered"), failed: n("failed"), waiting: n("pending"), silent,
       recent: recent.map((r) => ({ to: r.to ?? "", state: r.state, status: r.status, raw: r.raw, at: r.createdAt.toISOString() })),
     };
   } catch {
@@ -122,7 +155,9 @@ export async function watchNalo() {
   await db.naloReport.deleteMany({ where: { createdAt: { lt: new Date(Date.now() - 60 * 86_400_000) } } }).catch(() => {});
   const answered = h.delivered + h.failed;
   const failing = answered >= 10 && h.failed / answered >= 0.2;
-  const silent = h.asked >= 10 && h.silent / h.asked >= 0.5;
+  // "No report" only means something once reports have worked at least once. Before that it says reports are not
+  // arriving at all, which the card shows, not that the texts are failing.
+  const silent = h.everReported && h.asked >= 10 && h.silent / h.asked >= 0.5;
   if (!failing && !silent) return { alerted: false };
   const key = "nalo-alert-day";
   const today = new Date().toISOString().slice(0, 10);

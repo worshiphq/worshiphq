@@ -66,6 +66,26 @@ export function NaloReportsCard({ health, testPhone }: { health: NaloHealth; tes
             <button type="button" className={btn} onClick={() => router.refresh()}><RefreshCw className="size-4" /> Refresh</button>
           </div>
           <p className="mt-2 text-xs text-slate-500">{testPhone ? `Tests go to your alert number, ${testPhone}. Method 1 is the one Nalo documents.` : "Save your alert number in Outreach first."}</p>
+          <div className="mt-3 rounded-lg border border-white/10 bg-black/20 p-3 text-xs">
+            <div className="font-semibold text-slate-300">
+              Calls from Nalo to WorshipHQ: {health.hits.length === 0 ? "none yet" : `${health.hits.length} recent`}
+            </div>
+            {health.hits.length === 0 ? (
+              <p className="mt-1 text-slate-500">
+                Nalo has not called our address even once, so it is not sending reports for these texts. Nalo may need to switch delivery reports on for your account:
+                info@nalosolutions.com or 0302 311 489. Ask for &quot;DLR callback on the send-message API&quot;.
+              </p>
+            ) : (
+              <ul className="mt-1 space-y-1.5">
+                {health.hits.map((h, i) => (
+                  <li key={i} className="text-slate-400">
+                    <span className={h.accepted ? "text-emerald-400" : "text-rose-300"}>{h.accepted ? "Accepted" : "Turned away"}</span> · {h.at.slice(0, 16).replace("T", " ")} · {h.method}
+                    <code className="mt-0.5 block break-all rounded bg-black/30 p-1.5 text-slate-500">{h.query}{h.body ? ` | ${h.body}` : ""}</code>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
           {health.recent.length > 0 && (
             <ul className="mt-3 divide-y divide-white/5 text-xs">
               {health.recent.map((r, i) => (

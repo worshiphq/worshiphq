@@ -24,6 +24,7 @@ export function SmsCreditsPanel({
   leaderMessagingOn = false,
   momoEnabled = false,
   defaultPhone = null,
+  pausedPerDay = null,
 }: {
   balance: number;
   welcomeOn: boolean;
@@ -36,7 +37,10 @@ export function SmsCreditsPanel({
   momoEnabled?: boolean;
   /** Prefills the Mobile Money number. */
   defaultPhone?: string | null;
+  /** Set (to the daily email limit) when SMS is paused for this church: no credits can be bought, messages go by email. */
+  pausedPerDay?: number | null;
 }) {
+  const paused = pausedPerDay !== null;
   const { run, toast } = useFeedback();
   const { start } = usePaystack();
   const router = useRouter();
@@ -158,12 +162,21 @@ export function SmsCreditsPanel({
         </div>
       )}
 
-      {balance <= (intl ? 3 : 20) && (
+      {paused && (
+        <div className="rounded-xl border border-primary/30 bg-primary/5 px-4 py-3 text-sm text-ink-muted">
+          <b className="text-ink">SMS is paused for churches outside Ghana for now.</b> Credits cannot be bought yet. Meanwhile, everything your church
+          would have texted goes to members by email instead (birthday wishes, reminders, receipts and your own messages), up to {pausedPerDay} emails
+          a day. Members need an email address saved on their profile.
+        </div>
+      )}
+
+      {!paused && balance <= (intl ? 3 : 20) && (
         <div className="rounded-xl border border-warning/30 bg-warning/10 px-4 py-3 text-sm text-warning">
           Your SMS credits are running low. Top up below so your messages keep sending.
         </div>
       )}
 
+      {!paused && (<>
       {/* Bundles */}
       <div>
         <h3 className="mb-3 font-display text-lg font-semibold">Buy SMS credits</h3>
@@ -233,6 +246,8 @@ export function SmsCreditsPanel({
           <p className="mt-2 text-xs text-warning">{customCredits < pricing.min ? `The smallest purchase is ${pricing.min} credits (${money(pricing.min * rate)}).` : `The largest single purchase is ${pricing.max.toLocaleString()} credits.`}</p>
         )}
       </Card>
+
+      </>)}
 
       {/* Welcome SMS toggle */}
       <Card className="flex items-center justify-between p-5">

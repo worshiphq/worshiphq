@@ -85,6 +85,11 @@ export default async function CommunicationsPage({
         </div>
       )}
 
+      {error === "emaillimit" && (
+        <div className="mb-4 rounded-xl border border-warning/30 bg-warning/10 px-4 py-3 text-sm text-warning">
+          Your church has reached its daily email limit, so some emails were not sent. It resets tomorrow. Everyone who got one is marked sent in the history.
+        </div>
+      )}
       {error === "credits" && (
         <div className="mb-4 flex flex-wrap items-center gap-2 rounded-xl border border-danger/30 bg-danger/10 px-4 py-3 text-sm text-danger">
           <AlertTriangle className="size-4 shrink-0" />

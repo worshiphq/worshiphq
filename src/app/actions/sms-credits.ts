@@ -21,6 +21,7 @@ export async function buySmsCredits(bundleId: string, pay?: MomoPay) {
   const session = await requireSession();
   assertCanWrite(session);
   // Price the bundle at THIS church's own pricing (Ghana tier, or international), never trusting the client.
+  if (await (await import("@/lib/sms/member-email")).smsPausedForChurch(session.churchId)) return { ok: false, stubbed: false, reference: "", error: "SMS is paused for churches outside Ghana for now, so credits cannot be bought yet." };
   const pricing = await resolveSmsPricing(session.churchId);
   const bundle = pricing.bundles.find((b) => b.id === bundleId);
   if (!bundle) return { ok: false, stubbed: false, reference: "", error: "Unknown bundle." };
@@ -134,6 +135,7 @@ export async function quoteSmsCredits(input: { credits?: number; amountGhs?: num
 export async function buyCustomSmsCredits(input: { credits?: number; amountGhs?: number }, pay?: MomoPay) {
   const session = await requireSession();
   assertCanWrite(session);
+  if (await (await import("@/lib/sms/member-email")).smsPausedForChurch(session.churchId)) return { ok: false, stubbed: false, reference: "", error: "SMS is paused for churches outside Ghana for now, so credits cannot be bought yet." };
   const q = await quoteSmsCredits(input);
   if (!q.ok) return { ok: false, stubbed: false, reference: "", error: `The smallest purchase is ${q.min} credits.` };
 

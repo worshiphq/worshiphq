@@ -30,7 +30,7 @@ export function Composer({
   /** The name line every text starts with. It counts toward the 160 characters. Null when the church has its own sender name. */
   nameLine?: string | null;
 }) {
-  const [channel, setChannel] = useState<"SMS" | "Email">("SMS");
+  const [channel, setChannel] = useState<"SMS" | "Email">(emailAllowed ? "Email" : "SMS");
   const isEmail = emailAllowed && channel === "Email";
   const [hideTeaser, setHideTeaser] = useState(false);
   // Remember a dismissal on this device only. Storage can be blocked, so the hint simply shows again then.
@@ -76,6 +76,11 @@ export function Composer({
       <form action={sendBroadcast} className="space-y-4 p-5">
         <input type="hidden" name="channel" value={isEmail ? "Email" : "SMS"} />
         {emailAllowed && (
+          <p className="rounded-xl border border-line bg-surface-2/60 px-3.5 py-2.5 text-xs text-ink-muted">
+            SMS is paused for churches outside Ghana for now, so messages go by email. Each person gets their own email. A limited number can be sent each day.
+          </p>
+        )}
+        {false && (
           <div className="grid grid-cols-2 gap-2">
             {(["SMS", "Email"] as const).map((c) => (
               <button key={c} type="button" onClick={() => setChannel(c)}
