@@ -101,7 +101,7 @@ export function Launcher({ onEnter }: LauncherProps) {
                     <ShieldCheck className="size-5 text-success" />
                     <div>
                       <p className="text-[14px] font-semibold text-ink">{account!.church.name}</p>
-                      <p className="text-[13px] text-ink-muted">{daysLeft !== null ? `Free trial · ${daysLeft} day${daysLeft !== 1 ? "s" : ""} left` : "WorshipHQ subscription"}</p>
+                      <p className="text-[13px] text-ink-muted">{daysLeft !== null ? `Free · ${daysLeft} day${daysLeft !== 1 ? "s" : ""} left` : "WorshipHQ subscription"}</p>
                     </div>
                   </>
                 ) : isLicensed ? (
@@ -117,7 +117,7 @@ export function Launcher({ onEnter }: LauncherProps) {
                     <Clock className="size-5 text-gold" />
                     <div>
                       <p className="text-[14px] font-semibold text-ink">Not signed in</p>
-                      <p className="text-[13px] text-ink-muted">Sign in or create an account for a 14-day free trial</p>
+                      <p className="text-[13px] text-ink-muted">Sign in or create a free WorshipHQ account to start</p>
                     </div>
                   </>
                 )}

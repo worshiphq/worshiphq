@@ -166,7 +166,7 @@ export function SignUpForm({ onDone, onSignIn }: { onDone?: () => void; onSignIn
         {busy && <Loader2 className="size-4 whq-spin" />} Email me a code
       </button>
       <p className="text-center text-[13px] text-ink-muted">
-        14 days free, then a small monthly or yearly price. Already have an account?{" "}
+        Free to start. Already have an account?{" "}
         <button type="button" onClick={onSignIn} className="font-semibold text-primary-bright hover:underline">Sign in</button>
       </p>
     </form>

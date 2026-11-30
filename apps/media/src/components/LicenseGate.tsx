@@ -97,7 +97,7 @@ function SignInScreen({ stamp }: { stamp: LicenceStatus }) {
 
   const text = clock ? "The clock on this computer is behind the last time WorshipHQ Live ran. Set the right date and time in Windows, then press Try again."
     : needsInternet ? "WorshipHQ Live works without internet for up to 30 days at a time. Connect this computer once so it can renew its licence; it only takes a second."
-    : !ended ? "Sign in with your church's WorshipHQ account, or create one. New churches get 14 days free."
+    : !ended ? "Sign in with your church's WorshipHQ account, or create one. It's free to start."
     : account!.media.trialBlocked ? <>The free trial isn't available on this computer. Buy WorshipHQ Live for {account!.church.name} below to carry on. If you think this is a mistake, contact WorshipHQ support.</>
     : account!.media.until ? <>WorshipHQ Live for {account!.church.name} ended on {longDate(account!.media.until)}. Buy it below to carry on. Your songs and settings are safe.</>
     : <>Buy WorshipHQ Live for {account!.church.name} below to start using it.</>;
