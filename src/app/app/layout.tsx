@@ -21,6 +21,8 @@ import { BillingBanner } from "@/components/app/billing-banner";
 import { TrialBanner } from "@/components/app/trial-banner";
 import { ChristmasBanner } from "@/components/app/christmas-banner";
 import { LiveFreeNotice } from "@/components/app/live-free-notice";
+import { LiveAdPanel } from "@/components/app/live-ad-panel";
+import { getLiveAd, liveAdRunning } from "@/lib/live-ad";
 import { OverLimitBanner } from "@/components/app/over-limit-banner";
 import { TrialProvider, TrialWelcome } from "@/components/app/trial-context";
 import { getTrialAccess } from "@/lib/trials";
@@ -120,6 +122,8 @@ export default async function AppLayout({ children }: { children: React.ReactNod
               {/* Locked members affect everyone who runs the church day to day, so admins see it too. */}
               {(session.role === "Owner" || session.role === "Admin") && !session.isDemo && !session.impersonating && <OverLimitBanner churchId={session.churchId} />}
               {children}
+              {/* WorshipHQ Live videos, bottom right on large screens (SuperAdmin › Live panel). */}
+              {!session.isDemo && platformConfig.promotions.launch.on && await getLiveAd().then((ad) => liveAdRunning(ad) && <LiveAdPanel ad={{ title: ad.title, text: ad.text, button: ad.button, link: ad.link, videos: ad.videos }} />).catch(() => null)}
             </AmountPrivacy>
           </PhoneDefaults>
         </TourProvider>
