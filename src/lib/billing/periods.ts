@@ -197,6 +197,25 @@ export function previewPlanChange(opts: {
     };
   }
 
+  // ── Upgrade near the end of the period: start a full new period on the bigger plan ──
+  // Paying the difference for the last few days, then paying again days later, confused churches (GHS 8 today,
+  // full price next week). Inside the renewal window an upgrade is priced like a renewal: the full new price, the
+  // church moves up today, and the new period carries on from where the current one ends, so no days are lost.
+  if (daysLeft <= RENEW_WINDOW_DAYS) {
+    const renews = new Date(periodEnd);
+    renews.setMonth(renews.getMonth() + (opts.interval === "yearly" ? 12 : 1));
+    const price = round2(opts.newPlanPriceUsd);
+    return {
+      direction: "renew",
+      amountDueUsd: price,
+      effectiveDate: periodEnd,
+      renewsAt: renews,
+      daysLeft,
+      unusedCreditUsd: 0,
+      summary: `Your current plan ends on ${fmt(periodEnd)}, so you'll pay $${price} for a full new period. You move up today, and the new period runs from ${fmt(periodEnd)} until ${fmt(renews)}. No days are lost.`,
+    };
+  }
+
   // ── Upgrade: pay only the difference for the days remaining ──
   const newProrated = opts.newPlanPriceUsd * fraction;
   const amountDue = Math.max(0, round2(newProrated - unusedCredit));

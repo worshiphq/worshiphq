@@ -1360,7 +1360,7 @@ function BillingTab({ trial, subscription, features, ro, platformPricing, paymen
                   : isDowngrade
                     ? `Schedule move to ${upgradePlan.name}`
                     : features.payments
-                      ? `Pay ${sym}${(couponInfo?.newAmount ?? changePreview?.amountDueUsd ?? 0).toLocaleString()} & ${isRenewal ? "renew" : "switch"}`
+                      ? `Pay ${sym}${(couponInfo?.newAmount ?? changePreview?.amountDueUsd ?? 0).toLocaleString()} & ${isRenewal && upgradePlan.id === (subscription?.plan ?? "free") ? "renew" : "switch"}`
                       : isRenewal ? `Renew ${upgradePlan.name}` : `Switch to ${upgradePlan.name}`}
               </Button>
             </div>
