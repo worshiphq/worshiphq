@@ -12,7 +12,7 @@ const FEATURES = [
   { icon: ListMusic, title: "Songs", text: "Your songs with their own order, font, colours and background. Bring them over from EasyWorship or text files. A library of public-domain hymns is included." },
   { icon: BookOpen, title: "Bible", text: "Type a reference or a few words and show it. Put a second version underneath, and search across every version on the computer." },
   { icon: Mic, title: "Voice assistant", text: "Listens to the preacher and finds verses as they are mentioned. You choose: ask first, show by itself, or only list them. It can mishear, so asking first is the default." },
-  { icon: NotebookPen, title: "Sermon notes", text: "Writes down the points and verses of the message while you work on other things. Tidy them up, then show any of them on the screen." },
+  { icon: NotebookPen, title: "Sermon notes", text: "Type the points of the message, kept with the service and its date. Put one point, or all of them, on the screen with one click." },
   { icon: MonitorPlay, title: "Preview, then live", text: "Everything goes to Preview first. Press Enter, or double-click, to send it to the projector." },
   { icon: Presentation, title: "Pictures, videos and slides", text: "Pictures, videos, PowerPoint and PDF, slides you design, a ticker, countdowns and announcements that loop before the service." },
   { icon: Cast, title: "Screens", text: "The main projector, a stage screen for the team, and words on green for a livestream in OBS." },
@@ -73,9 +73,9 @@ export function LivePage({ promotions, downloadReady }: { promotions: Promotions
         <div className="mx-auto grid max-w-6xl items-center gap-10 px-5 lg:grid-cols-[1fr_1.4fr]">
           <div>
             <NotebookPen className="size-7 text-primary" aria-hidden />
-            <h2 className="mt-4 font-display text-3xl font-bold">The message, written down as it is preached</h2>
-            <p className="mt-4 leading-[1.8] text-ink-muted">Press &ldquo;Take notes today&rdquo;. Points the preacher announces are written down, the verses you show are added, and everything is kept with the service and its date. Change the words, then put any point on the screen.</p>
-            <p className="mt-3 flex items-start gap-2 text-sm text-ink-muted"><Sparkles className="mt-0.5 size-4 shrink-0 text-brass" aria-hidden /> With internet, WorshipHQ AI also picks out points that weren&rsquo;t announced. Check them before you show them.</p>
+            <h2 className="mt-4 font-display text-3xl font-bold">Sermon points on the screen, one click away</h2>
+            <p className="mt-4 leading-[1.8] text-ink-muted">Press &ldquo;Take notes today&rdquo; and type the points of the message. They are kept with the service and its date. When the preacher gets to a point, put it on the screen, or show them all at once.</p>
+            <p className="mt-3 flex items-start gap-2 text-sm text-ink-muted"><Sparkles className="mt-0.5 size-4 shrink-0 text-brass" aria-hidden /> Coming soon: voice notes that write the message down as it is preached.</p>
           </div>
           <Image src="/marketing/live/live-notes.webp" alt="Sermon notes in WorshipHQ Live, with a point on the live screen" width={1800} height={1125} className="w-full border border-ink/15 shadow-xl" />
         </div>

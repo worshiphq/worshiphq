@@ -10,7 +10,7 @@ import Image from "next/image";
  */
 const SCENES = [
   { src: "/marketing/live/live-songs.webp", caption: "Songs on the big screen in one click", alt: "WorshipHQ Live showing the hymn Amazing Grace in Preview and on the live screen" },
-  { src: "/marketing/live/live-notes.webp", caption: "Sermon points on the screen as you preach", alt: "Sermon notes in WorshipHQ Live, with a point on the live screen" },
+  { src: "/marketing/live/live-notes.webp", caption: "Sermon points on the screen in one click", alt: "Sermon notes in WorshipHQ Live, with a point on the live screen" },
 ];
 
 const reduce = () => (typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) || false;
