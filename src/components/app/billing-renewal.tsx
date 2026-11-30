@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { CalendarClock, CreditCard, Loader2, ShieldCheck, Trash2, AlertTriangle, RefreshCw } from "lucide-react";
+import { CalendarClock, CreditCard, Loader2, ShieldCheck, Trash2, AlertTriangle, RefreshCw, ArrowUpCircle } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { toastNow } from "@/components/ui/feedback";
@@ -34,8 +34,10 @@ const expiry = (c: CardRow) => (c.expMonth && c.expYear ? `${c.expMonth.padStart
  * Main Admin, so hiding a control here is a courtesy and never the protection.
  */
 export function BillingRenewal({
-  sub, planName, priceText, cards, recentPayments, canManage, paymentsLive, justPaidRef, onRenew,
+  sub, planName, priceText, cards, recentPayments, canManage, paymentsLive, justPaidRef, onRenew, upgrade,
 }: {
+  /** The next plan up, offered beside Renew so a church can move up instead of renewing the same plan. */
+  upgrade?: { name: string; onClick: () => void } | null;
   sub: RenewalSub;
   planName: string;
   priceText: string;
@@ -122,10 +124,19 @@ export function BillingRenewal({
               )}
             </div>
           </div>
-          {canRenewNow && (
-            <Button onClick={onRenew} disabled={!canManage} className="shrink-0">
-              <RefreshCw className="size-4" /> Renew {planName} now
-            </Button>
+          {(canRenewNow || (upgrade && !leaving)) && (
+            <div className="flex shrink-0 flex-wrap gap-2">
+              {canRenewNow && (
+                <Button onClick={onRenew} disabled={!canManage} variant={upgrade ? "secondary" : undefined}>
+                  <RefreshCw className="size-4" /> Renew {planName} now
+                </Button>
+              )}
+              {upgrade && !leaving && (
+                <Button onClick={upgrade.onClick} disabled={!canManage}>
+                  <ArrowUpCircle className="size-4" /> Upgrade to {upgrade.name}
+                </Button>
+              )}
+            </div>
           )}
         </div>
       </Card>

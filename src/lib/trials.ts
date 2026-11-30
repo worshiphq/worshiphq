@@ -13,7 +13,10 @@ const DAY = 86_400_000;
  * started (a trial already running carries on). SuperAdmin can still give one by hand.
  */
 function pausedForStepUp<T extends TrialInfo>(info: T, cfg: Awaited<ReturnType<typeof getPlatformConfig>>): T {
-  if (info.phase === "active" || !windowLive(cfg.promotions.stepUp)) return info;
+  // Switched on and not over yet: hidden from the moment SuperAdmin turns it on, even before its first day.
+  const st = cfg.promotions.stepUp;
+  const upcomingOrLive = st.on && (windowLive(st) || new Date() < new Date(`${st.start}T00:00:00Z`));
+  if (info.phase === "active" || !upcomingOrLive) return info;
   return { ...info, canStart: null, blockedReason: "Your church is already on the next plan up for the promotion, so there is no trial to start right now." };
 }
 

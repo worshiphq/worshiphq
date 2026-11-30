@@ -1002,6 +1002,20 @@ function BillingTab({ trial, subscription, features, ro, platformPricing, paymen
           canManage={!ro && isOwner}
           paymentsLive={!!features.payments}
           justPaidRef={justPaidRef}
+          upgrade={(() => {
+            const order = ["free", "starter", "pro", "max"];
+            const next = plans.find((p) => p.id === order[order.indexOf(currentPlan.id) + 1]);
+            if (!next) return null;
+            return {
+              name: next.name,
+              onClick: () => {
+                setUpgradePlan(next);
+                setCouponCode(""); setCouponInfo(null); setCouponError(""); setAcceptedTerms(false); setSaveCard(false);
+                setChangePreview(null);
+                startPreview(async () => { setChangePreview(await previewPlanChangeAction(next.id, interval)); });
+              },
+            };
+          })()}
           onRenew={() => {
             setUpgradePlan(currentPlan);
             setCouponCode(""); setCouponInfo(null); setCouponError(""); setAcceptedTerms(false); setSaveCard(false);
