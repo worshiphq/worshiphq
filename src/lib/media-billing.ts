@@ -19,6 +19,8 @@ export async function mediaQuote(churchId: string, interval: MediaInterval) {
   const cfg = await getPlatformConfig();
   // The price follows the plan the church PAYS for (not a December step-up).
   const plan = paidPlan(sub);
+  // Max includes WorshipHQ Live: nothing to buy.
+  if (plan === "max" && cfg.promotions.maxIncludesLive) return { usd: 0, ghs: 0, rate: cfg.usdToGhsRate || 0, percentOff: 100, plan, included: true as const };
   const percentOff = mediaDiscountPercent(plan, cfg.promotions);
   const list = cfg.promotions.livePrices[plan][interval];
   const ghs = Math.round(list * (1 - percentOff / 100) * 100) / 100;

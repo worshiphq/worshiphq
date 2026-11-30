@@ -8,6 +8,7 @@ import { PLAN_IDS, planRank, type PlanId } from "@/lib/plan-gate";
  * - mediaFree: churches on a paid plan (or every church, with `everyone`) use WorshipHQ Live free until the end date.
  * - livePrices: what WorshipHQ Live costs in cedis, by the church's WorshipHQ plan ("free" = Free plan or none).
  * - mediaDiscount: a percentage off WorshipHQ Live, by the church's plan.
+ * - maxIncludesLive: a church paying for Max uses WorshipHQ Live for as long as its Max plan is active.
  *
  * Dates are whole days, from the start of `start` to the end of `end` (Ghana time = UTC). No end = until switched off.
  */
@@ -19,6 +20,7 @@ export interface Promotions {
   mediaFree: Window & { everyone: boolean };
   mediaDiscount: Window & { starter: number; pro: number; max: number };
   livePrices: LivePrices;
+  maxIncludesLive: boolean;
 }
 
 /** Cedis per month and per year, by WorshipHQ plan. */
@@ -27,7 +29,8 @@ export type LivePrices = Record<PlanId, { monthly: number; yearly: number }>;
 export const DEFAULT_PROMOTIONS: Promotions = {
   launch: { on: false, testers: [] },
   stepUp: { on: false, start: "2026-12-01", end: "2026-12-31" },
-  mediaFree: { on: false, start: "2026-12-01", end: "2026-12-31", everyone: true },
+  // Free for everyone for December and three more months; paid features start on 5 April 2027.
+  mediaFree: { on: false, start: "2026-12-01", end: "2027-04-04", everyone: true },
   mediaDiscount: { on: false, start: "2027-01-01", end: null, starter: 5, pro: 10, max: 15 },
   livePrices: {
     free: { monthly: 40, yearly: 400 },
@@ -35,6 +38,7 @@ export const DEFAULT_PROMOTIONS: Promotions = {
     pro: { monthly: 20, yearly: 200 },
     max: { monthly: 10, yearly: 100 },
   },
+  maxIncludesLive: true,
 };
 
 const ghs = (n: unknown, fallback: number) => {
@@ -73,6 +77,7 @@ export function normalizePromotions(raw: unknown): Promotions {
       pro: pct(r.mediaDiscount?.pro, d.mediaDiscount.pro),
       max: pct(r.mediaDiscount?.max, d.mediaDiscount.max),
     },
+    maxIncludesLive: raw && typeof raw === "object" && "maxIncludesLive" in raw ? (raw as Record<string, unknown>).maxIncludesLive !== false : d.maxIncludesLive,
   };
 }
 
@@ -98,6 +103,28 @@ export function withStepUp(plan: PlanId, p: Promotions, now = new Date()): PlanI
 export function mediaDiscountPercent(plan: string, p: Promotions, now = new Date()): number {
   if (!windowLive(p.mediaDiscount, now)) return 0;
   return plan === "starter" ? p.mediaDiscount.starter : plan === "pro" ? p.mediaDiscount.pro : plan === "max" ? p.mediaDiscount.max : 0;
+}
+
+/** December and the first days of January: the Christmas banner's season. */
+export function isChristmasSeason(now = new Date()): boolean {
+  return now.getUTCMonth() === 11 || (now.getUTCMonth() === 0 && now.getUTCDate() <= 6);
+}
+
+/** WorshipHQ Live is free for every church right now (the free window is running for everyone). */
+export function liveFreeForAll(p: Promotions, now = new Date()): boolean {
+  return windowLive(p.mediaFree, now) && p.mediaFree.everyone;
+}
+
+/**
+ * The free period ends within a month: churches are told, in the dashboard and on the website, one month before.
+ * Returns the last free day, or null when there is nothing to warn about.
+ */
+export function liveFreeEndingSoon(p: Promotions, now = new Date()): Date | null {
+  const end = windowEnd(p.mediaFree);
+  if (!end || !liveFreeForAll(p, now)) return null;
+  const warnFrom = new Date(end);
+  warnFrom.setUTCMonth(warnFrom.getUTCMonth() - 1);
+  return now.getTime() >= warnFrom.getTime() ? end : null;
 }
 
 /** May this person use WorshipHQ Live yet? Everyone once it is launched; before that, only the testers. */

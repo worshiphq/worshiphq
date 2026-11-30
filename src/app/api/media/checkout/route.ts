@@ -31,6 +31,7 @@ export async function POST(req: Request) {
     if (!user?.email) return json({ error: "Add an email address to your WorshipHQ account first (Paystack sends the receipt there)." }, 400);
 
     const q = await mediaQuote(auth.cid, interval);
+    if ("included" in q && q.included) return json({ error: "Your church's Max plan already includes WorshipHQ Live. Sign out and in again to refresh it.", code: "included" }, 400);
     if (!(q.ghs > 0)) return json({ error: "Payments are not set up yet. Please contact WorshipHQ." }, 503);
 
     const reference = newPaymentReference();

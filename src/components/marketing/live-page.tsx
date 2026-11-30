@@ -24,7 +24,7 @@ const FEATURES = [
 export function LivePage({ promotions, downloadReady }: { promotions: Promotions; downloadReady: boolean }) {
   const free = windowLive(promotions.mediaFree) && promotions.mediaFree.everyone;
   const end = windowEnd(promotions.mediaFree);
-  const until = free && end ? end.toLocaleDateString("en-GB", { day: "numeric", month: "long", timeZone: "UTC" }) : null;
+  const until = free && end ? end.toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" }) : null;
   const button = downloadReady ? (
     <a href="/api/media/download" className="inline-flex items-center gap-2 rounded-full bg-parchment px-7 py-3.5 text-sm font-semibold text-evergreen-deep hover:bg-white">
       <Download className="size-4" aria-hidden /> Download for Windows
@@ -42,7 +42,7 @@ export function LivePage({ promotions, downloadReady }: { promotions: Promotions
       >
         {button}
         <p className="mt-4 text-sm text-parchment/70">
-          {until ? `Free for every church until ${until}.` : `Free for ${media.trialDays} days.`} Windows 10 or 11.
+          {until ? `Free for every church until ${until}. Download free; sign up with a WorshipHQ account when you open it.` : `Free for ${media.trialDays} days.`} Windows 10 or 11.
         </p>
       </PageHero>
 
@@ -96,7 +96,10 @@ export function LivePage({ promotions, downloadReady }: { promotions: Promotions
 export function LivePrices({ promotions, link }: { promotions: Promotions; link?: boolean }) {
   const p = promotions.livePrices;
   const off = windowLive(promotions.mediaDiscount) ? promotions.mediaDiscount : null;
-  const rows = (["free", "starter", "pro", "max"] as const).map((id) => {
+  const freeEnd = windowLive(promotions.mediaFree) && promotions.mediaFree.everyone ? windowEnd(promotions.mediaFree) : null;
+  const paidFrom = freeEnd ? new Date(freeEnd.getTime() + 1).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" }) : null;
+  const tiers = (["free", "starter", "pro", "max"] as const).filter((id) => !(id === "max" && promotions.maxIncludesLive));
+  const rows = tiers.map((id) => {
     const cut = off && id !== "free" ? off[id] : 0;
     const take = (n: number) => Math.round(n * (1 - cut / 100) * 100) / 100;
     return { id, cut, name: id === "free" ? "On its own, or on Free" : `With ${id[0].toUpperCase()}${id.slice(1)}`, monthly: take(p[id].monthly), yearly: take(p[id].yearly) };
@@ -107,9 +110,18 @@ export function LivePrices({ promotions, link }: { promotions: Promotions; link?
         <h2 className="text-center font-display text-3xl font-bold sm:text-4xl">WorshipHQ Live prices</h2>
         <p className="mx-auto mt-3 max-w-xl text-center text-ink-muted">
           The presentation app for your church screen, on {media.computers} computers. The bigger your church&rsquo;s WorshipHQ plan, the less it costs.
+          {paidFrom && <> Free for everyone until then: these prices start on {paidFrom}.</>}
           {link && <> <Link href="/live" className="font-medium text-evergreen underline underline-offset-4">See what it does</Link></>}
         </p>
         <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          {promotions.maxIncludesLive && (
+            <div className="order-last border border-primary/40 bg-primary/5 p-5 text-center">
+              <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-primary">With Max</p>
+              <p className="mt-3 font-display text-3xl font-bold">Included</p>
+              <p className="text-sm text-ink-muted">for as long as your Max plan is active</p>
+              <p className="mt-2 text-sm text-ink">nothing extra to pay</p>
+            </div>
+          )}
           {rows.map((r) => (
             <div key={r.id} className="border border-ink/10 bg-white/60 p-5 text-center">
               <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-ink-muted">{r.name}</p>

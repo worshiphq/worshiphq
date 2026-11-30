@@ -92,8 +92,9 @@ export function PromotionsEditor({ initial }: { initial: Promotions }) {
 
         <Card title="WorshipHQ Live free for a while" w={p.mediaFree}>
           <p className="mb-3 text-sm text-white/50">
-            Churches use WorshipHQ Live free until the last day (it counts as their free trial). They still sign up in the app;
-            nothing to pay until it ends.
+            Churches use WorshipHQ Live free until the last day. They still need a WorshipHQ account (made in the app); nothing to pay
+            until it ends. While it is free for every church, signing in uses up no free trial, so the one-trial-per-computer lock only
+            starts after the last day. Churches are told one month before it ends, in their dashboard and on the website.
           </p>
           <label className="mb-3 flex items-center gap-2 text-sm text-white">
             <input type="checkbox" checked={p.mediaFree.everyone} onChange={(e) => setP({ ...p, mediaFree: { ...p.mediaFree, everyone: e.target.checked } })} className="size-4 accent-teal-400" />
@@ -101,6 +102,17 @@ export function PromotionsEditor({ initial }: { initial: Promotions }) {
           </label>
           <Dates w={p.mediaFree} set={(w) => setP({ ...p, mediaFree: { ...p.mediaFree, ...w } })} />
         </Card>
+
+        <div className="rounded-xl border border-white/10 bg-white/[0.02] p-4">
+          <div className="mb-2 flex items-center gap-2">
+            <h3 className="flex-1 font-semibold text-white">Max includes WorshipHQ Live</h3>
+            <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${p.maxIncludesLive ? "bg-teal-400/15 text-teal-300" : "bg-white/10 text-white/60"}`}>{p.maxIncludesLive ? "On" : "Off"}</span>
+          </div>
+          <p className="mb-3 text-sm text-white/50">A church paying for Max uses WorshipHQ Live for as long as its Max plan is active, with nothing extra to pay. The website and pricing page say so.</p>
+          <label className="flex items-center gap-2 text-sm text-white">
+            <input type="checkbox" checked={p.maxIncludesLive} onChange={(e) => setP({ ...p, maxIncludesLive: e.target.checked })} className="size-4 accent-teal-400" /> Max includes WorshipHQ Live
+          </label>
+        </div>
 
         <div className="rounded-xl border border-white/10 bg-white/[0.02] p-4">
           <h3 className="mb-1 font-semibold text-white">WorshipHQ Live prices (cedis)</h3>
@@ -111,7 +123,7 @@ export function PromotionsEditor({ initial }: { initial: Promotions }) {
           <table className="w-full max-w-xl text-sm">
             <thead className="text-left text-white/50"><tr><th className="py-1.5 pr-3">WorshipHQ plan</th><th className="py-1.5 pr-3">Per month (GHS)</th><th className="py-1.5">Per year (GHS)</th></tr></thead>
             <tbody>
-              {(["free", "starter", "pro", "max"] as const).map((k) => (
+              {(["free", "starter", "pro", "max"] as const).filter((k) => !(k === "max" && p.maxIncludesLive)).map((k) => (
                 <tr key={k} className="border-t border-white/5">
                   <td className="py-1.5 pr-3 text-white">{k === "free" ? "Free plan or none" : k[0].toUpperCase() + k.slice(1)}</td>
                   {(["monthly", "yearly"] as const).map((iv) => (

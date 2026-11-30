@@ -53,22 +53,33 @@ export async function getMediaEntitlement(churchId: string): Promise<MediaEntitl
     where: { churchId },
     select: { plan: true, status: true, renewsAt: true, mediaUntil: true, mediaIsTrial: true, mediaSeats: true },
   });
-  let until = sub?.mediaUntil ?? null;
-  // Promotion: churches paying for a plan use Media free (as a trial) until the promotion ends.
+  const until = sub?.mediaUntil ?? null;
   const { getPlatformConfig } = await import("@/lib/data/platform-config");
-  const { paidPlan } = await import("@/lib/plan-gate");
+  const { paidPlan, BILLING_GRACE_DAYS } = await import("@/lib/plan-gate");
   const { windowLive, windowEnd } = await import("@/lib/promotions");
-  const promo = (await getPlatformConfig()).promotions.mediaFree;
+  const promotions = (await getPlatformConfig()).promotions;
+  const seats = sub?.mediaSeats ?? media.computers;
+
+  // Max includes WorshipHQ Live for as long as the Max plan is active (SuperAdmin › Promotions can switch this off).
+  // A gifted plan with no renewal date is renewed a month at a time; the app checks in well before then.
+  if (promotions.maxIncludesLive && sub && paidPlan(sub) === "max") {
+    const maxUntil = sub.renewsAt ? new Date(sub.renewsAt.getTime() + BILLING_GRACE_DAYS * 86_400_000) : new Date(Date.now() + 31 * 86_400_000);
+    if (!until || until < maxUntil) return { active: true, until: maxUntil.toISOString(), isTrial: false, plan: "max", seats };
+  }
+
+  // Promotion: WorshipHQ Live free until the promotion ends, for every church (or only paying churches). A church
+  // that only signed up for WorshipHQ Live has no plan row yet, and still counts when it is for everyone.
+  const promo = promotions.mediaFree;
   const promoEnd = windowEnd(promo);
-  if (sub && windowLive(promo) && (promo.everyone || paidPlan(sub) !== "free") && promoEnd && (!until || until < promoEnd)) {
-    return { active: true, until: promoEnd.toISOString(), isTrial: true, plan: sub.plan, seats: sub.mediaSeats ?? media.computers };
+  if (windowLive(promo) && (promo.everyone || (sub && paidPlan(sub) !== "free")) && promoEnd && (!until || until < promoEnd)) {
+    return { active: true, until: promoEnd.toISOString(), isTrial: true, plan: sub?.plan ?? "free", seats };
   }
   return {
     active: !!until && until.getTime() > Date.now(),
     until: until?.toISOString() ?? null,
     isTrial: !!sub?.mediaIsTrial,
     plan: sub?.plan ?? "free",
-    seats: sub?.mediaSeats ?? media.computers,
+    seats,
   };
 }
 
@@ -148,7 +159,11 @@ export async function finishMediaSignIn(opts: {
   const { user, rawDevice, deviceName, replaceId } = opts;
   if (!(await liveOpenTo(user.email, user.churchId))) return { status: 403, body: NOT_YET };
   const deviceId = hashDeviceId(rawDevice);
-  const trial = await startMediaTrialIfNew(user.churchId, deviceId);
+  // While WorshipHQ Live is free for everyone, signing in uses up no trial: the computer's one free trial is kept
+  // for after the free period, when the machine lock starts to matter.
+  const { getPlatformConfig } = await import("@/lib/data/platform-config");
+  const { liveFreeForAll } = await import("@/lib/promotions");
+  const trial = liveFreeForAll((await getPlatformConfig()).promotions) ? "had" : await startMediaTrialIfNew(user.churchId, deviceId);
   const ent = await getMediaEntitlement(user.churchId);
   if (ent.active) {
     const seat = await claimSeat({ churchId: user.churchId, deviceId, name: deviceName, userId: user.id, seats: ent.seats, replaceId });

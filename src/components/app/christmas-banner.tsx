@@ -1,7 +1,7 @@
 import Link from "@/components/ui/app-link";
 import { DismissibleNotice } from "@/components/app/dismissible-notice";
 import type { PlanId } from "@/lib/plan-gate";
-import { windowEnd, windowLive, withStepUp, type Promotions } from "@/lib/promotions";
+import { isChristmasSeason, windowEnd, windowLive, withStepUp, type Promotions } from "@/lib/promotions";
 
 const label = (p: string) => p.charAt(0).toUpperCase() + p.slice(1);
 
@@ -12,20 +12,22 @@ const label = (p: string) => p.charAt(0).toUpperCase() + p.slice(1);
 export function ChristmasBanner({ paid, promotions, canBuy }: { paid: PlanId; promotions: Promotions; canBuy: boolean }) {
   const stepUp = windowLive(promotions.stepUp);
   const liveFree = promotions.launch.on && windowLive(promotions.mediaFree) && (promotions.mediaFree.everyone || paid !== "free");
-  if (!stepUp && !liveFree) return null;
+  // Christmas is December and the first days of January; after that WorshipHQ Live's free period has its own notice.
+  if (!stepUp && !(liveFree && isChristmasSeason())) return null;
 
   const lifted = withStepUp(paid, promotions);
   const end = windowEnd(stepUp ? promotions.stepUp : promotions.mediaFree);
   const until = end ? end.toLocaleDateString("en-GB", { day: "numeric", month: "long", timeZone: "UTC" }) : "the end of the month";
+  const liveUntil = windowEnd(promotions.mediaFree)?.toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" }) ?? until;
   const year = new Date().getUTCFullYear();
 
   const upgraded = stepUp && lifted !== paid;
   const headline = upgraded
     ? `Your church has been upgraded to ${label(lifted)}, free for all of December.`
     : liveFree
-      ? "WorshipHQ Live is free for your church all of December."
+      ? `WorshipHQ Live is free for your church until ${liveUntil}.`
       : "Thank you for being with WorshipHQ this year.";
-  const second = upgraded && liveFree ? "Plus, WorshipHQ Live, our new church presentation app, is free for you too." : null;
+  const second = upgraded && liveFree ? `Plus, WorshipHQ Live, our new church presentation app, is free for you until ${liveUntil}.` : null;
 
   return (
     <DismissibleNotice id={`christmas-${year}`} className="mb-4">
