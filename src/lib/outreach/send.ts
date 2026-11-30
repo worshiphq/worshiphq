@@ -166,6 +166,7 @@ export async function trialMerge(sub: { plan: string; status?: string | null; re
   const info = trialInfo(sub, paidPlan(sub), cfg.trials);
   const next = nextPlanUp(paidPlan(sub));
   return {
+    plan: cap(paidPlan(sub)),
     nextPlan: next ? cap(next) : undefined,
     trialDays: String(cfg.trials.days),
     trialPlan: info.plan ? cap(info.plan) : undefined,

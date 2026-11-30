@@ -285,6 +285,25 @@ Blessings,
 The WorshipHQ team`,
   },
   {
+    id: "thanks-payment", channel: "email", label: "Thank you for renewing or upgrading", hint: "After a church renews, upgrades or buys. {{plan}} is the plan it now pays for",
+    subject: "Thank you, {{name}}",
+    body: `Hello {{name}},
+
+Thank you for renewing {{church}} on the {{plan}} plan. Your payment came through, and everything is ready for you.
+
+We are grateful that you trust WorshipHQ with your church. Our aim is simple: less paperwork for your team, and more time for your people.
+
+A few things worth trying this month:
+- Send your members a text for your Christmas services from Communications.
+- Look at who has not been around lately and follow them up.
+- Download WorshipHQ Live for your church screen: https://worshiphq.app/live
+
+If anything is unclear or you would like a walkthrough, reply to this email or reach us on {{contact}}. We are always happy to help.
+
+God Bless You!
+The WorshipHQ team`,
+  },
+  {
     id: "christmas-upgrade", channel: "email", label: "Christmas: you're on the next plan", hint: "For Free, Starter and Pro churches once the Christmas switch is on. {{nextPlan}} is each church's next plan up. Not for Max",
     subject: "A Christmas gift for {{church}}",
     body: `Hello {{name}},
@@ -397,6 +416,11 @@ The WorshipHQ team`,
     body: "Hello {{name}}, {{church}}'s {{trialPlan}} trial has ended and those features are off. Upgrade in Settings, Billing to switch them back on. Help: {{contact}}",
   },
   {
+    id: "thanks-payment-sms", channel: "sms", label: "Thank you for renewing or upgrading", hint: "After a church renews, upgrades or buys",
+    subject: "",
+    body: "Hello {{name}}, thank you for renewing {{church}} on the {{plan}} plan. We are grateful for you. Need help? Reach us on {{contact}}. God Bless You!",
+  },
+  {
     id: "christmas-upgrade-sms", channel: "sms", label: "Christmas: you're on the next plan", hint: "For Free, Starter and Pro churches once the Christmas switch is on. Not for Max",
     subject: "",
     body: "Hello {{name}}, Merry Christmas from WorshipHQ! This December {{church}} is on the {{nextPlan}} plan at no extra cost, and WorshipHQ Live is yours until 4 April. Sign in to see what's new.",
@@ -414,13 +438,14 @@ The WorshipHQ team`,
 
 export const templateById = (id: string) => OUTREACH_TEMPLATES.find((t) => t.id === id) ?? null;
 
-export type MergeData = { name: string; church: string; contact: string; senderId?: string; nextPlan?: string; trialDays?: string; trialPlan?: string; daysLeft?: string; trialFeatures?: string; trialFeaturesShort?: string; creditsLeft?: string };
+export type MergeData = { name: string; church: string; contact: string; senderId?: string; plan?: string; nextPlan?: string; trialDays?: string; trialPlan?: string; daysLeft?: string; trialFeatures?: string; trialFeaturesShort?: string; creditsLeft?: string };
 
 /** Fill in {{name}}, {{church}}, {{contact}}, {{senderId}} and the trial fields {{nextPlan}}, {{trialDays}}, {{trialPlan}}, {{daysLeft}}, {{trialFeatures}} (a bullet list of the plan's best features) and {{trialFeaturesShort}} (the same in one line). Unknown fields are left alone. */
 export function mergeFields(text: string, d: MergeData): string {
-  return text.replace(/\{\{\s*(name|church|contact|senderId|nextPlan|trialDays|trialPlan|daysLeft|trialFeatures|trialFeaturesShort|creditsLeft)\s*\}\}/g, (_, k: keyof MergeData) => {
+  return text.replace(/\{\{\s*(name|church|contact|senderId|plan|nextPlan|trialDays|trialPlan|daysLeft|trialFeatures|trialFeaturesShort|creditsLeft)\s*\}\}/g, (_, k: keyof MergeData) => {
     if (d[k] !== undefined) return d[k] as string;
     if (k === "nextPlan" || k === "trialPlan") return "the next plan";
+    if (k === "plan") return "your";
     if (k === "trialDays") return "7";
     if (k === "creditsLeft") return "0";
     if (k === "daysLeft") return "2 days";
