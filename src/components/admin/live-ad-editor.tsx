@@ -84,7 +84,7 @@ export function LiveAdEditor({ initial, launched }: { initial: LiveAd; launched:
         <label className="flex items-center gap-2 text-sm font-semibold text-white">
           <input type="checkbox" checked={ad.on} onChange={(e) => setAd({ ...ad, on: e.target.checked })} className="size-4 accent-teal-400" /> Show the panel in church dashboards
         </label>
-        <p className="mt-1 text-sm text-white/50">A small panel on the right of large screens, playing the videos below without sound. Each person can shrink it to a tab. Phones never see it.</p>
+        <p className="mt-1 text-sm text-white/50">A small panel on the right of large screens, playing the videos below without sound. Each person can shrink it to a tab. Phones and tablets get a banner under the tips on the dashboard instead.</p>
         <div className="mt-4 flex flex-wrap gap-3">
           <label className="grid gap-1 text-xs text-white/60">From<input type="date" value={ad.start} onChange={(e) => setAd({ ...ad, start: e.target.value })} className={input} /></label>
           <label className="grid gap-1 text-xs text-white/60">Until (last day) · empty = no end<input type="date" value={ad.end ?? ""} onChange={(e) => setAd({ ...ad, end: e.target.value || null })} className={input} /></label>
@@ -105,7 +105,7 @@ export function LiveAdEditor({ initial, launched }: { initial: LiveAd; launched:
 
       <section className="rounded-2xl border border-white/10 bg-white/[0.03] p-5">
         <h2 className="font-semibold text-white">Videos ({ad.videos.length} of 8)</h2>
-        <p className="mt-1 text-sm text-white/50">They play one after another, muted, in this order. MP4, under 40 MB; 10 to 20 seconds and upright or square looks best. The panel stays hidden until there is at least one.</p>
+        <p className="mt-1 text-sm text-white/50">They play one after another, muted, in this order. MP4, under 40 MB; 10 to 20 seconds and upright or square looks best. With no videos, the panel plays a built-in animated promo of WorshipHQ Live instead.</p>
         <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {ad.videos.map((v, i) => (
             <div key={v.id + i} className="overflow-hidden rounded-xl border border-white/10 bg-black/30">

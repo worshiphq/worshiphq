@@ -34,7 +34,7 @@ export async function onlyWithFeature<T extends { id: string }>(churches: T[], f
   const subs = allSubs.filter((s) => wanted.has(s.churchId));
 
   const { withStepUp } = await import("@/lib/promotions");
-  const planOf = new Map(subs.map((s) => [s.churchId, withStepUp(effectivePlan(s), config.promotions)]));
+  const planOf = new Map(subs.map((s) => [s.churchId, withStepUp(effectivePlan(s), config.promotions, new Date(), s)]));
   // Churches on a trial that holds this feature back do not get it from the trial.
   const heldBack = new Set(
     subs.filter((s) => {

@@ -44,3 +44,44 @@ export async function savePromotions(input: Promotions): Promise<{ ok: boolean; 
   revalidatePath("/", "layout");
   return { ok: true };
 }
+
+/**
+ * The Christmas release in one go (SuperAdmin › Pricing). On: launch WorshipHQ Live, plan step-up 1 to 31 Dec, Live
+ * free for every church until 4 Apr 2027, Max includes Live, plan trials off, the Live panel on. Off: only the December
+ * part (step-up and panel); Live stays launched and free.
+ */
+export async function setChristmas(on: boolean): Promise<{ ok: boolean; error?: string }> {
+  await requireSuperAdmin();
+  const row = await db.platformConfig.findUnique({ where: { id: "default" }, select: { promotions: true } });
+  const p = normalizePromotions(row?.promotions);
+  const next: Promotions = on
+    ? {
+      ...p,
+      launch: { ...p.launch, on: true },
+      stepUp: { on: true, start: "2026-12-01", end: "2026-12-31" },
+      mediaFree: { on: true, start: "2026-12-01", end: "2027-04-04", everyone: true },
+      mediaDiscount: { ...p.mediaDiscount, on: false },
+      maxIncludesLive: true,
+    }
+    : { ...p, stepUp: { ...p.stepUp, on: false } };
+  await logAdminAction("setChristmas", { on });
+  await db.platformConfig.upsert({ where: { id: "default" }, update: { promotions: next as object }, create: { id: "default", promotions: next as object } });
+
+  const { getPlatformConfig } = await import("@/lib/data/platform-config");
+  if (on) {
+    invalidatePlatformConfig();
+    const cfg = await getPlatformConfig();
+    if (cfg.trials.enabled) {
+      const { saveTrialSettings } = await import("@/lib/trials");
+      await saveTrialSettings({ ...cfg.trials, enabled: false });
+    }
+  }
+  const { getLiveAd, saveLiveAd } = await import("@/lib/live-ad");
+  const ad = await getLiveAd();
+  await saveLiveAd(on ? { ...ad, on: true, start: "2026-12-01", end: "2027-04-04" } : { ...ad, on: false });
+
+  invalidatePlatformConfig();
+  revalidatePath("/admin/pricing");
+  revalidatePath("/", "layout");
+  return { ok: true };
+}

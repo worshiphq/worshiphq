@@ -93,9 +93,20 @@ export function windowLive(w: Window, now = new Date()): boolean {
   return !end || now.getTime() <= end.getTime();
 }
 
-/** The plan a church gets with the step-up running (one plan higher, Max stays Max). */
-export function withStepUp(plan: PlanId, p: Promotions, now = new Date()): PlanId {
+/**
+ * Does this church get the step-up? Free churches always. A church on a paid plan only while that plan is paid up:
+ * once its renewal date passes it gets nothing extra until it renews, so the gift never stands in for a payment.
+ * (A gifted "grace" plan counts as paid up.) Without a subscription row it is a Free church.
+ */
+export function stepUpEligible(sub: { plan: string; status?: string | null; renewsAt?: Date | null } | null | undefined, now = new Date()): boolean {
+  if (!sub || sub.plan === "free" || sub.status === "grace") return true;
+  return !!sub.renewsAt && sub.renewsAt.getTime() > now.getTime();
+}
+
+/** The plan a church gets with the step-up running (one plan higher, Max stays Max). Pass `sub` to apply the paid-up rule. */
+export function withStepUp(plan: PlanId, p: Promotions, now = new Date(), sub?: { plan: string; status?: string | null; renewsAt?: Date | null } | null): PlanId {
   if (!windowLive(p.stepUp, now)) return plan;
+  if (sub !== undefined && !stepUpEligible(sub, now)) return plan;
   return PLAN_IDS[Math.min(PLAN_IDS.length - 1, planRank(plan) + 1)] ?? plan;
 }
 

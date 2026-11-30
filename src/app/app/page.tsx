@@ -70,6 +70,12 @@ export default async function DashboardPage() {
       />
       <div className="space-y-6">
         {tips.length > 0 && <DidYouKnow tips={tips} />}
+        {/* WorshipHQ Live on phones and tablets (large screens have the side panel). SuperAdmin › Live panel. */}
+        {!session.isDemo && await import("@/lib/live-ad").then(async ({ getLiveAd, liveAdRunning }) => {
+          const [{ getPlatformConfig }, { LiveMobileBanner }] = await Promise.all([import("@/lib/data/platform-config"), import("@/components/app/live-mobile-banner")]);
+          const [ad, cfg] = await Promise.all([getLiveAd(), getPlatformConfig()]);
+          return cfg.promotions.launch.on && liveAdRunning(ad) ? <LiveMobileBanner ad={{ title: ad.title, text: ad.text, button: ad.button, link: ad.link }} /> : null;
+        }).catch(() => null)}
         <AccountTips phone={phoneTip} noPassword={!!me && !me.passwordHash} />
 
         {needsMessageName && (

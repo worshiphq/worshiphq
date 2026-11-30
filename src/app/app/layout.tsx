@@ -73,7 +73,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     : null;
   // December step-up: the plan the church uses for the promotion, and what it adds, so those can be marked PROMO.
   const paidNow = paidPlan(subRow);
-  const lifted = withStepUp(paidNow, platformConfig.promotions);
+  const lifted = withStepUp(paidNow, platformConfig.promotions, new Date(), subRow ?? null);
   const promo = !session.isDemo && lifted !== paidNow
     ? {
       plan: lifted,
@@ -128,7 +128,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           <PhoneDefaults country={countryFromName(church?.country)}>
             <AmountPrivacy enabled={church?.hideAmounts ?? false}>
               {/* December gift (SuperAdmin promotions): everyone in the church sees it once, and can close it. */}
-              {!session.isDemo && <ChristmasBanner paid={paidPlan(subRow)} promotions={platformConfig.promotions} canBuy={session.role === "Owner"} />}
+              {!session.isDemo && <ChristmasBanner paid={paidPlan(subRow)} promotions={platformConfig.promotions} canBuy={session.role === "Owner"} sub={subRow ?? null} />}
               {!session.isDemo && <LiveFreeNotice paid={paidPlan(subRow)} promotions={platformConfig.promotions} />}
               {/* Only the Main Admin can renew, so only they are nagged. */}
               {session.role === "Owner" && !session.isDemo && !session.impersonating && <BillingBanner churchId={session.churchId} />}

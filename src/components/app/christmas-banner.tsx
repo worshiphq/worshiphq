@@ -1,7 +1,7 @@
 import Link from "@/components/ui/app-link";
 import { DismissibleNotice } from "@/components/app/dismissible-notice";
 import type { PlanId } from "@/lib/plan-gate";
-import { isChristmasSeason, windowEnd, windowLive, withStepUp, type Promotions } from "@/lib/promotions";
+import { isChristmasSeason, stepUpEligible, windowEnd, windowLive, withStepUp, type Promotions } from "@/lib/promotions";
 
 const label = (p: string) => p.charAt(0).toUpperCase() + p.slice(1);
 
@@ -9,10 +9,13 @@ const label = (p: string) => p.charAt(0).toUpperCase() + p.slice(1);
  * The December gift notice: shown while the SuperAdmin plan step-up promotion runs. Says what this church gets
  * (the next plan up, and WorshipHQ Live free on paid plans) and that billing does not change. Closable.
  */
-export function ChristmasBanner({ paid, promotions, canBuy }: { paid: PlanId; promotions: Promotions; canBuy: boolean }) {
-  const stepUp = windowLive(promotions.stepUp);
+export function ChristmasBanner({ paid, promotions, canBuy, sub }: { paid: PlanId; promotions: Promotions; canBuy: boolean; sub?: { plan: string; status?: string | null; renewsAt?: Date | null } | null }) {
+  // A paid church whose renewal date has passed gets the gift back when it renews; until then the banner says so.
+  const lapsed = sub !== undefined && windowLive(promotions.stepUp) && !stepUpEligible(sub);
+  const stepUp = windowLive(promotions.stepUp) && !lapsed;
   const liveFree = promotions.launch.on && windowLive(promotions.mediaFree) && (promotions.mediaFree.everyone || paid !== "free");
   // Christmas is December and the first days of January; after that WorshipHQ Live's free period has its own notice.
+  if (lapsed) return <RenewForGift plan={(sub?.plan ?? paid) as PlanId} canBuy={canBuy} />;
   if (!stepUp && !(liveFree && isChristmasSeason())) return null;
 
   const lifted = withStepUp(paid, promotions);
@@ -72,6 +75,20 @@ export function ChristmasBanner({ paid, promotions, canBuy }: { paid: PlanId; pr
         </div>
       </div>
     </DismissibleNotice>
+  );
+}
+
+/** For a paid church whose plan has run out: renew to get the December upgrade. */
+function RenewForGift({ plan, canBuy }: { plan: PlanId; canBuy: boolean }) {
+  const order: PlanId[] = ["free", "starter", "pro", "max"];
+  const next = order[Math.min(order.length - 1, order.indexOf(plan) + 1)];
+  return (
+    <div role="status" className="mb-4 flex flex-col gap-3 rounded-2xl border border-warning/40 bg-warning/10 p-4 text-sm sm:flex-row sm:items-center">
+      <p className="min-w-0 flex-1 text-ink">
+        <b>Your December gift is waiting.</b> Every church on WorshipHQ is on the next plan up this December. {plan === "max" ? <>Renew your Max plan to switch everything back on.</> : <>Renew your {label(plan)} plan and your church moves up to {label(next)} straight away, at no extra cost.</>}
+      </p>
+      {canBuy && <a href="/app/settings?tab=billing" className="shrink-0 rounded-lg bg-primary px-3 py-1.5 text-xs font-bold text-white hover:opacity-90">Renew now</a>}
+    </div>
   );
 }
 

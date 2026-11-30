@@ -19,7 +19,7 @@ export const getChurchSub = cache(async (churchId: string) => {
  */
 export const getChurchPlan = cache(async (churchId: string): Promise<PlanId> => {
   const [sub, cfg] = await Promise.all([getChurchSub(churchId), getPlatformConfig()]);
-  return withStepUp(effectivePlan(sub), cfg.promotions);
+  return withStepUp(effectivePlan(sub), cfg.promotions, new Date(), sub ?? null);
 });
 
 /**

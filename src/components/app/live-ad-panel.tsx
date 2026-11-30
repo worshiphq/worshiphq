@@ -2,6 +2,7 @@
 
 import { useState, useSyncExternalStore } from "react";
 import { MonitorPlay, X } from "lucide-react";
+import { LivePromoScreen } from "@/components/app/live-promo-screen";
 
 type Video = { id: string; url: string; title: string };
 type Ad = { title: string; text: string; button: string; link: string; videos: Video[] };
@@ -43,6 +44,7 @@ export function LiveAdPanel({ ad }: { ad: Ad }) {
       <button type="button" onClick={() => setSmall(true)} aria-label="Shrink this panel" title="Shrink" className="absolute right-2 top-2 z-10 rounded-full bg-black/50 p-1 text-white hover:bg-black/70">
         <X className="size-3.5" />
       </button>
+      {!video && <LivePromoScreen />}
       {video && (
         <video
           key={video.id}

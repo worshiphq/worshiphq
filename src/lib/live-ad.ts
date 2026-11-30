@@ -68,9 +68,9 @@ export async function saveLiveAd(ad: LiveAd) {
   ttlInvalidate(KEY);
 }
 
-/** Is the panel showing today? Needs at least one video. */
+/** Is the panel showing today? With no videos uploaded it plays the built-in animated promo. */
 export function liveAdRunning(ad: LiveAd, now = new Date()): boolean {
-  if (!ad.on || !ad.videos.length) return false;
+  if (!ad.on) return false;
   if (now.getTime() < new Date(`${ad.start}T00:00:00Z`).getTime()) return false;
   return !ad.end || now.getTime() <= new Date(`${ad.end}T23:59:59.999Z`).getTime();
 }

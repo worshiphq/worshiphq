@@ -6,6 +6,8 @@ import { CouponManager } from "@/components/admin/coupon-manager";
 import { SmsTierControl } from "@/components/admin/sms-tier-control";
 import { getPlatformConfig } from "@/lib/data/platform-config";
 import { PromotionsEditor } from "@/components/admin/promotions-editor";
+import { ChristmasSwitch } from "@/components/admin/christmas-switch";
+import { getLiveAd } from "@/lib/live-ad";
 import { db } from "@/lib/db";
 
 export default async function AdminPricingPage() {
@@ -31,6 +33,16 @@ export default async function AdminPricingPage() {
 
   return (
     <AdminShell email={sa.email} isOwner={sa.role === "owner"}>
+      <ChristmasSwitch state={await getLiveAd().then((ad) => ({
+        launched: config.promotions.launch.on,
+        stepUp: config.promotions.stepUp.on,
+        liveFree: config.promotions.mediaFree.on && config.promotions.mediaFree.everyone,
+        liveFreeEnd: config.promotions.mediaFree.end,
+        maxIncludesLive: config.promotions.maxIncludesLive,
+        trialsOff: !config.trials.enabled,
+        panelOn: ad.on,
+      }))} />
+
       <PlanEditor
         currency={config.currency}
         currencySymbol={config.currencySymbol}
