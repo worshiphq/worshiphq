@@ -1,6 +1,7 @@
 import Link from "@/components/ui/app-link";
 import { LayoutDashboard, FileText, Megaphone, LogOut, CreditCard, Wallet, Undo2, DatabaseBackup, KeyRound, TrendingUp, Mail, Receipt, Users, UserCog, Menu, PiggyBank, ScrollText, MessageSquare, BookOpen, CalendarClock, Sparkles, Inbox, LineChart, MailCheck, Image as ImageIcon, MonitorCheck, PackageCheck } from "lucide-react";
 import { superAdminSignOut } from "@/app/actions/admin";
+import { AdminSidebarFrame } from "@/components/admin/admin-sidebar-frame";
 
 const GROUPS: { title: string; items: { href: string; label: string; icon: React.ComponentType<{ className?: string }> }[] }[] = [
   {
@@ -46,7 +47,7 @@ const GROUPS: { title: string; items: { href: string; label: string; icon: React
 /** The WorshipHQ logo sits on a white tile, because the logo is dark on white. */
 function Brand() {
   return (
-    <Link href="/admin" className="block rounded-xl bg-white px-3 py-2 transition-opacity hover:opacity-90" aria-label="WorshipHQ admin home">
+    <Link href="/admin" className="block rounded-xl bg-white px-3 py-2 transition-opacity hover:opacity-90 group-data-[collapsed=true]/side:hidden" aria-label="WorshipHQ admin home">
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img src="/logo2.png" alt="WorshipHQ" className="h-9 w-auto" />
     </Link>
@@ -66,16 +67,18 @@ function NavLinks({ isOwner = false }: { isOwner?: boolean }) {
     <nav aria-label="Admin" className="space-y-5">
       {groups.map((g) => (
         <div key={g.title}>
-          <div className="px-3 pb-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-500">{g.title}</div>
+          <div className="px-3 pb-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-500 group-data-[collapsed=true]/side:hidden">{g.title}</div>
+          <div className="mx-2 mb-1.5 hidden border-t border-white/10 group-data-[collapsed=true]/side:block" aria-hidden />
           <div className="space-y-0.5">
             {g.items.map((n) => (
               <Link
                 key={n.href}
                 href={n.href}
-                className="flex items-center gap-3 rounded-lg px-3 py-2 text-sm text-slate-300 transition-colors hover:bg-white/5 hover:text-white"
+                title={n.label}
+                className="flex items-center gap-3 rounded-lg px-3 py-2 text-sm text-slate-300 transition-colors hover:bg-white/5 hover:text-white group-data-[collapsed=true]/side:justify-center group-data-[collapsed=true]/side:px-0"
               >
                 <n.icon className="size-4 shrink-0 text-slate-400" />
-                {n.label}
+                <span className="truncate group-data-[collapsed=true]/side:sr-only">{n.label}</span>
               </Link>
             ))}
           </div>
@@ -90,10 +93,11 @@ function SignOut() {
     <form action={superAdminSignOut}>
       <button
         type="submit"
-        className="flex w-full items-center gap-3 rounded-lg px-3 py-2 text-sm text-slate-400 transition-colors hover:bg-red-500/10 hover:text-red-300"
+        title="Sign out"
+        className="flex w-full items-center gap-3 rounded-lg px-3 py-2 text-sm text-slate-400 transition-colors hover:bg-red-500/10 hover:text-red-300 group-data-[collapsed=true]/side:justify-center group-data-[collapsed=true]/side:px-0"
       >
-        <LogOut className="size-4" />
-        Sign out
+        <LogOut className="size-4 shrink-0" />
+        <span className="group-data-[collapsed=true]/side:sr-only">Sign out</span>
       </button>
     </form>
   );
@@ -113,11 +117,11 @@ export function AdminShell({
   return (
     <div className="lg:flex">
       {/* Sidebar on large screens */}
-      <aside className="sticky top-0 hidden h-screen w-60 shrink-0 flex-col gap-6 overflow-y-auto border-r border-white/10 bg-[#0a0e13] p-4 lg:flex">
+      <AdminSidebarFrame>
         <Brand />
         <div className="flex-1"><NavLinks isOwner={isOwner} /></div>
         <SignOut />
-      </aside>
+      </AdminSidebarFrame>
 
       {/* Menu on small screens */}
       <header className="border-b border-white/10 bg-[#0a0e13] px-4 py-3 lg:hidden">
