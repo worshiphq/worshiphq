@@ -46,7 +46,8 @@ export async function POST(request: NextRequest) {
   // Confirm with Hubtel before giving value. If the status check cannot be reached (no allowlisted IP yet), the
   // callback from Hubtel's own address is trusted, and the amount is still checked.
   const cfg = hubtelConfig();
-  const check = cfg ? await checkHubtelStatus(cfg, clientReference) : null;
+  // Only with a fixed IP: without one Hubtel refuses or lets the request hang, which would hold up this callback.
+  const check = cfg?.proxyUrl ? await checkHubtelStatus({ ...cfg, timeoutMs: 8_000 }, clientReference) : null;
   if (check?.ok && check.status !== "Paid") {
     await noteHubtel(clientReference, "note", `Callback said success but Hubtel's status says ${check.status}: left open, checked again later`);
     return Response.json({ received: true, status: "unconfirmed" });

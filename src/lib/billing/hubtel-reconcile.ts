@@ -86,10 +86,13 @@ export async function fulfilIntent(intent: Intent, amountGhs: number | null | un
   return { ok: true, status: "paid" };
 }
 
-/** Ask Hubtel about one payment and act on the answer. */
-export async function reconcileIntent(intent: Intent): Promise<{ status: string; check: HubtelStatus | null }> {
+/** Hubtel's status check only answers an allowlisted fixed IP, so it is only tried once a proxy is set (or by hand). */
+export const canCheckStatus = () => !!hubtelConfig()?.proxyUrl;
+
+/** Ask Hubtel about one payment and act on the answer. `force` tries even without a proxy (SuperAdmin's button). */
+export async function reconcileIntent(intent: Intent, force = false): Promise<{ status: string; check: HubtelStatus | null }> {
   const cfg = hubtelConfig();
-  if (!cfg) return { status: intent.status, check: null };
+  if (!cfg || (!force && !cfg.proxyUrl)) return { status: intent.status, check: null };
   const check = await checkHubtelStatus(cfg, intent.clientReference);
   await noteHubtel(intent.clientReference, "check", check.ok ? `${check.status}${check.amountGhs != null ? ` GHS ${check.amountGhs}` : ""}` : (check.error ?? "no answer"), { lastCheckAt: new Date().toISOString() });
   if (!check.ok) return { status: intent.status, check };
@@ -124,7 +127,8 @@ function due(intent: Intent, now: number): boolean {
 export async function reconcileHubtelPayments(opts: { budgetMs?: number } = {}) {
   const started = Date.now();
   const summary = { open: 0, checked: 0, paid: 0, blocked: false };
-  if (!hubtelConfig()) return summary;
+  // Without an allowlisted IP every check would fail (or hang until it times out), so there is nothing to do.
+  if (!canCheckStatus()) return summary;
   const rows = await db.paymentIntent.findMany({
     where: { provider: "hubtel", status: { in: ["pending", "expired", "failed"] }, createdAt: { gte: new Date(started - WINDOW_DAYS * 24 * 60 * MIN) } },
     orderBy: { createdAt: "asc" },

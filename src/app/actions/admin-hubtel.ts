@@ -45,7 +45,7 @@ export async function checkHubtelPaymentNow(clientReference: string): Promise<{ 
   await logAdminAction("checkHubtelPaymentNow", { clientReference });
   const intent = await db.paymentIntent.findUnique({ where: { clientReference } });
   if (!intent || intent.provider !== "hubtel") return { ok: false, error: "Payment not found." };
-  const r = await reconcileIntent(intent);
+  const r = await reconcileIntent(intent, true);
   if (r.check && !r.check.ok) return { ok: false, status: r.status, error: r.check.ipBlocked ? "Hubtel refused: this server's IP is not allowlisted yet." : (r.check.error ?? "Hubtel did not answer.") };
   return { ok: true, status: r.status };
 }
