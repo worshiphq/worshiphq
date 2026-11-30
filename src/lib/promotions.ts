@@ -93,14 +93,19 @@ export function windowLive(w: Window, now = new Date()): boolean {
   return !end || now.getTime() <= end.getTime();
 }
 
+/** Mirrors BILLING_GRACE_DAYS in plan-gate (kept here so this file stays free of server imports). */
+const STEP_UP_GRACE_DAYS = 7;
+
 /**
- * Does this church get the step-up? Free churches always. A church on a paid plan only while that plan is paid up:
- * once its renewal date passes it gets nothing extra until it renews, so the gift never stands in for a payment.
+ * Does this church get the step-up? Free churches always. A church on a paid plan only while that plan is paid up
+ * (or within its 7 days of grace): after that it gets nothing extra until it renews, so the gift never stands in for a payment.
  * (A gifted "grace" plan counts as paid up.) Without a subscription row it is a Free church.
  */
 export function stepUpEligible(sub: { plan: string; status?: string | null; renewsAt?: Date | null } | null | undefined, now = new Date()): boolean {
   if (!sub || sub.plan === "free" || sub.status === "grace") return true;
-  return !!sub.renewsAt && sub.renewsAt.getTime() > now.getTime();
+  // The 7 days of grace after the renewal date count too, so a church that is due to renew keeps the gift while it
+  // pays; after that it only comes back when the plan is renewed.
+  return !!sub.renewsAt && sub.renewsAt.getTime() + STEP_UP_GRACE_DAYS * 86_400_000 > now.getTime();
 }
 
 /** The plan a church gets with the step-up running (one plan higher, Max stays Max). Pass `sub` to apply the paid-up rule. */
