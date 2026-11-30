@@ -119,10 +119,24 @@ export const useUpdateStore = create<UpdateState>()((set, get) => ({
   dismiss: () => set({ dismissed: true }),
 }));
 
-/** First look 20 seconds after opening, then every 6 hours: only if the person hasn't chosen "manual". */
+/**
+ * First look 20 seconds after opening, then every 6 hours, AND the moment the computer gets internet (the app was
+ * opened before Wi-Fi was up, or the connection came back). Only if the person hasn't chosen "manual".
+ */
 export function startUpdateChecks() {
-  const look = () => { if (useUpdateStore.getState().mode !== "manual") useUpdateStore.getState().check(); };
+  const look = () => {
+    const s = useUpdateStore.getState();
+    if (s.mode === "manual") return;
+    // Don't hammer the server if we just looked a moment ago.
+    if (s.checkedAt && Date.now() - s.checkedAt < 30_000) return;
+    s.check();
+  };
   const first = window.setTimeout(look, 20_000);
   const every = window.setInterval(look, 6 * 60 * 60 * 1000);
-  return () => { window.clearTimeout(first); window.clearInterval(every); };
+  // Coming online: give the network a second to settle, then look. This is what makes the banner appear
+  // once internet is there, instead of only when Check for updates is pressed.
+  let soon: number | undefined;
+  const online = () => { if (navigator.onLine) { window.clearTimeout(soon); soon = window.setTimeout(look, 1_500); } };
+  window.addEventListener("online", online);
+  return () => { window.clearTimeout(first); window.clearInterval(every); window.clearTimeout(soon); window.removeEventListener("online", online); };
 }

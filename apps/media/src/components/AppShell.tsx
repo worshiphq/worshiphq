@@ -6,7 +6,7 @@ import { MenuBar, type MenuAction } from "./MenuBar";
 import { BackgroundPicker } from "./BackgroundPicker";
 import {
   BookOpen, CalendarDays, Cast, Church, Eraser, Image as ImageIcon, Mic, Minus, Monitor, MonitorOff,
-  Music, Settings, Square, X, NotebookPen } from "lucide-react";
+  Music, Settings, Square, X, NotebookPen, AudioLines } from "lucide-react";
 import { useNotesStore } from "../stores/notes-store";
 import { NotesPill } from "./NotesView";
 import { useProjectionStore } from "../stores/projection-store";
@@ -199,6 +199,7 @@ const NAV: { heading: string; items: NavItem[] }[] = [
     items: [
       { id: "live", label: "Live", Icon: Cast, ready: true },
       { id: "voice", label: "Voice assistant", Icon: Mic, ready: true },
+      { id: "recorder", label: "Sound recorder", Icon: AudioLines, ready: false },
     ],
   },
   {

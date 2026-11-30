@@ -13,7 +13,6 @@ import { useSongStore } from "../stores/song-store";
 import { makeSong } from "../lib/song-import";
 import { useProjectionStore } from "../stores/projection-store";
 import { useShowStore } from "../stores/show-store";
-import { useVoiceStore } from "../stores/voice-store";
 import { isDesktopApp } from "../lib/media-src";
 import type { Slide } from "../types";
 
@@ -22,21 +21,19 @@ const day = (iso: string) => new Date(`${iso}T00:00:00`).toLocaleDateString(unde
 /** Library › Notes: an open page for each message. It is written in by itself while you type in it too. */
 export function NotesView() {
   const { sessions, recordingId, thinking, start, stop, resume } = useNotesStore();
-  const voiceOn = useVoiceStore((v) => v.status === "listening" || v.status === "starting");
   const [openId, setOpenId] = useState<string | null>(null);
   const current = sessions.find((n) => n.id === (openId ?? recordingId)) ?? sessions[0] ?? null;
   const rec = !!recordingId;
-  const listen = () => { if (!voiceOn && isDesktopApp()) useVoiceStore.getState().start(); };
 
   const takeButton = (
     <>
       {rec ? (
-        <button onClick={stop} className="flex h-10 w-full items-center justify-center gap-2 rounded-lg bg-danger px-3 text-[14px] font-bold text-white hover:bg-danger/90"><Square className="size-4" /> Stop taking notes</button>
+        <button onClick={stop} className="flex h-10 w-full items-center justify-center gap-2 rounded-lg bg-danger px-3 text-[14px] font-bold text-white hover:bg-danger/90"><Square className="size-4" /> Close today’s notes</button>
       ) : (
-        <button onClick={() => { setOpenId(start()); listen(); }} title="Writes the message down while you do other things. You can type in it at the same time." className="flex h-10 w-full items-center justify-center gap-2 rounded-lg bg-primary px-3 text-[14px] font-bold text-white hover:bg-primary-bright"><Circle className="size-4 fill-current" /> Take notes today</button>
+        <button onClick={() => setOpenId(start())} title="Opens today’s page for this service. Type your notes; mark points to send them to the screen." className="flex h-10 w-full items-center justify-center gap-2 rounded-lg bg-primary px-3 text-[14px] font-bold text-white hover:bg-primary-bright"><Circle className="size-4 fill-current" /> Take notes today</button>
       )}
-      {rec && !voiceOn && <button onClick={listen} className="mt-1.5 h-9 w-full rounded-lg border border-line-bright px-3 text-[13px] font-semibold text-ink hover:bg-surface-4">Microphone off: start listening</button>}
       {rec && thinking && <p className="mt-1.5 flex items-center gap-1.5 text-[12px] text-ink-muted"><Loader2 className="size-3.5 whq-spin" /> Looking for points…</p>}
+      <p className="mt-2 flex items-center gap-1.5 rounded-lg bg-surface-4 px-2.5 py-1.5 text-[11px] font-medium text-ink-muted"><Music className="size-3.5 shrink-0" /> Voice notes (writes the message as it’s preached) — coming soon</p>
     </>
   );
 
@@ -56,7 +53,7 @@ export function NotesView() {
               </button>
             ))}
           </div>
-          <Notepad key={current.id} n={current} recording={current.id === recordingId} onResume={rec ? undefined : () => { resume(current.id); listen(); }} />
+          <Notepad key={current.id} n={current} recording={current.id === recordingId} onResume={rec ? undefined : () => resume(current.id)} />
         </div>
       )}
     </div>
