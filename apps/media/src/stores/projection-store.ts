@@ -192,6 +192,11 @@ export const useProjectionStore = create<ProjectionState>()(persist((set) => ({
       set({ beforeLogo: null });
       return;
     }
+    // No logo chosen yet: offer to choose it, rather than showing nothing useful.
+    if (!useProjectionStore.getState().logo && isTauri()) {
+      import("../lib/logo").then((m) => m.askForLogo());
+      return;
+    }
     set({ beforeLogo: currentSlide });
     useProjectionStore.getState().goLogo();
   },

@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { Check, Church, Monitor, MonitorCheck, MonitorOff, RefreshCw, TvMinimal } from "lucide-react";
 import { useProjectionStore } from "../stores/projection-store";
 import { isDesktopApp, mediaUrl } from "../lib/media-src";
+import { chooseLogo } from "../lib/logo";
 import type { Slide } from "../types";
 import { SlidePreview } from "./SlidePreview";
 
@@ -163,9 +164,10 @@ export function ScreensView({ onOpenMedia }: { onOpenMedia: () => void }) {
               )}
             </div>
             <div className="mt-3 flex flex-wrap gap-2">
-              <button onClick={onOpenMedia} className="flex h-10 items-center gap-2 rounded-lg bg-surface-4 px-3 text-[14px] font-semibold text-ink hover:bg-surface-5">
-                <Church className="size-4" /> {logo ? "Choose a different picture" : "Choose a picture"}
+              <button onClick={() => (desktop ? chooseLogo() : onOpenMedia())} className="flex h-10 items-center gap-2 rounded-lg bg-primary px-3 text-[14px] font-bold text-white hover:bg-primary-bright">
+                <Church className="size-4" /> {logo ? "Choose a different picture" : "Choose a picture…"}
               </button>
+              <button onClick={onOpenMedia} className="h-10 rounded-lg bg-surface-4 px-3 text-[14px] font-semibold text-ink hover:bg-surface-5">From Media</button>
               {logo && (
                 <>
                   <button onClick={goLogo} className="h-10 rounded-lg bg-surface-4 px-3 text-[14px] font-semibold text-ink hover:bg-surface-5">Show it now</button>
@@ -173,7 +175,7 @@ export function ScreensView({ onOpenMedia }: { onOpenMedia: () => void }) {
                 </>
               )}
             </div>
-            {!logo && <p className="mt-2 text-[13px] text-ink-faint">In Media, pick your logo and press “Use as the church logo”.</p>}
+            {!logo && <p className="mt-2 text-[13px] text-ink-faint">Pick your logo file, or in Media right-click a picture › “Use as church logo”.</p>}
           </section>
         </div>
       </div>

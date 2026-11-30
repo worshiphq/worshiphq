@@ -51,7 +51,7 @@ export async function keepOrSave(doing: string): Promise<boolean> {
     `Save the changes to “${p.serviceName}” before ${doing}?`,
     [
       { id: "save", label: "Save the schedule", detail: p.scheduleFile ? "Saves over the file it came from." : "Choose where to keep it." },
-      { id: "drop", label: "Don't save", detail: "You can still bring it back with “Reopen last schedule”." },
+      { id: "drop", label: "Don't save", detail: doing === "closing" ? "It will still be here next time you open WorshipHQ Live (Continue)." : "You can still bring it back with “Reopen last schedule”." },
     ],
     "Unsaved schedule",
   );

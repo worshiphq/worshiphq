@@ -31,8 +31,10 @@ export function BackgroundPicker() {
   useEffect(() => {
     if (!open) return;
     const close = (e: MouseEvent) => { if (!ref.current?.contains(e.target as Node)) setOpen(false); };
+    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") setOpen(false); };
     window.addEventListener("mousedown", close);
-    return () => window.removeEventListener("mousedown", close);
+    window.addEventListener("keydown", esc);
+    return () => { window.removeEventListener("mousedown", close); window.removeEventListener("keydown", esc); };
   }, [open]);
 
   useEffect(() => {
@@ -102,6 +104,17 @@ export function BackgroundPicker() {
                   onDoubleClick={() => pick({ kind: g.value.startsWith("#") ? "color" : "gradient", value: g.value }, g.label, true)} />
               ))}
             </Group>
+            {myCams.length > 0 && (
+              <Group title="Live camera behind the words">
+                {myCams.map((c) => (
+                  <button key={c.deviceId} title={c.label} className={tile + " grid place-items-center bg-ink text-[11px] font-semibold text-white"}
+                    onClick={() => pick({ kind: "camera", value: c.deviceId }, c.label || "Camera")}
+                    onDoubleClick={() => pick({ kind: "camera", value: c.deviceId }, c.label || "Camera", true)}>
+                    <span className="flex flex-col items-center gap-1 px-1 text-center"><Camera className="size-4" />{(c.label || "Camera").slice(0, 22)}</span>
+                  </button>
+                ))}
+              </Group>
+            )}
             {mine.length > 0 && (
               <Group title="My backgrounds">
                 {mine.map((m) => (
@@ -111,17 +124,6 @@ export function BackgroundPicker() {
                     {m.kind === "video"
                       ? <><MediaThumb path={m.path} kind="video" /><Film className="absolute left-1 top-1 size-3.5 text-white drop-shadow" /></>
                       : <MediaThumb path={m.path} kind="image" />}
-                  </button>
-                ))}
-              </Group>
-            )}
-            {myCams.length > 0 && (
-              <Group title="Live camera behind the words">
-                {myCams.map((c) => (
-                  <button key={c.deviceId} title={c.label} className={tile + " grid place-items-center bg-ink text-[11px] font-semibold text-white"}
-                    onClick={() => pick({ kind: "camera", value: c.deviceId }, c.label || "Camera")}
-                    onDoubleClick={() => pick({ kind: "camera", value: c.deviceId }, c.label || "Camera", true)}>
-                    <span className="flex flex-col items-center gap-1 px-1 text-center"><Camera className="size-4" />{(c.label || "Camera").slice(0, 22)}</span>
                   </button>
                 ))}
               </Group>
