@@ -65,7 +65,7 @@ export default async function LiveAdminPage({ searchParams }: { searchParams: Pr
   const q = ((await searchParams).q ?? "").trim().slice(0, 80);
   const now = new Date();
 
-  const [allChurches, withLive, rows, profiles] = await Promise.all([
+  const [allChurches, withLive, rows, profiles, inUse, config] = await Promise.all([
     db.church.findMany({ where: LIVE_CHURCH, select: { id: true, name: true }, orderBy: { name: "asc" } }),
     db.subscription.findMany({
       where: { mediaUntil: { gt: now } },
@@ -74,7 +74,21 @@ export default async function LiveAdminPage({ searchParams }: { searchParams: Pr
     }),
     db.mediaTrialMachine.findMany({ orderBy: { createdAt: "desc" }, take: 200 }),
     listProfiles().catch(() => []),
+    // Computers signed in to WorshipHQ Live, newest activity first (during the free period this is who is using it).
+    db.mediaDevice.findMany({ orderBy: { lastSeenAt: "desc" }, take: 300, select: { churchId: true, name: true, lastSeenAt: true } }),
+    import("@/lib/data/platform-config").then((m) => m.getPlatformConfig()),
   ]);
+  const usage = new Map<string, { computers: string[]; last: Date }>();
+  for (const d of inUse) {
+    const u = usage.get(d.churchId) ?? { computers: [], last: d.lastSeenAt };
+    u.computers.push(d.name);
+    if (d.lastSeenAt > u.last) u.last = d.lastSeenAt;
+    usage.set(d.churchId, u);
+  }
+  const { liveFreeForAll, windowEnd } = await import("@/lib/promotions");
+  const freeAll = liveFreeForAll(config.promotions);
+  const freeEnd = windowEnd(config.promotions.mediaFree);
+  const fmtDay = (d: Date) => d.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
   const churchName = new Map(allChurches.map((c) => [c.id, c.name]));
   const devices = await db.mediaDevice.findMany({ where: { deviceId: { in: rows.map((r) => r.machineId) } }, select: { deviceId: true, name: true } });
   const pcName = new Map(devices.map((d) => [d.deviceId, d.name]));
@@ -85,6 +99,34 @@ export default async function LiveAdminPage({ searchParams }: { searchParams: Pr
       <div className="mx-auto max-w-4xl text-white">
         <h1 className="text-2xl font-bold">WorshipHQ Live</h1>
         <p className="mt-1 text-sm text-white/50">Who has WorshipHQ Live, gifts, and free trials. The launch switch and promotions are in Pricing › Promotions.</p>
+
+        <section className="mt-6 rounded-2xl border border-white/10 bg-white/[0.03] p-6">
+          <h2 className="font-semibold">Right now</h2>
+          <ul className="mt-2 grid gap-1 text-sm text-white/75">
+            <li>{config.promotions.launch.on ? "Launched: anyone can download it and sign in." : "Not launched: only testers and gifted churches can sign in."}</li>
+            <li>{freeAll && freeEnd ? `Free for every church until ${fmtDay(freeEnd)}. Signing in during this time uses up no free trial.` : "Not free for everyone: new computers get one free trial, then churches buy it."}</li>
+            <li>{config.promotions.maxIncludesLive ? "Max churches have it included while their plan is active." : "Max does not include it (switched off in Promotions)."}</li>
+          </ul>
+        </section>
+
+        <section className="mt-6 rounded-2xl border border-white/10 bg-white/[0.03] p-6">
+          <h2 className="font-semibold">Using WorshipHQ Live ({usage.size} {usage.size === 1 ? "church" : "churches"})</h2>
+          <p className="mt-1 text-sm text-white/50">Churches with a computer signed in, most recently active first. A computer that has not checked in for 60 days gives its seat back.</p>
+          {usage.size === 0 ? <p className="mt-3 text-sm text-white/40">Nobody yet.</p> : (
+            <table className="mt-3 w-full text-sm">
+              <thead className="text-left text-white/50"><tr><th className="py-1.5 pr-3">Church</th><th className="py-1.5 pr-3">Computers</th><th className="py-1.5">Last active</th></tr></thead>
+              <tbody>
+                {[...usage.entries()].map(([id, u]) => (
+                  <tr key={id} className="border-t border-white/5">
+                    <td className="py-1.5 pr-3">{churchName.get(id) ?? "A church"}</td>
+                    <td className="py-1.5 pr-3 text-white/70">{u.computers.join(", ")}</td>
+                    <td className="py-1.5 text-white/70">{fmtDay(u.last)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </section>
 
         <section className="mt-6 rounded-2xl border border-white/10 bg-white/[0.03] p-6">
           <h2 className="font-semibold">Gift WorshipHQ Live</h2>
