@@ -285,6 +285,22 @@ Blessings,
 The WorshipHQ team`,
   },
   {
+    id: "live-now", channel: "email", label: "We're live on TikTok", hint: "Send when a TikTok live starts. Edit the line about today's topic before sending",
+    subject: "We're live on TikTok now, {{name}}",
+    body: `Hello {{name}},
+
+WorshipHQ is live on TikTok right now. Today we are showing how churches like {{church}} use WorshipHQ, and answering your questions as we go.
+
+Join us here: https://www.tiktok.com/@worshiphq/live
+
+Bring your questions about attendance, giving, texting your members or anything else, and ask them in the comments.
+
+If you miss it, reach us on {{contact}} and we will gladly help.
+
+God Bless You!
+The WorshipHQ team`,
+  },
+  {
     id: "custom-email", channel: "email", label: "Write my own", hint: "Start from a blank message",
     subject: "A message from WorshipHQ", body: `Hello {{name}},\n\n\n\nBlessings,\nThe WorshipHQ team`,
   },
@@ -347,6 +363,11 @@ The WorshipHQ team`,
     id: "trial-ended-sms", channel: "sms", label: "Trial ended", hint: "The text that goes out automatically when a trial runs out",
     subject: "",
     body: "Hello {{name}}, {{church}}'s {{trialPlan}} trial has ended and those features are off. Upgrade in Settings, Billing to switch them back on. Help: {{contact}}",
+  },
+  {
+    id: "live-now-sms", channel: "sms", label: "We're live on TikTok", hint: "Send when a TikTok live starts. Short, so it stays one text",
+    subject: "",
+    body: "Hello {{name}}, WorshipHQ is live on TikTok now. Join us with your questions: tiktok.com/@worshiphq/live",
   },
   {
     id: "custom-sms", channel: "sms", label: "Write my own", hint: "Start from a blank text",
