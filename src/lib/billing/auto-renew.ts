@@ -95,8 +95,11 @@ export async function chargeSavedCard(churchId: string, plan: string, interval: 
   // A church in Ghana renews at its fixed cedi price; everyone else at the dollar price converted.
   const { chargeRate, churchIsGhana } = await import("@/lib/billing/local-price");
   const rate = chargeRate(cfg, plan, interval, await churchIsGhana(churchId));
-  const amountGhs = Math.round(listUsd * rate);
-  if (!(listUsd > 0) || !(amountGhs > 0)) return { status: "skipped", reason: "this plan has no price" };
+  if (!(listUsd > 0) || !(Math.round(listUsd * rate) > 0)) return { status: "skipped", reason: "this plan has no price" };
+  // A Pro church with the Sender ID add-on renews it with the plan.
+  const { getSenderAddon, senderAddonForPlanPayment } = await import("@/lib/billing/sender-addon");
+  const addon = senderAddonForPlanPayment(await getSenderAddon(churchId), { plan, interval, prorated: false, periodEnd: null });
+  const amountGhs = Math.round(listUsd * rate) + addon.ghs;
   const subunits = amountGhs * 100;
 
   // 4. Charge. The metadata is sealed on the server, the same seal a checkout carries, so the result is
@@ -114,6 +117,7 @@ export async function chargeSavedCard(churchId: string, plan: string, interval: 
     renewal: true,
     saveCard: false,
     auto: true,
+    senderAddonGhs: addon.ghs,
   });
 
   let charge;

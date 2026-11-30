@@ -11,7 +11,7 @@ import {
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { SubmitButton } from "@/components/ui/submit-button";
-import { SenderIdCard } from "@/components/app/sender-id-card";
+import { SenderIdCard, SenderAddonPay, type SenderAddonView } from "@/components/app/sender-id-card";
 import { Badge } from "@/components/ui/badge";
 import { Input, Label } from "@/components/ui/input";
 import type { Session } from "@/lib/permissions";
@@ -96,6 +96,8 @@ type PlanChangePreviewData = {
   effectiveDate: string;
   summary: string;
   symbol: string;
+  /** The Sender ID add-on, when it is part of this payment (already counted in amountDueUsd). */
+  senderAddon?: { amount: number; months: number } | null;
 };
 export type PlanPaymentRow = {
   id: string;
@@ -252,7 +254,10 @@ export function SettingsClient({
   momoEnabled = false,
   ownerPhone = null,
   deleteChurch = null,
+  senderAddon,
 }: {
+  /** Where the church stands with its own sender name (Max, or the Pro add-on). */
+  senderAddon?: SenderAddonView;
   session: Session;
   features: FeatureMap;
   church: Church;
@@ -495,6 +500,7 @@ export function SettingsClient({
         )}
 
         {/* ── Billing ── */}
+        {tab === "billing" && senderAddon?.due && <div className="mb-4"><SenderAddonPay addon={senderAddon} isOwner={session.role === "Owner"} /></div>}
         {tab === "billing" && <BillingTab trial={trial} subscription={subscription} features={features} ro={ro} platformPricing={platformPricing} payments={payments} usage={billingUsage} smsTopups={smsTopups} cards={cards} isOwner={session.role === "Owner"} momoEnabled={momoEnabled} ownerPhone={ownerPhone} />}
 
         {tabLock && <LockedTab feature={tabLock} isOwner={session.role === "Owner"} />}
@@ -522,7 +528,7 @@ export function SettingsClient({
         )}
 
         {tab === "sms" && (
-          <SenderIdCard current={church?.smsSenderId ?? null} status={church?.smsSenderIdStatus ?? null} paid={planRank((subscription?.plan ?? "free") as PlanId) >= planRank("max")} canManage={!ro && isAdmin} />
+          <SenderIdCard current={church?.smsSenderId ?? null} status={church?.smsSenderIdStatus ?? null} addon={senderAddon ?? { plan: subscription?.plan ?? "free", allowed: planRank((subscription?.plan ?? "free") as PlanId) >= planRank("max"), reason: "not-approved", due: null, paidUntil: null }} canManage={!ro && isAdmin} isOwner={session.role === "Owner"} />
         )}
       </div>
     </div>
@@ -1218,6 +1224,11 @@ function BillingTab({ trial, subscription, features, ro, platformPricing, paymen
                     <span className="text-sm font-normal text-ink-faint"> due now</span>
                   </div>
                   <p className="mt-1 text-xs text-ink-muted">{changePreview.summary}</p>
+                  {changePreview.senderAddon && (
+                    <p className="mt-1 text-xs text-ink-muted">
+                      Includes {sym}{changePreview.senderAddon.amount.toLocaleString()} for your own sender name ({changePreview.senderAddon.months} {changePreview.senderAddon.months === 1 ? "month" : "months"} of the Sender ID add-on).
+                    </p>
+                  )}
                   {changePreview.direction === "upgrade" && changePreview.unusedCreditUsd > 0 && (
                     <p className="mt-1 text-xs text-success">
                       Includes {sym}{changePreview.unusedCreditUsd.toLocaleString()} credit for the time you&rsquo;ve already paid for.

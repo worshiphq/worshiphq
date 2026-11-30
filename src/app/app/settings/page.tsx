@@ -12,6 +12,7 @@ import type { RolePermissions } from "@/lib/team-access";
 import { getPlatformConfig } from "@/lib/data/platform-config";
 import { loadMessageCenter } from "@/lib/messages/load";
 import { getCollectionProvider } from "@/lib/billing/collection-provider";
+import { senderAddonStatus } from "@/lib/billing/sender-addon";
 
 export const metadata = { title: "Settings" };
 export const maxDuration = 60; // restoring a backup runs inside this page's server action
@@ -143,6 +144,7 @@ export default async function SettingsPage() {
         departments={departmentsWithCounts}
         customRoles={customRoles.map(({ manageSplit, ...r }) => ({ ...r, manageSections: manageSplit ? r.manageSections : r.sections }))}
         subscription={sub}
+        senderAddon={await senderAddonStatus(session.churchId).then((s) => ({ plan: s.plan, allowed: s.allowed, reason: s.reason, due: s.due, paidUntil: s.addon.paidUntil ?? null }))}
         trial={trial}
         cards={cards}
         autoInactive={{ on: church?.autoInactiveOn ?? false, weeks: church?.autoInactiveWeeks ?? 12, locked: !session.isDemo && !!session.planLocked?.includes("auto-inactive") }}

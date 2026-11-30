@@ -5,6 +5,18 @@ import { openSealedMetadata, rawMetadata, type PaystackTxn } from "@/lib/billing
 
 const PAID_PLANS = ["starter", "pro", "max"];
 
+/** The Sender ID add-on rides on plan payments: a Pro payment that carried it pays it up; a Starter payment sets an approval aside. */
+async function settleSenderAddon(churchId: string, plan: string, addonGhs: number, renewsAt: Date) {
+  try {
+    const { markSenderAddonPaid, setAsideOnStarterRenewal, forgetSenderIdInUse } = await import("@/lib/billing/sender-addon");
+    if (addonGhs > 0 && plan === "pro") await markSenderAddonPaid(churchId, renewsAt, `Paid GHS ${addonGhs} with the Pro plan`);
+    else if (plan === "starter") await setAsideOnStarterRenewal(churchId);
+    forgetSenderIdInUse(churchId);
+  } catch (e) {
+    console.error("[billing] sender add-on update failed:", (e as Error).message);
+  }
+}
+
 export type ActivateResult =
   | { ok: true; plan: string; interval: string; amountGhs: number; alreadyProcessed?: boolean }
   | { ok: false; error: string };
@@ -99,6 +111,7 @@ export async function activatePlanPayment(txn: PaystackTxn, expectChurchId?: str
       ...(keepPeriod ? {} : { renewalRemindersSent: { set: [] }, renewalFailures: 0 }),
     },
   });
+  await settleSenderAddon(churchId, plan, sealed ? Number(sealed.senderAddonGhs) || 0 : 0, renewsAt);
 
   // "Keep my card and renew automatically". The tick was sealed into the checkout, so it cannot be added
   // from outside; the card itself must also be one Paystack says can be charged again.
@@ -159,6 +172,7 @@ type PlanIntentData = {
   prorated?: boolean;
   renewal?: boolean;
   usdToGhsRate?: number | string;
+  senderAddonGhs?: number | string;
 };
 
 /**
@@ -218,6 +232,7 @@ export async function activatePlanFromIntent(intent: {
       ...(keepPeriod ? {} : { renewalRemindersSent: { set: [] }, renewalFailures: 0 }),
     },
   });
+  await settleSenderAddon(intent.churchId, plan, Number(d.senderAddonGhs) || 0, renewsAt);
 
   if (couponId) {
     const { redeemCoupon } = await import("@/lib/billing/coupons");

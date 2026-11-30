@@ -27,6 +27,8 @@ export interface ChurchRow {
   smsProvider: string | null;
   smsSenderIdProvider: string | null;
   smsTier: string | null;
+  /** The Sender ID add-on for Pro (GHS 30 a month), when SuperAdmin has ever switched it on. */
+  senderAddon: { approved: boolean; paidUntil: string | null; paid: boolean } | null;
 }
 
 export type ChurchesPage = { rows: ChurchRow[]; total: number; page: number; pages: number; size: number };
@@ -104,6 +106,8 @@ export async function getChurchesPage(opts: { page?: number; q?: string; size?: 
     _sum: { amount: true },
   });
   const givingMap = new Map(giving.map((g) => [g.churchId, Number(g._sum.amount ?? 0)]));
+  const { getSenderAddons } = await import("@/lib/billing/sender-addon");
+  const addons = await getSenderAddons(churches.map((c) => c.id));
 
   const rows = churches.map((c) => ({
     id: c.id,
@@ -128,6 +132,7 @@ export async function getChurchesPage(opts: { page?: number; q?: string; size?: 
     smsTier: c.smsTier,
     givingThisMonth: givingMap.get(c.id) ?? 0,
     createdAt: c.createdAt.toISOString(),
+    senderAddon: addons.has(c.id) ? { approved: addons.get(c.id)!.approved, paidUntil: addons.get(c.id)!.paidUntil ?? null, paid: Date.parse(addons.get(c.id)!.paidUntil ?? "") > Date.now() } : null,
   }));
   return { rows, total, page, pages, size };
 }

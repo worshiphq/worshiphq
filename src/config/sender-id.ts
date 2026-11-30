@@ -13,6 +13,9 @@ export const SENDER_ID_UPDATE_OPTIONS = [
   { key: "resubmitted", label: "Resubmitted after a rejection" },
 ] as const;
 
+/** Pro churches pay this much a month, on top of their plan, for their own sender name (Max includes it). */
+export const SENDER_ADDON_GHS = 30;
+
 export type SenderIdUpdateKey = (typeof SENDER_ID_UPDATE_OPTIONS)[number]["key"];
 
 /** How a Sender ID status reads. "submitted" sits between pending and approved. */

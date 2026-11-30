@@ -273,7 +273,8 @@ export async function sendChurchSms(
   // before carriers could be chosen was approved there.
   const carrier = routingForChurch(church?.smsProvider).primary;
   const senderCarrier = church?.smsSenderIdProvider ?? "hubtel";
-  const senderApproved = church?.smsSenderIdStatus === "approved";
+  // Approved by the networks, and still paid for: Max, or Pro with the Sender ID add-on (lib/billing/sender-addon).
+  const senderApproved = church?.smsSenderIdStatus === "approved" && (await import("@/lib/billing/sender-addon").then((m) => m.senderIdInUse(churchId)).catch(() => true));
   const ownSender = senderApproved && senderCarrier === carrier;
 
   // The church name line, used to brand any message that goes out under a platform sender (e.g. Nalo for

@@ -112,7 +112,7 @@ export async function recordOnlineGift(
   const amountStr = `GHc ${amount.toLocaleString("en-GH", { minimumFractionDigits: 2 })}`;
   const fundSuffix = fundName ? ` to the ${fundName}` : "";
   const churchSenderId =
-    church?.smsSenderId && church.smsSenderIdStatus === "approved"
+    church?.smsSenderId && church.smsSenderIdStatus === "approved" && (await import("@/lib/billing/sender-addon").then((m) => m.senderIdInUse(churchId)).catch(() => true))
       ? church.smsSenderId
       : null;
 

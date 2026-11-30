@@ -67,6 +67,14 @@ export async function fulfilPaystackCharge(data: PaystackTxn): Promise<FulfilRes
     return { kind: "plan_upgrade", ok: true, plan: res.plan };
   }
 
+  // The Sender ID add-on paid on its own (sealed by startSenderAddonPayment; once per reference).
+  if (meta.kind === "sender_addon" && data.reference) {
+    const { activateSenderAddonPayment } = await import("@/lib/billing/sender-addon-pay");
+    const res = await activateSenderAddonPayment({ ...data, status: "success" });
+    if (!res.ok) return { kind: "other", ok: false, ignored: true, reason: res.error };
+    return { kind: "other", ok: true };
+  }
+
   // WorshipHQ Live bought on its own (sealed by /api/media/checkout; once per reference).
   if (meta.kind === "media" && data.reference) {
     const { activateMediaPayment } = await import("@/lib/media-billing");

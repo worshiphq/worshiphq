@@ -157,7 +157,9 @@ export async function previewBroadcastCost(input: { target: string; contacts?: s
   const church = await db.church.findUnique({ where: { id: session.churchId }, select: { name: true, smsPrefix: true, smsCredits: true, smsSenderIdStatus: true } });
   const body = groupLabel ? `${groupLabel}: ${input.message}` : input.message;
   // Same estimate the send uses: the name line counts unless the church has its own sender name.
-  const nameLine = church?.smsSenderIdStatus === "approved" ? null : currentNameLine(church?.smsPrefix, church?.name ?? "WorshipHQ");
+  const { senderIdInUse } = await import("@/lib/billing/sender-addon");
+  const ownName = church?.smsSenderIdStatus === "approved" && (await senderIdInUse(session.churchId).catch(() => true));
+  const nameLine = ownName ? null : currentNameLine(church?.smsPrefix, church?.name ?? "WorshipHQ");
   const segments = segmentsFor(nameLine ? `${nameLine}\n${body}` : body);
   const rule = await chargeRuleForChurch(session.churchId);
   let credits = 0;

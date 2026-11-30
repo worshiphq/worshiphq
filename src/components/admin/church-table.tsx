@@ -24,6 +24,8 @@ import {
   setChurchSmsTier,
 } from "@/app/actions/admin";
 import { useFeedback } from "@/components/ui/feedback";
+import { setSenderAddon } from "@/app/actions/sender-addon";
+import { SENDER_ADDON_GHS } from "@/config/sender-id";
 import { SupportAccessButton } from "@/components/admin/support-access-dialog";
 import { LiveSearch, UrlSortTh, UrlFilter } from "@/components/admin/list-tools";
 
@@ -92,6 +94,53 @@ function SmsTierSelect({ church, run }: { church: ChurchRow; run: ReturnType<typ
 }
 
 
+/**
+ * The Sender ID add-on for one church: Pro pays GHS 30 a month on top; allowing it on Starter means moving to Pro; Max
+ * already includes the name. The church's Main Admin is emailed when it is allowed.
+ */
+function SenderAddonControl({ church, fb }: { church: ChurchRow; fb: ReturnType<typeof useFeedback> }) {
+  const [busy, setBusy] = useState(false);
+  if (church.plan === "max") return <div className="mt-1.5 text-xs text-slate-500">Own sender name: included in Max</div>;
+  const a = church.senderAddon;
+  const paid = !!a?.paid;
+  const toggle = async (on: boolean) => {
+    const msg = on
+      ? church.plan === "pro"
+        ? `Allow the Sender ID add-on for ${church.name}? GHS ${SENDER_ADDON_GHS} a month is added to their Pro plan, and their Main Admin is emailed.`
+        : `Allow the Sender ID add-on for ${church.name}? They are on ${church.plan}, so this means moving to Pro: their next payment is Pro plus GHS ${SENDER_ADDON_GHS} a month. Their Main Admin is emailed.`
+      : `Turn off the Sender ID add-on for ${church.name}? Their texts go back to the WorshipHQ sender with their name line.`;
+    if (!confirm(msg)) return;
+    setBusy(true);
+    try {
+      const r = await fb.run(() => setSenderAddon(church.id, on), { pending: on ? "Allowing the add-on..." : "Turning it off..." });
+      if (r && !r.ok) fb.toast(r.error, "error");
+      else if (r?.ok) fb.toast(r.note, /NOT|another way/.test(r.note) ? "error" : "success");
+    } finally {
+      setBusy(false);
+    }
+  };
+  const btn = "rounded-md px-2 py-1 text-xs disabled:opacity-50";
+  return (
+    <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs text-slate-500">
+      <span>Sender ID add-on (GHS {SENDER_ADDON_GHS}/mo):</span>
+      {a?.approved ? (
+        <>
+          <span className={paid ? "text-emerald-400" : "text-amber-400"}>
+            {paid ? `on, paid until ${new Date(a.paidUntil!).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}` : church.plan === "pro" ? "on, not paid yet" : "on, waiting for the move to Pro"}
+          </span>
+          <button type="button" disabled={busy} onClick={() => toggle(false)} className={`${btn} bg-red-500/15 text-red-300 hover:bg-red-500/25`}>
+            {busy ? "Working..." : "Turn off"}
+          </button>
+        </>
+      ) : (
+        <button type="button" disabled={busy} onClick={() => toggle(true)} className={`${btn} bg-teal-500/15 text-teal-300 hover:bg-teal-500/25`}>
+          {busy ? "Working..." : church.plan === "pro" ? "Allow" : "Allow (moves them to Pro)"}
+        </button>
+      )}
+    </div>
+  );
+}
+
 /** Set a church's plan. A private teaching church is then resized to the plan in short steps (see stepTeachingResize). */
 async function changePlan(churchId: string, plan: string) {
   await setChurchPlan(churchId, plan);
@@ -100,7 +149,8 @@ async function changePlan(churchId: string, plan: string) {
 }
 
 export function ChurchTable({ churches, q, total, page, pages, size, params = {} }: { churches: ChurchRow[]; q: string; total: number; page: number; pages: number; size: number; params?: Record<string, string | undefined> }) {
-  const { run, toast } = useFeedback();
+  const fb = useFeedback();
+  const { run, toast } = fb;
   // The server already searched every church and sent just this page, so there is nothing left to filter here.
   const filtered = churches;
 
@@ -290,6 +340,7 @@ export function ChurchTable({ churches, q, total, page, pages, size, params = {}
 
             <div className="mt-2">{carrierControls(c)}</div>
             {c.smsSenderId && <SenderIdTest church={c} run={run} />}
+            <SenderAddonControl church={c} fb={fb} />
 
             <div className="mt-3 flex flex-wrap items-center gap-1.5 border-t border-white/5 pt-3">
               {c.smsSenderId && c.smsSenderIdStatus === "pending" && (
@@ -449,6 +500,7 @@ export function ChurchTable({ churches, q, total, page, pages, size, params = {}
                   )}
                   <div className="mt-1.5">{carrierControls(c)}</div>
                   {c.smsSenderId && <SenderIdTest church={c} run={run} />}
+                  <SenderAddonControl church={c} fb={fb} />
                 </td>
                 <td className="px-4 py-3 text-slate-300">{c.members}</td>
                 <td className="px-4 py-3">

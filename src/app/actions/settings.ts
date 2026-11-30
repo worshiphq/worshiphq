@@ -19,7 +19,6 @@ import type { Role } from "@prisma/client";
 import { sendEmail } from "@/lib/integrations/email";
 import { audit } from "@/lib/audit";
 import { getBaseUrl } from "@/lib/url";
-import { planRank, effectivePlan, type PlanId } from "@/lib/plan-gate";
 import { sendUpgradeReceipt } from "@/lib/billing/receipt";
 import { ownedId } from "@/lib/tenant";
 import { escapeHtml } from "@/lib/html";
@@ -270,9 +269,12 @@ export async function requestSenderId(input: string): Promise<{ ok: true } | { o
   assertCanWrite(session);
   if (session.role !== "Owner" && session.role !== "Admin") return { ok: false, error: "Only the Main Admin or an admin can request a sender ID." };
 
-  // A custom sender name is a Max feature: each one needs approval from every network, which takes weeks and manual work.
-  const sub = await db.subscription.findUnique({ where: { churchId: session.churchId }, select: { plan: true, status: true, renewsAt: true } });
-  if (!sub || planRank(effectivePlan(sub)) < planRank("max")) return { ok: false, error: "A custom sender ID is part of the Max plan. Upgrade to request one." };
+  // A custom sender name comes with Max, or with Pro as a paid add-on SuperAdmin approves (see lib/billing/sender-addon).
+  const { senderAddonStatus } = await import("@/lib/billing/sender-addon");
+  const addon = await senderAddonStatus(session.churchId);
+  if (!addon.allowed) {
+    return { ok: false, error: addon.due || addon.reason === "unpaid" ? "Pay for the Sender ID add-on in Settings, Billing first." : addon.reason === "starter-approved" ? "Move to Pro first: the Sender ID add-on comes with Pro." : "A custom sender ID is part of the Max plan, or an add-on to Pro. Upgrade, or ask us about the add-on." };
+  }
 
   const senderId = String(input ?? "").trim();
   if (!/^[A-Za-z0-9]{3,11}$/.test(senderId) || /^\d+$/.test(senderId)) {
@@ -811,9 +813,16 @@ export async function previewPlanChangeAction(plan: string, interval: "monthly" 
   const ghana = await churchIsGhana(session.churchId);
   const r = ghana ? chargeRate(c.platformConfig, plan, c.interval, true) : 1;
   const show = (usd: number) => (ghana ? Math.round(usd * r) : usd);
+  // The Sender ID add-on is priced in cedis; outside Ghana it is shown converted, as the charge is.
+  const { getSenderAddon, senderAddonForPlanPayment } = await import("@/lib/billing/sender-addon");
+  const addon = c.preview.direction === "downgrade" || c.preview.direction === "same"
+    ? { ghs: 0, months: 0 }
+    : senderAddonForPlanPayment(await getSenderAddon(session.churchId), { plan, interval: c.interval, prorated: c.preview.direction === "upgrade", periodEnd: c.sub?.renewsAt ?? null });
+  const addonShown = ghana ? addon.ghs : Math.round((addon.ghs / (c.platformConfig.usdToGhsRate || 1)) * 100) / 100;
   return {
     direction: c.preview.direction,
-    amountDueUsd: show(c.preview.amountDueUsd),
+    amountDueUsd: show(c.preview.amountDueUsd) + addonShown,
+    senderAddon: addon.ghs > 0 ? { amount: addonShown, months: addon.months } : null,
     listPrice: show(c.listPrice),
     // The interval the change is really priced on. An upgrade inside a paid period keeps the one the church is on.
     interval: c.interval,
@@ -853,14 +862,18 @@ export async function previewCoupon(code: string, plan: string, interval: "month
   const { chargeRate, churchIsGhana } = await import("@/lib/billing/local-price");
   const ghana = await churchIsGhana(session.churchId);
   const r = chargeRate(platformConfig, plan, ctx.interval, ghana);
-  const list = Math.round(listAmount * r);
-  const now = Math.max(0, Math.round(check.newAmount! * r));
+  // The Sender ID add-on is paid on top and never discounted.
+  const { getSenderAddon, senderAddonForPlanPayment } = await import("@/lib/billing/sender-addon");
+  const addon = senderAddonForPlanPayment(await getSenderAddon(session.churchId), { plan, interval: ctx.interval, prorated: preview.direction === "upgrade", periodEnd: ctx.sub?.renewsAt ?? null });
+  const addonUsd = Math.round((addon.ghs / (platformConfig.usdToGhsRate || 1)) * 100) / 100;
+  const list = Math.round(listAmount * r) + addon.ghs;
+  const now = Math.max(0, Math.round(check.newAmount! * r)) + addon.ghs;
   if (ghana) return { ok: true as const, label: check.label!, listAmount: list, newAmount: now, saved: list - now, symbol: "GHS " };
   return {
     ok: true as const,
     label: check.label!,
-    listAmount,
-    newAmount: Math.max(0, check.newAmount!),
+    listAmount: listAmount + addonUsd,
+    newAmount: Math.max(0, check.newAmount!) + addonUsd,
     saved: check.saved!,
     symbol: platformConfig.currencySymbol,
   };
@@ -953,7 +966,11 @@ export async function changePlan(
   // SuperAdmin set (prorations and coupons in proportion); everyone else pays the dollar price converted.
   const { chargeRate, churchIsGhana } = await import("@/lib/billing/local-price");
   const rate = chargeRate(platformConfig, plan, interval, await churchIsGhana(session.churchId));
-  const chargeAmountGhs = Math.round(amount * rate);
+  // The Sender ID add-on (GHS 30 a month), when SuperAdmin approved it and the church is paying for Pro. A coupon
+  // only discounts the plan, never the add-on.
+  const { getSenderAddon, senderAddonForPlanPayment } = await import("@/lib/billing/sender-addon");
+  const addon = senderAddonForPlanPayment(await getSenderAddon(session.churchId), { plan, interval, prorated: isProratedUpgrade, periodEnd: existing?.renewsAt ?? null });
+  const chargeAmountGhs = Math.round(amount * rate) + addon.ghs;
 
   // A 100%-off coupon means nothing to charge - activate straight away.
   if (couponId && chargeAmountGhs <= 0) {
@@ -1006,7 +1023,7 @@ export async function changePlan(
           kind: "plan_upgrade",
           churchId: session.churchId,
           amountGhs: chargeAmountGhs,
-          data: { plan, interval, amountUsd: amount, listAmountUsd: listAmount, couponId, prorated: isProratedUpgrade, renewal: isRenewal, usdToGhsRate: rate },
+          data: { plan, interval, amountUsd: amount, listAmountUsd: listAmount, couponId, prorated: isProratedUpgrade, renewal: isRenewal, usdToGhsRate: rate, senderAddonGhs: addon.ghs },
         },
       });
       const r = await initHubtelCheckout(cfg, {
@@ -1041,6 +1058,7 @@ export async function changePlan(
     // Sealed with the rest, so it cannot be switched on from outside. Honoured only for a real card payment
     // (Mobile Money can never be kept for automatic renewal).
     saveCard: !!saveCard && pay?.method !== "momo",
+    senderAddonGhs: addon.ghs,
   };
 
   // Test mode (no Paystack key): no money moves, so the plan switches on straight away, as the card path always did.
@@ -1057,6 +1075,11 @@ export async function changePlan(
       create: { churchId: session.churchId, plan, interval, status: "active", renewsAt, periodStart },
       update: { plan, interval, status: "active", renewsAt, periodStart, renewalRemindersSent: { set: [] }, renewalFailures: 0, scheduledPlan: null, cancelAtPeriodEnd: false },
     });
+    if (addon.ghs > 0) {
+      const { markSenderAddonPaid, forgetSenderIdInUse } = await import("@/lib/billing/sender-addon");
+      await markSenderAddonPaid(session.churchId, renewsAt, `Paid GHS ${addon.ghs} with the Pro plan (test mode)`);
+      forgetSenderIdInUse(session.churchId);
+    }
     const { recordPlanPayment } = await import("@/lib/billing/payments");
     await recordPlanPayment({
       churchId: session.churchId,
