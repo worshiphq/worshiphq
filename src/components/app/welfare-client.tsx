@@ -3,7 +3,7 @@
 import { usePagedList } from "@/components/ui/list-pager";
 import { SearchSelect } from "@/components/app/search-select";
 import { searchPickerPeople } from "@/app/actions/lists";
-import { useEffect, useMemo, useState, useTransition } from "react";
+import { createContext, useContext, useEffect, useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import {
   Search, Heart, Trash2, Calendar, User, HandCoins, UtensilsCrossed, Stethoscope,
@@ -20,7 +20,7 @@ import {
   deleteWelfareRecord, recordWelfareDues, setWelfareRate,
   previewOwingReminders, sendOwingReminders,
   memberDuesDetail, editWelfareDue, deleteWelfareDue, setMemberWelfareStart, saveWelfareTemplates,
-  setChurchWelfareStart,
+  setChurchWelfareStart, createChurchDues, renameChurchDues, archiveChurchDues,
 } from "@/app/actions/welfare";
 import type { WelfareData } from "@/lib/data/welfare";
 import { wideYears } from "@/lib/years";
@@ -45,22 +45,35 @@ type Member = { id: string; name: string; hasPhone: boolean };
 
 type Templates = { receipt: string | null; reminder: string | null };
 
+/** The dues this page is showing: welfare, or another the church added. Every form sends its id. */
+type DuesInfo = { id: string; name: string; isWelfare: boolean };
+const DuesCtx = createContext<DuesInfo & { defaults: { receipt: string; reminder: string } }>({ id: "welfare", name: "Welfare", isWelfare: true, defaults: { receipt: "", reminder: "" } });
+const useDues = () => useContext(DuesCtx);
+/** A FormData already carrying the dues id. */
+const duesForm = (duesId: string) => { const fd = new FormData(); fd.set("duesId", duesId); return fd; };
+/** The page address for these dues, with any other params. */
+const duesHref = (duesId: string, extra = "") => `/app/welfare?${duesId === "welfare" ? "" : `dues=${duesId}&`}${extra}`.replace(/[?&]$/, "");
+
 export function WelfareClient({
-  data, accounts, smsBalance, templates, canWrite,
+  data, accounts, smsBalance, templates, canWrite, dues, duesList, canAddDues, templateDefaults,
 }: {
   data: WelfareData; accounts: AccountOption[]; smsBalance: number; templates: Templates; canWrite: boolean;
+  dues: DuesInfo; duesList: { id: string; name: string }[]; canAddDues: boolean; templateDefaults: { receipt: string; reminder: string };
 }) {
   const [tab, setTab] = useState<"dues" | "aid">("dues");
   const balance = data.collected - data.disbursed;
 
   return (
+    <DuesCtx.Provider value={{ ...dues, defaults: templateDefaults }}>
     <div className="mt-5 space-y-4">
+      <DuesSwitcher dues={dues} list={duesList} canAdd={canAddDues && canWrite} />
+
       {/* Summary */}
       <div className="grid gap-3 sm:grid-cols-4">
         <Stat icon={ArrowUpRight} tone="success" value={ghs(data.collected)} label="Dues collected" />
         <Stat icon={Bell} tone="danger" value={ghs(data.totalOwed)} label="Outstanding (owed)" />
-        <Stat icon={ArrowDownRight} tone="danger" value={ghs(data.disbursed)} label="Aid disbursed" />
-        <Stat icon={Scale} tone={balance >= 0 ? "primary" : "danger"} value={ghs(balance)} label="Welfare balance" />
+        <Stat icon={ArrowDownRight} tone="danger" value={ghs(data.disbursed)} label={dues.isWelfare ? "Aid disbursed" : "Paid out"} />
+        <Stat icon={Scale} tone={balance >= 0 ? "primary" : "danger"} value={ghs(balance)} label={dues.isWelfare ? "Welfare balance" : `${dues.name} balance`} />
       </div>
 
       {/* Tabs */}
@@ -69,7 +82,7 @@ export function WelfareClient({
           <button key={t} onClick={() => setTab(t)}
             className={cn("rounded-lg px-4 py-1.5 text-sm font-medium transition-colors",
               tab === t ? "bg-primary text-white shadow-sm" : "text-ink-muted hover:text-ink")}>
-            {t === "dues" ? "Dues" : "Aid out"}
+            {t === "dues" ? "Dues" : dues.isWelfare ? "Aid out" : "Money out"}
           </button>
         ))}
       </div>
@@ -78,6 +91,86 @@ export function WelfareClient({
         <DuesTab data={data} accounts={accounts} smsBalance={smsBalance} templates={templates} canWrite={canWrite} />
       ) : (
         <AidTab data={data} canWrite={canWrite} />
+      )}
+    </div>
+    </DuesCtx.Provider>
+  );
+}
+
+/**
+ * Welfare plus any other dues the church collects (Max). Each has its own rate, payers, money out and balance.
+ * A church without Max sees just welfare and a note that more dues come with Max.
+ */
+function DuesSwitcher({ dues, list, canAdd }: { dues: DuesInfo; list: { id: string; name: string }[]; canAdd: boolean }) {
+  const router = useRouter();
+  const { toast } = useFeedback();
+  const [adding, setAdding] = useState(false);
+  const [name, setName] = useState("");
+  const [start, setStart] = useState("");
+  const [renaming, setRenaming] = useState(false);
+  const [newName, setNewName] = useState(dues.name);
+  const [pending, startTx] = useTransition();
+  if (!canAdd && list.length === 0) return null;
+
+  const add = () => {
+    const fd = new FormData(); fd.set("name", name); if (start) fd.set("startDate", start);
+    startTx(async () => {
+      const r = await createChurchDues(fd);
+      if (!r.ok) { toast(r.error, "error"); return; }
+      toast(`${name.trim()} added. Set its monthly rate to start.`, "success");
+      setAdding(false); setName(""); setStart("");
+      router.push(duesHref(r.id));
+    });
+  };
+  const rename = () => {
+    const fd = new FormData(); fd.set("id", dues.id); fd.set("name", newName);
+    startTx(async () => { const r = await renameChurchDues(fd); if (r.ok) { toast("Renamed", "success"); setRenaming(false); router.refresh(); } else toast(r.error, "error"); });
+  };
+  const archive = () => {
+    if (!confirm(`Archive ${dues.name}? It disappears from this page. Its payments stay recorded, and stay in Accounting.`)) return;
+    const fd = new FormData(); fd.set("id", dues.id);
+    startTx(async () => { const r = await archiveChurchDues(fd); if (r.ok) { toast(`${dues.name} archived`, "success"); router.push("/app/welfare"); } else toast(r.error, "error"); });
+  };
+  const chip = (active: boolean) => cn("rounded-full border px-3.5 py-1.5 text-sm font-medium transition-colors", active ? "border-primary bg-primary text-white" : "border-line bg-surface text-ink-muted hover:text-ink");
+
+  return (
+    <div className="space-y-2">
+      <div className="flex flex-wrap items-center gap-2">
+        <button type="button" onClick={() => router.push("/app/welfare")} className={chip(dues.isWelfare)}>Welfare</button>
+        {list.map((d) => (
+          <button key={d.id} type="button" onClick={() => router.push(duesHref(d.id))} className={chip(d.id === dues.id)}>{d.name}</button>
+        ))}
+        {canAdd && (
+          <button type="button" onClick={() => setAdding((v) => !v)} className="inline-flex items-center gap-1 rounded-full border border-dashed border-line px-3.5 py-1.5 text-sm font-medium text-primary hover:bg-primary/5">
+            <Plus className="size-3.5" /> Add dues
+          </button>
+        )}
+        {canAdd && !dues.isWelfare && (
+          <>
+            <button type="button" onClick={() => setRenaming((v) => !v)} className="ml-auto text-xs font-medium text-ink-muted hover:text-ink"><Pencil className="mr-1 inline size-3" />Rename</button>
+            <button type="button" onClick={archive} disabled={pending} className="text-xs font-medium text-ink-muted hover:text-danger">Archive</button>
+          </>
+        )}
+      </div>
+      {adding && (
+        <Card className="flex flex-wrap items-end gap-2 p-4">
+          <label className="grid gap-1 text-xs text-ink-muted">Name
+            <input value={name} onChange={(e) => setName(e.target.value)} maxLength={40} placeholder="e.g. Building levy" className="h-9 w-56 rounded-lg border border-line bg-surface px-2.5 text-sm" />
+          </label>
+          <label className="grid gap-1 text-xs text-ink-muted">Members owe from (optional)
+            <input type="date" value={start} onChange={(e) => setStart(e.target.value)} className="h-9 rounded-lg border border-line bg-surface px-2.5 text-sm" />
+          </label>
+          <Button size="sm" onClick={add} disabled={pending || name.trim().length < 2}>
+            {pending ? <><Loader2 className="size-4 animate-spin" /> Adding…</> : <><Plus className="size-4" /> Add</>}
+          </Button>
+          <p className="w-full text-xs text-ink-faint">Each dues has its own monthly rate, payments, money out and balance, and posts to Accounting under its own name.</p>
+        </Card>
+      )}
+      {renaming && !dues.isWelfare && (
+        <Card className="flex flex-wrap items-end gap-2 p-4">
+          <input value={newName} onChange={(e) => setNewName(e.target.value)} maxLength={40} className="h-9 w-56 rounded-lg border border-line bg-surface px-2.5 text-sm" aria-label="New name" />
+          <Button size="sm" onClick={rename} disabled={pending || newName.trim().length < 2}>{pending ? <><Loader2 className="size-4 animate-spin" /> Saving…</> : "Save name"}</Button>
+        </Card>
       )}
     </div>
   );
@@ -100,6 +193,7 @@ function DuesTab({ data, accounts, smsBalance, templates, canWrite }: {
   data: WelfareData; accounts: AccountOption[]; smsBalance: number; templates: Templates; canWrite: boolean;
 }) {
   const router = useRouter();
+  const dues = useDues();
   const [search, setSearch] = useState("");
   const [remindAll, setRemindAll] = useState(false);
   const [remindOne, setRemindOne] = useState<Member | null>(null);
@@ -135,7 +229,7 @@ function DuesTab({ data, accounts, smsBalance, templates, canWrite }: {
   const safePage = Math.min(page, pages);
   const visible = filtered.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE);
   const applyRange = () =>
-    router.push(`/app/welfare?from=${rFromY}-${String(rFromM).padStart(2, "0")}&to=${rToY}-${String(rToM).padStart(2, "0")}`);
+    router.push(duesHref(dues.id, `from=${rFromY}-${String(rFromM).padStart(2, "0")}&to=${rToY}-${String(rToM).padStart(2, "0")}`));
 
   const pgList = usePagedList(visible, 25, visible.length);
   return (
@@ -163,7 +257,7 @@ function DuesTab({ data, accounts, smsBalance, templates, canWrite }: {
             {/* Year ↔ Range switch */}
             <div className="flex items-center gap-1 rounded-lg border border-line bg-surface-2 p-0.5 text-sm">
               <button
-                onClick={() => { setPickMode("year"); if (rangeMode) router.push(`/app/welfare?year=${data.currentYear}`); }}
+                onClick={() => { setPickMode("year"); if (rangeMode) router.push(duesHref(dues.id, `year=${data.currentYear}`)); }}
                 className={cn("rounded-md px-2.5 py-1 font-medium", pickMode === "year" ? "bg-primary text-white" : "text-ink-muted")}
               >Year</button>
               <button
@@ -175,7 +269,7 @@ function DuesTab({ data, accounts, smsBalance, templates, canWrite }: {
             {pickMode === "year" ? (
               <select
                 value={data.selectedYear}
-                onChange={(e) => router.push(`/app/welfare?year=${e.target.value}`)}
+                onChange={(e) => router.push(duesHref(dues.id, `year=${e.target.value}`))}
                 className="h-9 rounded-lg border border-line bg-surface px-2.5 text-sm font-medium"
               >
                 {data.years.map((y) => <option key={y} value={y}>{y}</option>)}
@@ -272,7 +366,7 @@ function DuesTab({ data, accounts, smsBalance, templates, canWrite }: {
                 <div className="min-w-40 flex-1">
                   <div className="flex items-center gap-2 text-sm font-medium">
                     {m.name}
-                    {!m.hasExplicitStart && <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[9px] font-medium text-amber-700" title="Using join date - set an explicit start inside">start: {m.startLabel}</span>}
+                    {!m.hasExplicitStart && <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[9px] font-medium text-amber-700" title={dues.isWelfare ? "No personal start - set one inside" : "No start yet - set when members owe from, or record their first payment"}>start: {m.startLabel}</span>}
                   </div>
                   {rangeMode ? (
                     <div className="mt-1 text-[11px] text-ink-faint">{m.rangeMonthsPaid}/{m.rangeMonthsTotal} month{m.rangeMonthsTotal === 1 ? "" : "s"} paid in range</div>
@@ -340,9 +434,10 @@ function ChurchStartCard({ churchStart }: { churchStart: string | null }) {
   const { toast } = useFeedback();
   const [pending, start] = useTransition();
   const [date, setDate] = useState(churchStart ?? "");
+  const dues = useDues();
 
   const save = (clear = false) => {
-    const fd = new FormData();
+    const fd = duesForm(dues.id);
     fd.set("welfareStart", clear ? "" : date);
     start(async () => {
       const r = await setChurchWelfareStart(fd);
@@ -355,8 +450,12 @@ function ChurchStartCard({ churchStart }: { churchStart: string | null }) {
     <Card className="p-4">
       <div className="mb-1 flex items-center gap-2 text-sm font-semibold"><Calendar className="size-4 text-primary" /> Dues start (church-wide)</div>
       <p className="mb-2 text-xs text-ink-muted">
-        Optional. Owed is only counted from here for members who don’t have their own start date.
-        Leave empty and nobody accrues “owed” until each member gets a start - set on their record, or captured automatically the first time you record their dues.
+        {dues.isWelfare ? (
+          <>Optional. Owed is only counted from here for members who don’t have their own start date.
+          Leave empty and nobody accrues “owed” until each member gets a start - set on their record, or captured automatically the first time you record their dues.</>
+        ) : (
+          <>Members owe {dues.name} from this date. A member who paid earlier counts from their first payment. Leave empty and members only owe from their first payment.</>
+        )}
       </p>
       <div className="flex flex-wrap items-center gap-2">
         <input type="date" value={date} onChange={(e) => setDate(e.target.value)} className="h-9 rounded-lg border border-line bg-surface px-2.5 text-sm" />
@@ -377,8 +476,9 @@ function RatesPanel({ rates, currentYear, defaultOpen = false }: { rates: { year
   const [amount, setAmount] = useState("");
   const [pending, start] = useTransition();
 
+  const dues = useDues();
   const save = () => {
-    const fd = new FormData(); fd.set("year", year); fd.set("amount", amount);
+    const fd = duesForm(dues.id); fd.set("year", year); fd.set("amount", amount);
     start(async () => {
       const res = await setWelfareRate(fd);
       if (res?.ok) { toast("Rate saved", "success"); setAmount(""); router.refresh(); }
@@ -436,6 +536,7 @@ function RecordDuesForm({ accounts, rates, currentYear }: {
   const [amount, setAmount] = useState("");
   const [accountId, setAccountId] = useState(accounts.find((a) => a.isDefault)?.id ?? accounts[0]?.id ?? "");
   const [notify, setNotify] = useState(true);
+  const dues = useDues();
 
   const years = wideYears();
   const rateFor = (y: number) => rates.find((r) => r.year === y)?.amount ?? 0;
@@ -456,7 +557,7 @@ function RecordDuesForm({ accounts, rates, currentYear }: {
     if (!personId) return toast("Choose a member", "error");
     if (!validRange) return toast("The start must be on or before the end", "error");
     if (missingYears.length) return toast(`Set a rate for ${missingYears.join(", ")}, or enter an amount for all months`, "error");
-    const fd = new FormData();
+    const fd = duesForm(dues.id);
     fd.set("personId", personId);
     fd.set("fromYear", String(fromYear)); fd.set("fromMonth", String(fromMonth));
     fd.set("toYear", String(toYear)); fd.set("toMonth", String(toMonth));
@@ -475,7 +576,7 @@ function RecordDuesForm({ accounts, rates, currentYear }: {
 
   return (
     <Card className="p-4">
-      <div className="mb-1 flex items-center gap-2 text-sm font-semibold"><HandCoins className="size-4 text-success" /> Record dues (across months & years)</div>
+      <div className="mb-1 flex items-center gap-2 text-sm font-semibold"><HandCoins className="size-4 text-success" /> Record {dues.isWelfare ? "dues" : dues.name} (across months & years)</div>
       <p className="mb-3 text-xs text-ink-muted">Backfill any span - e.g. Jan 2021 → this month - and each year uses its own rate (or set one amount for all months below).</p>
       <div className="grid gap-2 sm:grid-cols-2">
         <SearchSelect
@@ -539,14 +640,15 @@ function RemindDialog({ title, personId, smsBalance, onClose }: { title: string;
   const [loading, setLoading] = useState(true);
   const [sending, setSending] = useState(false);
   const [result, setResult] = useState<{ ok: boolean; message: string } | null>(null);
+  const dues = useDues();
 
   useMemo(() => {
-    previewOwingReminders(personId).then((r) => { if (r.ok) setPreview(r); setLoading(false); });
-  }, [personId]);
+    previewOwingReminders(personId, dues.id).then((r) => { if (r.ok) setPreview(r); setLoading(false); });
+  }, [personId, dues.id]);
 
   const send = async () => {
     setSending(true);
-    const res = await sendOwingReminders(personId);
+    const res = await sendOwingReminders(personId, dues.id);
     setSending(false);
     if (res.ok) { setResult({ ok: true, message: `Sent ${res.sent} reminder${res.sent === 1 ? "" : "s"}.` }); router.refresh(); }
     else setResult({ ok: false, message: res.error });
@@ -617,10 +719,11 @@ function MemberDetailDialog({ member, rates, canWrite, onClose }: {
   const [pending, startTx] = useTransition();
   const [editId, setEditId] = useState<string | null>(null);
   const [editAmt, setEditAmt] = useState("");
+  const dues = useDues();
 
   const load = () => {
     setLoading(true);
-    memberDuesDetail(member.id).then((d) => { setDetail(d); setStart(d.welfareStart ?? ""); setLoading(false); });
+    memberDuesDetail(member.id, dues.id).then((d) => { setDetail(d); setStart(d.welfareStart ?? ""); setLoading(false); });
   };
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(load, [member.id]);
@@ -662,7 +765,12 @@ function MemberDetailDialog({ member, rates, canWrite, onClose }: {
           <div className="flex items-center gap-2 p-6 text-sm text-ink-muted"><Loader2 className="size-4 animate-spin" /> Loading…</div>
         ) : (
           <div className="space-y-4 p-5">
-            {/* Start date */}
+            {/* Start date (welfare keeps one per member; other dues use the church-wide start or the first payment) */}
+            {!dues.isWelfare ? (
+              <p className="rounded-xl border border-line p-3 text-xs text-ink-muted">
+                Owes {dues.name} from {detail.churchStart ? `the church-wide start (${detail.churchStart})` : "their first payment"}{detail.dues.length && detail.churchStart ? ", or their first payment if that is earlier" : ""}.
+              </p>
+            ) : (
             <div className="rounded-xl border border-line p-3">
               <div className="mb-1 text-xs font-semibold uppercase tracking-wide text-ink-faint">Dues start from</div>
               <p className="mb-2 text-xs text-ink-muted">
@@ -675,6 +783,7 @@ function MemberDetailDialog({ member, rates, canWrite, onClose }: {
                 {canWrite && start && <Button size="sm" variant="ghost" onClick={() => { setStart(""); }}>Clear</Button>}
               </div>
             </div>
+            )}
 
             {/* Paid months by year */}
             {years.length === 0 ? (
@@ -731,12 +840,13 @@ const DEFAULT_REMINDER = "Dear {title} {name}, a friendly reminder from {church}
 function TemplatesDialog({ templates, onClose }: { templates: Templates; onClose: () => void }) {
   const router = useRouter();
   const { toast } = useFeedback();
-  const [receipt, setReceipt] = useState(templates.receipt ?? DEFAULT_RECEIPT);
-  const [reminder, setReminder] = useState(templates.reminder ?? DEFAULT_REMINDER);
+  const dues = useDues();
+  const [receipt, setReceipt] = useState(templates.receipt ?? (dues.isWelfare ? DEFAULT_RECEIPT : dues.defaults.receipt));
+  const [reminder, setReminder] = useState(templates.reminder ?? (dues.isWelfare ? DEFAULT_REMINDER : dues.defaults.reminder));
   const [pending, start] = useTransition();
 
   const save = () => {
-    const fd = new FormData(); fd.set("receipt", receipt); fd.set("reminder", reminder);
+    const fd = duesForm(dues.id); fd.set("receipt", receipt); fd.set("reminder", reminder);
     start(async () => { const r = await saveWelfareTemplates(fd); if (r?.ok) { toast("Messages saved", "success"); router.refresh(); onClose(); } else toast(r?.error ?? "Failed", "error"); });
   };
 
@@ -746,7 +856,7 @@ function TemplatesDialog({ templates, onClose }: { templates: Templates; onClose
     <div className="fixed inset-0 z-50 grid place-items-center bg-black/40 p-4" onClick={onClose}>
       <Card className="max-h-[85vh] w-full max-w-lg overflow-y-auto overscroll-contain p-0" onClick={(e) => e.stopPropagation()}>
         <div className="flex items-center justify-between border-b border-line p-5">
-          <h3 className="font-display text-lg font-semibold">Welfare SMS messages</h3>
+          <h3 className="font-display text-lg font-semibold">{dues.isWelfare ? "Welfare" : dues.name} SMS messages</h3>
           <button onClick={onClose} className="rounded-lg p-1 text-ink-faint hover:bg-surface-2"><X className="size-4" /></button>
         </div>
         <div className="space-y-4 p-5">

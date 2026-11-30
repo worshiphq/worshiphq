@@ -8,8 +8,13 @@ import { audit } from "@/lib/audit";
 
 const MONTHS = ["January","February","March","April","May","June","July","August","September","October","November","December"];
 
-const DEFAULT_DUES_RECEIPT = "Dear {title} {name}, your welfare dues of GHS {amount} for {months} have been received by {church}. {balance} God bless.";
-const DEFAULT_DUES_REMINDER = "Dear {title} {name}, a friendly reminder from {church}: your welfare dues balance is GHS {owed}. Kindly settle when you can. God bless you.";
+import { resolveDues, defaultDuesReceipt, defaultDuesReminder, WELFARE, type Dues } from "@/lib/dues";
+
+/** The dues a form is about (welfare unless it names another one this church may use). */
+async function duesOf(churchId: string, formData: FormData | null, id?: string): Promise<Dues | null> {
+  return resolveDues(churchId, id ?? (formData ? String(formData.get("duesId") ?? "") : ""));
+}
+const NO_DUES = { ok: false as const, error: "Those dues were not found, or need the Max plan." };
 
 function fill(tpl: string, vars: Record<string, string>): string {
   return tpl
@@ -25,12 +30,15 @@ function fill(tpl: string, vars: Record<string, string>): string {
 export async function setChurchWelfareStart(formData: FormData) {
   const session = await requireManage("welfare");
   if (session.isDemo) return { ok: false as const, error: "Read-only demo." };
+  const dues = await duesOf(session.churchId, formData);
+  if (!dues) return NO_DUES;
   const dateStr = String(formData.get("welfareStart") ?? "").trim();
-  await db.church.update({
-    where: { id: session.churchId },
-    data: { welfareStart: dateStr ? new Date(dateStr) : null },
-  });
-  await audit(session, "update", "welfare-dues", `Set church welfare start${dateStr ? ` to ${dateStr}` : " (cleared)"}`);
+  if (dues.isWelfare) {
+    await db.church.update({ where: { id: session.churchId }, data: { welfareStart: dateStr ? new Date(dateStr) : null } });
+  } else {
+    await db.churchDues.updateMany({ where: { id: dues.id, churchId: session.churchId }, data: { startDate: dateStr ? new Date(dateStr) : null } });
+  }
+  await audit(session, "update", "welfare-dues", `Set ${dues.name} start${dateStr ? ` to ${dateStr}` : " (cleared)"}`);
   revalidatePath("/app/welfare");
   return { ok: true as const };
 }
@@ -42,6 +50,8 @@ export async function setMemberWelfareStart(formData: FormData) {
   const personId = String(formData.get("personId") ?? "").trim();
   const dateStr = String(formData.get("welfareStart") ?? "").trim();
   if (!personId) return { ok: false as const, error: "No member." };
+  // Only welfare keeps a start per member; other dues count from the church-wide start or each member's first payment.
+  if (String(formData.get("duesId") ?? WELFARE) !== WELFARE) return { ok: false as const, error: "A personal start date is only for welfare." };
   await db.person.updateMany({
     where: { id: personId, churchId: session.churchId },
     data: { welfareStart: dateStr ? new Date(dateStr) : null },
@@ -67,15 +77,18 @@ export async function editWelfareDue(formData: FormData) {
 export async function saveWelfareTemplates(formData: FormData) {
   const session = await requireManage("welfare");
   if (session.isDemo) return { ok: false as const, error: "Read-only demo." };
+  const dues = await duesOf(session.churchId, formData);
+  if (!dues) return NO_DUES;
   const receipt = String(formData.get("receipt") ?? "").trim();
   const reminder = String(formData.get("reminder") ?? "").trim();
-  await db.church.update({
-    where: { id: session.churchId },
-    data: {
-      welfareDuesReceiptTemplate: receipt || null,
-      welfareDuesReminderTemplate: reminder || null,
-    },
-  });
+  if (dues.isWelfare) {
+    await db.church.update({
+      where: { id: session.churchId },
+      data: { welfareDuesReceiptTemplate: receipt || null, welfareDuesReminderTemplate: reminder || null },
+    });
+  } else {
+    await db.churchDues.updateMany({ where: { id: dues.id, churchId: session.churchId }, data: { receiptTemplate: receipt || null, reminderTemplate: reminder || null } });
+  }
   revalidatePath("/app/welfare");
   return { ok: true as const };
 }
@@ -88,12 +101,14 @@ export async function setWelfareRate(formData: FormData) {
   const amount = parseFloat(String(formData.get("amount") ?? "0"));
   if (!year || year < 2000 || year > 2100) return { ok: false as const, error: "Enter a valid year." };
   if (!amount || amount <= 0) return { ok: false as const, error: "Enter a valid monthly amount." };
+  const dues = await duesOf(session.churchId, formData);
+  if (!dues) return NO_DUES;
   await db.welfareRate.upsert({
-    where: { churchId_year: { churchId: session.churchId, year } },
-    create: { churchId: session.churchId, year, amount },
+    where: { churchId_duesId_year: { churchId: session.churchId, duesId: dues.id, year } },
+    create: { churchId: session.churchId, duesId: dues.id, year, amount },
     update: { amount },
   });
-  await audit(session, "update", "welfare-rate", `Welfare rate for ${year} set to ${amount}/month`);
+  await audit(session, "update", "welfare-rate", `${dues.name} rate for ${year} set to ${amount}/month`);
   revalidatePath("/app/welfare");
   return { ok: true as const };
 }
@@ -119,6 +134,8 @@ export async function recordWelfareDues(formData: FormData) {
   const notify = String(formData.get("notify") ?? "") === "on";
 
   if (!personId) return { ok: false as const, error: "Choose a member." };
+  const dues = await duesOf(session.churchId, formData);
+  if (!dues) return NO_DUES;
   if (!fromYear || !toYear) return { ok: false as const, error: "Choose a year." };
   if (fromMonth < 1 || fromMonth > 12 || toMonth < 1 || toMonth > 12) return { ok: false as const, error: "Choose valid months." };
   if (fromYear > toYear || (fromYear === toYear && fromMonth > toMonth)) return { ok: false as const, error: "The start must be on or before the end." };
@@ -138,7 +155,7 @@ export async function recordWelfareDues(formData: FormData) {
   // Amount per cell: an explicit override applies to every month; otherwise use
   // that year's set rate. Any year in the range without a rate (and no override)
   // can't be priced - tell the admin which years need a rate.
-  const rateRows = await db.welfareRate.findMany({ where: { churchId: session.churchId }, select: { year: true, amount: true } });
+  const rateRows = await db.welfareRate.findMany({ where: { churchId: session.churchId, duesId: dues.id }, select: { year: true, amount: true } });
   const rateByYear = new Map(rateRows.map((r) => [r.year, Number(r.amount)]));
   const amountFor = (y: number) => (overrideAmount > 0 ? overrideAmount : (rateByYear.get(y) ?? 0));
 
@@ -150,7 +167,7 @@ export async function recordWelfareDues(formData: FormData) {
   // What these months already held: re-recording a paid month only adds the difference to the accounts.
   // (It used to post the full amount again, counting the same dues twice.)
   const existing = await db.welfareDue.findMany({
-    where: { churchId: session.churchId, personId, OR: cells.map((c) => ({ year: c.year, month: c.month })) },
+    where: { churchId: session.churchId, duesId: dues.id, personId, OR: cells.map((c) => ({ year: c.year, month: c.month })) },
     select: { amount: true },
   });
   const alreadyPosted = existing.reduce((s, d) => s + Number(d.amount), 0);
@@ -158,8 +175,8 @@ export async function recordWelfareDues(formData: FormData) {
   await db.$transaction(
     cells.map((c) =>
       db.welfareDue.upsert({
-        where: { churchId_personId_year_month: { churchId: session.churchId, personId, year: c.year, month: c.month } },
-        create: { churchId: session.churchId, personId, year: c.year, month: c.month, amount: amountFor(c.year) },
+        where: { churchId_duesId_personId_year_month: { churchId: session.churchId, duesId: dues.id, personId, year: c.year, month: c.month } },
+        create: { churchId: session.churchId, duesId: dues.id, personId, year: c.year, month: c.month, amount: amountFor(c.year) },
         update: { amount: amountFor(c.year) },
       }),
     ),
@@ -167,7 +184,7 @@ export async function recordWelfareDues(formData: FormData) {
 
   // First time we record dues for this member, capture their start (the earliest
   // month of this record) so "owed" counts from when they actually began.
-  if (!member.welfareStart) {
+  if (dues.isWelfare && !member.welfareStart) {
     await db.person.update({
       where: { id: personId },
       data: { welfareStart: new Date(fromYear, fromMonth - 1, 1) },
@@ -180,9 +197,9 @@ export async function recordWelfareDues(formData: FormData) {
   // Post the collected dues as income into the chosen account.
   const { postLedgerToAccount } = await import("@/lib/data/accounts");
   await postLedgerToAccount(session.churchId, {
-    description: `Welfare dues - ${member.firstName} ${member.lastName} (${rangeLabel})`,
-    category: "Welfare Dues",
-    fund: "Welfare",
+    description: `${dues.isWelfare ? "Welfare dues" : dues.name} - ${member.firstName} ${member.lastName} (${rangeLabel})`,
+    category: dues.category,
+    fund: dues.fund,
     amount: total - alreadyPosted,
     accountId: String(formData.get("accountId") ?? "").trim() || null,
   });
@@ -191,12 +208,13 @@ export async function recordWelfareDues(formData: FormData) {
   if (notify) {
     const { memberOwedSummary } = await import("@/lib/data/welfare");
     const [summary, church] = await Promise.all([
-      memberOwedSummary(session.churchId, personId),
+      memberOwedSummary(session.churchId, personId, dues),
       db.church.findUnique({ where: { id: session.churchId }, select: { welfareDuesReceiptTemplate: true } }),
     ]);
+    const receiptTpl = (dues.isWelfare ? church?.welfareDuesReceiptTemplate : dues.receiptTemplate) || defaultDuesReceipt(dues);
     if (summary.phone) {
       const balance = summary.owed > 0 ? `Balance still owing: GHS ${summary.owed.toLocaleString()}.` : "You're fully paid up. Thank you!";
-      const msg = fill(church?.welfareDuesReceiptTemplate || DEFAULT_DUES_RECEIPT, {
+      const msg = fill(receiptTpl, {
         title: summary.title,
         name: summary.firstName,
         amount: total.toLocaleString(),
@@ -207,13 +225,13 @@ export async function recordWelfareDues(formData: FormData) {
       });
       try {
         const { sendChurchSms } = await import("@/lib/sms/credits");
-        const res = await sendChurchSms(session.churchId, summary.phone, msg, { note: "Welfare dues receipt" });
+        const res = await sendChurchSms(session.churchId, summary.phone, msg, { note: `${dues.name} receipt` });
         texted = res.ok;
       } catch { /* SMS must not block recording */ }
     }
   }
 
-  await audit(session, "create", "welfare-dues", `Recorded ${cells.length} month(s) welfare dues (${total}) for ${member.firstName} ${member.lastName}`);
+  await audit(session, "create", "welfare-dues", `Recorded ${cells.length} month(s) ${dues.name} (${total}) for ${member.firstName} ${member.lastName}`);
   revalidatePath("/app/welfare");
   revalidatePath("/app/accounting");
   return { ok: true as const, months: cells.length, total, texted };
@@ -223,32 +241,34 @@ export async function deleteWelfareDue(formData: FormData) {
   const session = await requireManage("welfare");
   if (session.isDemo) return;
   const id = String(formData.get("id"));
-  const due = await db.welfareDue.findFirst({ where: { id, churchId: session.churchId }, select: { amount: true, year: true, month: true } });
+  const due = await db.welfareDue.findFirst({ where: { id, churchId: session.churchId }, select: { amount: true, year: true, month: true, duesId: true } });
   if (!due) return;
   await moveToBin(session, "welfareDue", "WelfareDue", id);
   await db.welfareDue.deleteMany({ where: { id, churchId: session.churchId } });
   // Recorded dues were posted to Accounting, so take them back out.
   const { postCorrection } = await import("@/lib/data/accounts");
-  await postCorrection(session.churchId, { what: `welfare dues for ${due.month}/${due.year} deleted`, category: "Welfare Dues", fund: "Welfare", change: -Number(due.amount) });
+  const dues = (await resolveDues(session.churchId, due.duesId)) ?? { name: "Dues", category: "Dues", fund: "Dues" };
+  await postCorrection(session.churchId, { what: `${dues.name} for ${due.month}/${due.year} deleted`, category: dues.category, fund: dues.fund, change: -Number(due.amount) });
   revalidatePath("/app/welfare");
 }
 
 /** Full welfare history for one member (for the drill-down view). */
-export async function memberDuesDetail(personId: string) {
+export async function memberDuesDetail(personId: string, duesId: string = WELFARE) {
   const session = await requireModule("welfare");
+  const dues = await resolveDues(session.churchId, duesId);
   const { getMemberDuesDetail } = await import("@/lib/data/welfare");
-  return getMemberDuesDetail(session.churchId, personId);
+  return getMemberDuesDetail(session.churchId, personId, dues ?? undefined);
 }
 
 /** Build owing-reminder messages for members who owe (and have a phone). */
-async function buildOwingMessages(churchId: string, onlyPersonId?: string) {
+async function buildOwingMessages(churchId: string, dues: Dues, onlyPersonId?: string) {
   const { getWelfareData } = await import("@/lib/data/welfare");
   const [data, church] = await Promise.all([
-    getWelfareData(churchId),
+    getWelfareData(churchId, undefined, undefined, dues),
     db.church.findUnique({ where: { id: churchId }, select: { name: true, welfareDuesReminderTemplate: true } }),
   ]);
   const churchName = church?.name ?? "your church";
-  const tpl = church?.welfareDuesReminderTemplate || DEFAULT_DUES_REMINDER;
+  const tpl = (dues.isWelfare ? church?.welfareDuesReminderTemplate : dues.reminderTemplate) || defaultDuesReminder(dues);
   // People locked by the plan's member limit get no reminders.
   const { notLockedWhere } = await import("@/lib/member-lock");
   const withPhone = await db.person.findMany({
@@ -268,35 +288,39 @@ async function buildOwingMessages(churchId: string, onlyPersonId?: string) {
     });
 }
 
-export async function previewOwingReminders(onlyPersonId?: string) {
+export async function previewOwingReminders(onlyPersonId?: string, duesId: string = WELFARE) {
   const session = await requireModule("welfare");
+  const dues = await resolveDues(session.churchId, duesId);
+  if (!dues) return NO_DUES;
   const { segmentsFor } = await import("@/config/sms");
   const { getSmsBalance } = await import("@/lib/sms/credits");
   const [messages, balance] = await Promise.all([
-    buildOwingMessages(session.churchId, onlyPersonId),
+    buildOwingMessages(session.churchId, dues, onlyPersonId),
     getSmsBalance(session.churchId),
   ]);
   const cost = messages.reduce((s, m) => s + segmentsFor(m.text), 0);
   return { ok: true as const, recipients: messages.length, cost, balance, remaining: balance - cost, enough: balance >= cost };
 }
 
-export async function sendOwingReminders(onlyPersonId?: string) {
+export async function sendOwingReminders(onlyPersonId?: string, duesId: string = WELFARE) {
   const session = await requireManage("welfare");
   if (session.isDemo) return { ok: false as const, error: "Read-only demo." };
-  const messages = await buildOwingMessages(session.churchId, onlyPersonId);
+  const dues = await resolveDues(session.churchId, duesId);
+  if (!dues) return NO_DUES;
+  const messages = await buildOwingMessages(session.churchId, dues, onlyPersonId);
   if (messages.length === 0) return { ok: false as const, error: "No members owe dues (or none have a phone)." };
 
   const { sendChurchSms } = await import("@/lib/sms/credits");
   let sent = 0;
   for (const m of messages) {
-    const res = await sendChurchSms(session.churchId, m.phone, m.text, { note: "Welfare dues reminder" });
+    const res = await sendChurchSms(session.churchId, m.phone, m.text, { note: `${dues.name} reminder` });
     if (!res.ok && res.insufficient) {
       if (sent === 0) return { ok: false as const, error: `Not enough SMS credits - need ${res.cost}, have ${res.balance}.` };
       break;
     }
     if (res.ok) sent += res.sent;
   }
-  await audit(session, "send", "welfare", `Sent ${sent} welfare dues reminder(s)`);
+  await audit(session, "send", "welfare", `Sent ${sent} ${dues.name} reminder(s)`);
   revalidatePath("/app/welfare");
   return { ok: true as const, sent };
 }
@@ -306,6 +330,8 @@ export async function createWelfareRecord(formData: FormData) {
   if (session.isDemo) return;
 
   const kind = String(formData.get("kind") ?? "aid") === "dues" ? "dues" : "aid";
+  const dues = await duesOf(session.churchId, formData);
+  if (!dues) return;
   const type = String(formData.get("type") ?? "financial");
   const amount = parseFloat(String(formData.get("amount") ?? "0")) || null;
   const description = String(formData.get("description") ?? "").trim() || null;
@@ -327,6 +353,7 @@ export async function createWelfareRecord(formData: FormData) {
   const rec = await db.welfareRecord.create({
     data: {
       churchId: session.churchId,
+      duesId: dues.id,
       kind,
       recipientName,
       type: kind === "dues" ? "dues" : type,
@@ -341,15 +368,17 @@ export async function createWelfareRecord(formData: FormData) {
   if (amount && amount > 0) {
     const { postLedgerToAccount } = await import("@/lib/data/accounts");
     await postLedgerToAccount(session.churchId, {
-      description: kind === "dues" ? `Welfare dues - ${recipientName}` : `Welfare aid - ${recipientName}`,
-      category: kind === "dues" ? "Welfare Dues" : "Welfare",
-      fund: "Welfare",
+      description: dues.isWelfare
+        ? (kind === "dues" ? `Welfare dues - ${recipientName}` : `Welfare aid - ${recipientName}`)
+        : `${dues.name} - ${kind === "dues" ? "from" : "paid to"} ${recipientName}`,
+      category: dues.isWelfare ? (kind === "dues" ? "Welfare Dues" : "Welfare") : dues.category,
+      fund: dues.fund,
       amount: kind === "dues" ? amount : -amount,
       accountId: String(formData.get("accountId") ?? "").trim() || null,
     });
   }
 
-  await audit(session, "create", "welfare", `Welfare ${kind === "dues" ? "dues from" : "aid for"} ${recipientName}${amount ? ` (${amount})` : ""}`, rec.id);
+  await audit(session, "create", "welfare", `${dues.name} ${kind === "dues" ? "from" : "paid out to"} ${recipientName}${amount ? ` (${amount})` : ""}`, rec.id);
   revalidatePath("/app/welfare");
   revalidatePath("/app/accounting");
 }
@@ -364,4 +393,57 @@ export async function deleteWelfareRecord(formData: FormData) {
   await db.welfareRecord.deleteMany({ where: { id, churchId: session.churchId } });
   if (rec) await audit(session, "delete", "welfare", `Deleted welfare for ${rec.recipientName}`, id);
   revalidatePath("/app/welfare");
+}
+
+/* ── Other dues (Max): add, rename, archive ── */
+
+async function requireDuesAdmin() {
+  const session = await requireManage("welfare");
+  if (session.isDemo) return { session, error: "Read-only demo." };
+  const { churchHasFeature } = await import("@/lib/plan-gate-server");
+  if (!(await churchHasFeature(session.churchId, "custom-dues"))) return { session, error: "More dues besides welfare come with the Max plan." };
+  return { session, error: null };
+}
+
+/** Add dues besides welfare, e.g. "Building levy". Returns the new id so the page can open it. */
+export async function createChurchDues(formData: FormData) {
+  const { session, error } = await requireDuesAdmin();
+  if (error) return { ok: false as const, error };
+  const name = String(formData.get("name") ?? "").trim().slice(0, 40);
+  const dateStr = String(formData.get("startDate") ?? "").trim();
+  if (name.length < 2) return { ok: false as const, error: "Give the dues a name, e.g. Building levy." };
+  if (/^welfare$/i.test(name)) return { ok: false as const, error: "Welfare is already there. Choose another name." };
+  const count = await db.churchDues.count({ where: { churchId: session.churchId, archivedAt: null } });
+  if (count >= 12) return { ok: false as const, error: "Up to 12 dues. Archive one you no longer use first." };
+  const taken = await db.churchDues.findFirst({ where: { churchId: session.churchId, archivedAt: null, name: { equals: name, mode: "insensitive" } }, select: { id: true } });
+  if (taken) return { ok: false as const, error: "There are already dues with that name." };
+  const row = await db.churchDues.create({ data: { churchId: session.churchId, name, startDate: dateStr ? new Date(dateStr) : null } });
+  await audit(session, "create", "welfare-dues", `Added dues: ${name}`, row.id);
+  revalidatePath("/app/welfare");
+  return { ok: true as const, id: row.id };
+}
+
+export async function renameChurchDues(formData: FormData) {
+  const { session, error } = await requireDuesAdmin();
+  if (error) return { ok: false as const, error };
+  const id = String(formData.get("id") ?? "");
+  const name = String(formData.get("name") ?? "").trim().slice(0, 40);
+  if (name.length < 2 || /^welfare$/i.test(name)) return { ok: false as const, error: "Choose another name." };
+  const r = await db.churchDues.updateMany({ where: { id, churchId: session.churchId, archivedAt: null }, data: { name } });
+  if (!r.count) return { ok: false as const, error: "Dues not found." };
+  await audit(session, "update", "welfare-dues", `Renamed dues to ${name}`, id);
+  revalidatePath("/app/welfare");
+  return { ok: true as const };
+}
+
+/** Hide dues the church no longer collects. Its payments and records stay (and stay in Accounting). */
+export async function archiveChurchDues(formData: FormData) {
+  const { session, error } = await requireDuesAdmin();
+  if (error) return { ok: false as const, error };
+  const id = String(formData.get("id") ?? "");
+  const r = await db.churchDues.updateMany({ where: { id, churchId: session.churchId, archivedAt: null }, data: { archivedAt: new Date() } });
+  if (!r.count) return { ok: false as const, error: "Dues not found." };
+  await audit(session, "update", "welfare-dues", "Archived dues", id);
+  revalidatePath("/app/welfare");
+  return { ok: true as const };
 }

@@ -1,6 +1,26 @@
 import "server-only";
 import { db } from "@/lib/db";
 import { wideYears } from "@/lib/years";
+import { WELFARE_DUES, type Dues } from "@/lib/dues";
+
+/** The earliest month paid, per member (other dues count from it when it comes before their church-wide start). */
+function firstPaidMonths(rows: { personId: string; year: number; month: number }[]): Map<string, Date> {
+  const first = new Map<string, Date>();
+  for (const d of rows) {
+    const at = new Date(d.year, d.month - 1, 1);
+    const cur = first.get(d.personId);
+    if (!cur || at < cur) first.set(d.personId, at);
+  }
+  return first;
+}
+
+/** Where owing starts for one member: welfare uses the member's own start, then the church's; other dues use the
+ *  church-wide start, or the member's first payment when that is earlier (or there is no church-wide start). */
+function startFor(which: Dues, own: Date | null, churchStart: Date | null, firstPaid: Date | undefined): Date | null {
+  if (which.isWelfare) return own ?? churchStart ?? null;
+  if (firstPaid && (!churchStart || firstPaid < churchStart)) return firstPaid;
+  return churchStart ?? null;
+}
 
 export interface WelfareMemberRow {
   id: string;
@@ -95,7 +115,7 @@ function computeRange(
   return { paid, owed, monthsPaid, monthsTotal };
 }
 
-export async function getWelfareData(churchId: string, year?: number, range?: WelfareRange): Promise<WelfareData> {
+export async function getWelfareData(churchId: string, year?: number, range?: WelfareRange, which: Dues = WELFARE_DUES): Promise<WelfareData> {
   const now = new Date();
   const currentYear = now.getFullYear();
   const currentMonth = now.getMonth() + 1;
@@ -107,17 +127,18 @@ export async function getWelfareData(churchId: string, year?: number, range?: We
       select: { id: true, firstName: true, lastName: true, phone: true, memberId: true, welfareStart: true },
       orderBy: [{ firstName: "asc" }, { lastName: "asc" }],
     }),
-    db.welfareRate.findMany({ where: { churchId }, orderBy: { year: "desc" }, select: { year: true, amount: true } }),
-    db.welfareDue.findMany({ where: { churchId }, select: { personId: true, year: true, month: true, amount: true } }),
+    db.welfareRate.findMany({ where: { churchId, duesId: which.id }, orderBy: { year: "desc" }, select: { year: true, amount: true } }),
+    db.welfareDue.findMany({ where: { churchId, duesId: which.id }, select: { personId: true, year: true, month: true, amount: true } }),
     db.welfareRecord.findMany({
-      where: { churchId, kind: "aid" },
+      where: { churchId, kind: "aid", duesId: which.id },
       include: { person: { select: { firstName: true, lastName: true } } },
       orderBy: { date: "desc" },
       take: 3000,
     }),
     db.church.findUnique({ where: { id: churchId }, select: { welfareStart: true } }),
   ]);
-  const churchStart = church?.welfareStart ?? null;
+  const churchStart = which.isWelfare ? (church?.welfareStart ?? null) : which.startDate;
+  const firstPaid = which.isWelfare ? new Map<string, Date>() : firstPaidMonths(dues);
 
   const rates = rateRows.map((r) => ({ year: r.year, amount: Number(r.amount) }));
 
@@ -146,7 +167,7 @@ export async function getWelfareData(churchId: string, year?: number, range?: We
     const e = byPerson.get(m.id);
     // Effective start: personal → church-wide → none. No join-date fallback,
     // so members without a start simply don't accrue "owed" until one is set.
-    const startDate = m.welfareStart ?? churchStart ?? null;
+    const startDate = startFor(which, m.welfareStart, churchStart, firstPaid.get(m.id));
     const start = startDate ? { y: startDate.getFullYear(), m: startDate.getMonth() + 1 } : null;
     const owed = start ? computeOwed(rates, e?.perYear ?? new Map(), start, { y: currentYear, m: currentMonth }) : 0;
     const rangeStats = rangeUsable
@@ -162,7 +183,7 @@ export async function getWelfareData(churchId: string, year?: number, range?: We
       paidTotal: e?.total ?? 0,
       owed,
       startLabel: start ? `${MONTHS_SHORT[start.m - 1]} ${start.y}` : "Not set",
-      hasExplicitStart: !!m.welfareStart,
+      hasExplicitStart: which.isWelfare ? !!m.welfareStart : !!startDate,
       started: !!start,
       rangePaid: rangeStats.paid,
       rangeOwed: rangeStats.owed,
@@ -200,27 +221,28 @@ export async function getWelfareData(churchId: string, year?: number, range?: We
 }
 
 /** Full welfare history for one member - every paid month, plus start & owed. */
-export async function getMemberDuesDetail(churchId: string, personId: string) {
+export async function getMemberDuesDetail(churchId: string, personId: string, which: Dues = WELFARE_DUES) {
   const now = new Date();
   const currentYear = now.getFullYear();
   const currentMonth = now.getMonth() + 1;
   const [person, rateRows, dues, church] = await Promise.all([
     db.person.findFirst({ where: { id: personId, churchId }, select: { firstName: true, lastName: true, welfareStart: true, joinedAt: true } }),
-    db.welfareRate.findMany({ where: { churchId }, select: { year: true, amount: true } }),
-    db.welfareDue.findMany({ where: { churchId, personId }, orderBy: [{ year: "desc" }, { month: "asc" }], select: { id: true, year: true, month: true, amount: true } }),
+    db.welfareRate.findMany({ where: { churchId, duesId: which.id }, select: { year: true, amount: true } }),
+    db.welfareDue.findMany({ where: { churchId, personId, duesId: which.id }, orderBy: [{ year: "desc" }, { month: "asc" }], select: { id: true, year: true, month: true, amount: true } }),
     db.church.findUnique({ where: { id: churchId }, select: { welfareStart: true } }),
   ]);
   const rates = rateRows.map((r) => ({ year: r.year, amount: Number(r.amount) }));
   const paidByYear = new Map<number, number>();
   for (const d of dues) paidByYear.set(d.year, (paidByYear.get(d.year) ?? 0) + Number(d.amount));
-  const startDate = person?.welfareStart ?? church?.welfareStart ?? null;
+  const churchStartDate = which.isWelfare ? (church?.welfareStart ?? null) : which.startDate;
+  const startDate = startFor(which, person?.welfareStart ?? null, churchStartDate, firstPaidMonths(dues.map((d) => ({ personId, year: d.year, month: d.month }))).get(personId));
   const start = startDate ? { y: startDate.getFullYear(), m: startDate.getMonth() + 1 } : null;
   const owed = start ? computeOwed(rates, paidByYear, start, { y: currentYear, m: currentMonth }) : 0;
 
   return {
     name: person ? `${person.firstName} ${person.lastName}`.trim() : "Member",
-    welfareStart: person?.welfareStart ? person.welfareStart.toISOString().slice(0, 10) : null,
-    churchStart: church?.welfareStart ? church.welfareStart.toISOString().slice(0, 10) : null,
+    welfareStart: which.isWelfare && person?.welfareStart ? person.welfareStart.toISOString().slice(0, 10) : null,
+    churchStart: churchStartDate ? churchStartDate.toISOString().slice(0, 10) : null,
     joinedAt: person?.joinedAt ? person.joinedAt.toISOString().slice(0, 10) : null,
     started: !!start,
     owed,
@@ -229,8 +251,8 @@ export async function getMemberDuesDetail(churchId: string, personId: string) {
   };
 }
 
-export async function memberOwedSummary(churchId: string, personId: string) {
-  const detail = await getMemberDuesDetail(churchId, personId);
+export async function memberOwedSummary(churchId: string, personId: string, which: Dues = WELFARE_DUES) {
+  const detail = await getMemberDuesDetail(churchId, personId, which);
   const [person, church] = await Promise.all([
     db.person.findUnique({ where: { id: personId }, select: { firstName: true, phone: true, title: true } }),
     db.church.findUnique({ where: { id: churchId }, select: { name: true } }),

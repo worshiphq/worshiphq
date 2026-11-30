@@ -9,6 +9,8 @@ import { createWelfareRecord } from "@/app/actions/welfare";
 import { PageHeader } from "@/components/app/page-header";
 import { ActionDialog, Field } from "@/components/app/action-dialog";
 import { Plus } from "lucide-react";
+import { listChurchDues, resolveDues, WELFARE } from "@/lib/dues";
+import { churchHasFeature } from "@/lib/plan-gate-server";
 
 export const metadata = { title: "Welfare & benevolence" };
 
@@ -28,10 +30,13 @@ function parseYm(v?: string): { y: number; m: number } | null {
 export default async function WelfarePage({
   searchParams,
 }: {
-  searchParams: Promise<{ year?: string; from?: string; to?: string }>;
+  searchParams: Promise<{ year?: string; from?: string; to?: string; dues?: string }>;
 }) {
   const session = await requireModule("welfare");
-  const { year: yearParam, from: fromParam, to: toParam } = await searchParams;
+  const { year: yearParam, from: fromParam, to: toParam, dues: duesParam } = await searchParams;
+  // Which dues: welfare, or another the church added (Max). Unknown or locked dues fall back to welfare.
+  const [canAddDues, duesList] = await Promise.all([churchHasFeature(session.churchId, "custom-dues"), listChurchDues(session.churchId)]);
+  const dues = (await resolveDues(session.churchId, duesParam)) ?? (await resolveDues(session.churchId, WELFARE))!;
   const year = yearParam ? parseInt(yearParam, 10) : undefined;
 
   // Range mode: both from & to given and valid, with from ≤ to.
@@ -44,31 +49,37 @@ export default async function WelfarePage({
   }
 
   const [welfare, accounts, smsBalance, church] = await Promise.all([
-    getWelfareData(session.churchId, year, range),
+    getWelfareData(session.churchId, year, range, dues),
     getAccountOptions(session.churchId),
     getSmsBalance(session.churchId),
     db.church.findUnique({ where: { id: session.churchId }, select: { welfareDuesReceiptTemplate: true, welfareDuesReminderTemplate: true } }),
   ]);
+  const templates = dues.isWelfare
+    ? { receipt: church?.welfareDuesReceiptTemplate ?? null, reminder: church?.welfareDuesReminderTemplate ?? null }
+    : { receipt: dues.receiptTemplate, reminder: dues.reminderTemplate };
 
   const accountField = accounts.length > 1;
 
   return (
     <div>
       <PageHeader
-        title="Welfare & benevolence"
-        description="Track members’ monthly welfare dues - who has paid, who owes - and the aid your church gives out."
+        title={dues.isWelfare ? "Welfare & benevolence" : dues.name}
+        description={dues.isWelfare
+          ? "Track members’ monthly welfare dues - who has paid, who owes - and the aid your church gives out."
+          : `Track members’ monthly ${dues.name} - who has paid, who owes - and what is paid out of it.`}
       >
         <ActionDialog
-          triggerLabel="Record aid"
+          triggerLabel={dues.isWelfare ? "Record aid" : "Record money out"}
           triggerIcon={<Plus />}
           variant="secondary"
-          title="Record welfare aid"
-          description="Support given out - financial, food, medical, etc. Deducts from the account."
-          submitLabel="Record aid"
+          title={dues.isWelfare ? "Record welfare aid" : `Record money paid out of ${dues.name}`}
+          description={dues.isWelfare ? "Support given out - financial, food, medical, etc. Deducts from the account." : "Money spent from these dues. Deducts from the account."}
+          submitLabel={dues.isWelfare ? "Record aid" : "Record"}
           action={createWelfareRecord}
           disabled={!canEdit(session, "welfare")}
         >
           <input type="hidden" name="kind" value="aid" />
+          <input type="hidden" name="duesId" value={dues.id} />
           <Field label="Recipient name" name="recipientName" placeholder="Full name" required />
           <Field label="Type" name="type" options={WELFARE_TYPES} />
           <Field label="Amount (GHS)" name="amount" type="number" inputMode="decimal" step="0.01" placeholder="0" />
@@ -87,11 +98,12 @@ export default async function WelfarePage({
         data={welfare}
         accounts={accounts}
         smsBalance={smsBalance}
-        templates={{
-          receipt: church?.welfareDuesReceiptTemplate ?? null,
-          reminder: church?.welfareDuesReminderTemplate ?? null,
-        }}
+        templates={templates}
         canWrite={canEdit(session, "welfare")}
+        dues={{ id: dues.id, name: dues.name, isWelfare: dues.isWelfare }}
+        duesList={duesList}
+        canAddDues={canAddDues}
+        templateDefaults={{ receipt: (await import("@/lib/dues")).defaultDuesReceipt(dues), reminder: (await import("@/lib/dues")).defaultDuesReminder(dues) }}
       />
     </div>
   );
