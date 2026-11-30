@@ -2,7 +2,6 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import Link from "@/components/ui/app-link";
 import { Loader2, Lock, BadgeCheck } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -119,7 +118,8 @@ export function SenderIdCard({ current, status, addon, canManage, isOwner }: { c
       <div className="text-sm">
         <div className="font-medium">{title}</div>
         <p className="mt-1 text-ink-muted">{body}</p>
-        {link && <Link href={link.href} className="mt-2 inline-block font-medium text-primary hover:underline">{link.label}</Link>}
+        {/* A full page load: Settings reads its tab (and ?upgrade=) when it opens, so a same-page link would do nothing. */}
+        {link && <a href={link.href} className="mt-2 inline-block font-medium text-primary hover:underline">{link.label}</a>}
       </div>
     </div>
   );
@@ -153,7 +153,7 @@ export function SenderIdCard({ current, status, addon, canManage, isOwner }: { c
       ) : addon.reason === "unpaid" ? (
         locked("Your add-on comes with your next Pro payment", `Your own sender name is approved for your church. GHS ${SENDER_ADDON_GHS} a month is added to your Pro payment; once that is paid you can request your name here.${current && status === "approved" ? ` Until then your texts go out under WorshipHQ's sender with your name line.` : ""}`, { href: "/app/settings?tab=billing", label: "Go to Billing" })
       ) : addon.reason === "starter-approved" ? (
-        locked("Approved with your move to Pro", `Your own sender name is approved for your church. It comes with the Pro plan, at GHS ${SENDER_ADDON_GHS} a month on top of Pro. Move to Pro in Billing and it is included in that payment.`, { href: "/app/settings?tab=billing", label: "Move to Pro" })
+        locked("Approved with your move to Pro", `Your own sender name is approved for your church. It comes with the Pro plan, at GHS ${SENDER_ADDON_GHS} a month on top of Pro. Move to Pro in Billing and it is included in that payment.`, { href: "/app/settings?tab=billing&upgrade=pro", label: "Move to Pro" })
       ) : addon.plan === "pro" ? (
         locked("Your own sender name is an add-on for Pro", `For GHS ${SENDER_ADDON_GHS} a month on top of your plan, texts can arrive from your church's own name. Contact us to turn it on, or upgrade to Max, which includes it.`, { href: "/help", label: "Contact us" })
       ) : (
