@@ -95,6 +95,15 @@ interface ProjectionState {
   /** Empties the plan for a fresh service (keeps whatever is on screen). */
   newService: () => void;
 
+  /** The file this schedule was last saved to or opened from (null = never saved). */
+  scheduleFile: string | null;
+  /** What the schedule looked like when it was last saved, opened or started: anything else is unsaved. */
+  savedSig: string;
+  markScheduleSaved: (file?: string | null) => void;
+  /** The plan from the last time the app was open, so it can be brought back. */
+  lastSchedule: { name: string; date: string; startTime: string; items: ServiceItem[]; file: string | null } | null;
+  reopenLast: () => void;
+
   setDisplays: (displays: DisplayInfo[]) => void;
   setProjectionDisplay: (id: number | null) => void;
   setStageDisplay: (id: number | null) => void;
@@ -277,8 +286,27 @@ export const useProjectionStore = create<ProjectionState>()(persist((set) => ({
 
   setServiceDetails: (details) => set(details),
 
+  // The plan being put away is kept as "last schedule", so it can always be brought back.
   newService: () =>
-    set({ serviceItems: [], activeItemIndex: -1, serviceName: NEW_SERVICE, serviceDate: today(), startTime: "09:00" }),
+    set((s) => ({
+      serviceItems: [], activeItemIndex: -1, serviceName: NEW_SERVICE, serviceDate: today(), startTime: "09:00",
+      scheduleFile: null, savedSig: scheduleSig({ serviceItems: [], serviceName: NEW_SERVICE }),
+      lastSchedule: s.serviceItems.length ? { name: s.serviceName, date: s.serviceDate, startTime: s.startTime, items: s.serviceItems, file: s.scheduleFile } : s.lastSchedule,
+    })),
+
+  scheduleFile: null,
+  savedSig: "",
+  markScheduleSaved: (file) =>
+    set((s) => ({ savedSig: scheduleSig(s), scheduleFile: file === undefined ? s.scheduleFile : file })),
+  lastSchedule: null,
+  reopenLast: () =>
+    set((s) => {
+      const l = s.lastSchedule;
+      if (!l) return {};
+      const back = { serviceItems: l.items, serviceName: l.name, serviceDate: l.date, startTime: l.startTime };
+      // If it was saved to a file, it is "saved" only when it matches that file — we can't tell, so treat it as unsaved.
+      return { ...back, activeItemIndex: l.items.length ? 0 : -1, scheduleFile: l.file, savedSig: "", lastSchedule: null };
+    }),
 
   setDisplays: (displays) =>
     set({ displays }),
@@ -308,11 +336,24 @@ export const useProjectionStore = create<ProjectionState>()(persist((set) => ({
     serviceName: s.serviceName,
     serviceDate: s.serviceDate,
     startTime: s.startTime,
+    scheduleFile: s.scheduleFile,
+    savedSig: s.savedSig,
+    lastSchedule: s.lastSchedule,
     projectionDisplay: s.projectionDisplay,
     stageDisplay: s.stageDisplay,
     logo: s.logo,
   }),
 }));
+
+/** A short fingerprint of the plan: what is in it, in what order, and its title. */
+export function scheduleSig(s: { serviceItems: ServiceItem[]; serviceName: string }): string {
+  return JSON.stringify([s.serviceName, s.serviceItems.map((i) => [i.id, i.title, i.subtitle ?? "", i.slides?.length ?? 0])]);
+}
+
+/** Something in the schedule that hasn't been saved to a file yet. */
+export function scheduleUnsaved(s: { serviceItems: ServiceItem[]; serviceName: string; savedSig: string }): boolean {
+  return s.serviceItems.length > 0 && scheduleSig(s) !== s.savedSig;
+}
 
 function today(): string {
   const d = new Date();

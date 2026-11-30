@@ -9,7 +9,7 @@ import { readMidiMap, runRemoteAction, startMidi } from "./lib/remote";
 import { PreviewLive } from "./components/PreviewLive";
 import { useShowStore } from "./stores/show-store";
 import type { MenuAction } from "./components/MenuBar";
-import { openSchedule, saveSchedule } from "./lib/schedule-file";
+import { guardCloseForSchedule, newSchedule, openSchedule, saveSchedule } from "./lib/schedule-file";
 import { AppHeader, AppSidebar, type Workspace } from "./components/AppShell";
 import { LiveView } from "./components/LiveView";
 import { ServiceView } from "./components/ServiceView";
@@ -75,10 +75,9 @@ export default function App() {
         if (i >= 0) { proj.setActiveItem(i); useShowStore.getState().setPreview(proj.serviceItems[i].title, proj.serviceItems[i].slides!, 0); useShowStore.getState().sendPreviewLive(0); }
         break;
       }
-      case "schedule:new": case "schedule:clear":
-        if (!proj.serviceItems.length || await ask("Start a new, empty schedule? What is on the screen stays.", "Start new")) proj.newService();
-        break;
+      case "schedule:new": case "schedule:clear": await newSchedule(); break;
       case "schedule:save": await saveSchedule(); break;
+      case "schedule:saveas": await saveSchedule(true); break;
       case "schedule:open": await openSchedule(); break;
       case "help:updates":
         setSettingsTab("about"); setSettingsOpen(true); useUpdateStore.getState().check(true); break;
@@ -106,6 +105,9 @@ export default function App() {
     return () => window.removeEventListener("whq-menu-open", on);
   });
 
+  // Closing the app asks to save the schedule, like EasyWorship.
+  useEffect(() => guardCloseForSchedule(), []);
+
   // Notes of the message are taken in the background, whatever page is open.
   useEffect(() => startNotes(), []);
   useEffect(() => startPhoneRemote(), []);
@@ -130,6 +132,12 @@ export default function App() {
         e.preventDefault(); proj.toggleClearText();
       } else if (k === "b" && !e.shiftKey && !typing) { e.preventDefault(); proj.toggleBlack(); }
       else if (k === "l" && !e.shiftKey && !typing) { e.preventDefault(); proj.toggleLogo(); }
+      // Ctrl+S save, Ctrl+O open, Ctrl+N new schedule (as the File menu says).
+      else if ((k === "s" || k === "o" || k === "n") && !e.shiftKey && !document.querySelector("[role=dialog]")) {
+        if (k !== "s" && typing) return;
+        e.preventDefault();
+        window.dispatchEvent(new CustomEvent("whq-menu-open", { detail: k === "s" ? "schedule:save" : k === "o" ? "schedule:open" : "schedule:new" }));
+      }
       else if (/^[1-8]$/.test(k)) {
         const map: Workspace[] = ["service", "live", "bible", "songs", "media", "voice", "settings", "notes"];
         e.preventDefault(); setWorkspace(map[Number(k) - 1]);

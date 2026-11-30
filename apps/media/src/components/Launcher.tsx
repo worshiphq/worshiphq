@@ -66,6 +66,14 @@ export function Launcher({ onEnter }: LauncherProps) {
   const { serviceItems, serviceName, setServiceDetails } = useProjectionStore();
   const hasPlan = serviceItems.length > 0;
   const daysLeft = trialDaysLeft(account);
+  const [newName, setNewName] = useState("");
+  // A fresh plan; the old one stays one click away ("Reopen last schedule").
+  const startNew = () => {
+    const p = useProjectionStore.getState();
+    p.newService();
+    if (newName.trim()) p.setServiceDetails({ serviceName: newName.trim() });
+    handleEnter();
+  };
 
   return (
     <div
@@ -137,20 +145,30 @@ export function Launcher({ onEnter }: LauncherProps) {
             </div>
 
             <label className="mb-3 block w-full text-left">
-              <span className="mb-1 block text-[13px] font-medium text-ink-muted">Service</span>
-              <input value={serviceName} onChange={(e) => setServiceDetails({ serviceName: e.target.value })} onKeyDown={(e) => e.key === "Enter" && handleEnter()}
-                placeholder="e.g. Midweek prayers" className="h-11 w-full rounded-xl border border-line bg-surface-2 px-4 text-[15px] font-semibold text-ink" />
+              <span className="mb-1 block text-[13px] font-medium text-ink-muted">{hasPlan ? "New service" : "Service"}</span>
+              <input value={hasPlan ? newName : serviceName}
+                onChange={(e) => (hasPlan ? setNewName(e.target.value) : setServiceDetails({ serviceName: e.target.value }))}
+                onKeyDown={(e) => e.key === "Enter" && (hasPlan ? startNew() : handleEnter())}
+                placeholder="e.g. Sunday service, Midweek prayers" className="h-11 w-full rounded-xl border border-line bg-surface-2 px-4 text-[15px] font-semibold text-ink" />
             </label>
+            {/* Each time the app opens: a fresh plan, unless you carry on with the one you had. */}
             <button
-              onClick={handleEnter}
+              onClick={hasPlan ? startNew : handleEnter}
               disabled={entering}
               className="group flex h-14 w-full items-center justify-center gap-3 rounded-xl bg-primary px-6 text-[17px] font-bold text-white shadow-lg shadow-primary/20 transition-colors hover:bg-primary-bright disabled:opacity-60"
             >
-              {entering ? <Loader2 className="size-5 animate-spin" /> : hasPlan ? <FolderOpen className="size-5" /> : <Plus className="size-5" />}
-              {hasPlan ? `Continue: ${serviceName || "your service"}` : "Start"}
+              {entering ? <Loader2 className="size-5 animate-spin" /> : <Plus className="size-5" />}
+              {hasPlan ? "Start a new service" : "Start"}
               <ChevronRight className="size-5 opacity-70 transition-transform group-hover:translate-x-0.5" />
             </button>
-            {hasPlan && <p className="mt-2 text-[13px] text-ink-muted">{serviceItems.length} items planned. You can start a new service from the Service plan.</p>}
+            {hasPlan && (
+              <button onClick={handleEnter} disabled={entering}
+                className="mt-2 flex h-12 w-full items-center justify-center gap-2 rounded-xl border border-line-bright bg-surface-2 px-4 text-[15px] font-semibold text-ink hover:bg-surface-4 disabled:opacity-60">
+                <FolderOpen className="size-4 shrink-0" />
+                <span className="truncate">Continue: {serviceName || "last service"}</span>
+                <span className="shrink-0 font-normal text-ink-muted">({serviceItems.length} item{serviceItems.length === 1 ? "" : "s"})</span>
+              </button>
+            )}
 
             <div className="mt-6 flex items-center gap-2 text-[12px] text-ink-faint">
               <Tv2 className="size-3.5" />

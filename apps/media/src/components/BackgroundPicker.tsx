@@ -43,11 +43,24 @@ export function BackgroundPicker() {
   const [cams, setCams] = useState<MediaDeviceInfo[]>([]);
   useEffect(() => {
     if (!open) return;
-    navigator.mediaDevices?.enumerateDevices().then((d) => setCams(d.filter((x) => x.kind === "videoinput" && x.label))).catch(() => {});
+    let cancelled = false;
+    (async () => {
+      const md = navigator.mediaDevices;
+      if (!md?.enumerateDevices) return;
+      let list = (await md.enumerateDevices().catch(() => [] as MediaDeviceInfo[])).filter((x) => x.kind === "videoinput");
+      // Cameras have no names until the app has been allowed to use the camera once: ask, then look again.
+      if (list.length && !list.some((c) => c.label)) {
+        try { const s = await md.getUserMedia({ video: true }); s.getTracks().forEach((t) => t.stop()); } catch { /* not allowed or busy */ }
+        list = (await md.enumerateDevices().catch(() => [] as MediaDeviceInfo[])).filter((x) => x.kind === "videoinput");
+      }
+      if (!cancelled) setCams(list.filter((c) => c.deviceId));
+    })();
+    return () => { cancelled = true; };
   }, [open]);
   // Only what was added as a background (Media › right-click › Add to backgrounds, or imported as backgrounds).
   const mine = useMemo(() => items.filter((i) => (i.kind === "image" || i.kind === "video") && isBackground(i)), [items]);
-  const myCams = useMemo(() => cams.filter((c) => bgCameras.some((b) => b.id === c.deviceId)), [cams, bgCameras]);
+  // Every camera plugged in, the ones added on the Cameras page first.
+  const myCams = useMemo(() => [...cams].sort((a, b) => Number(bgCameras.some((x) => x.id === b.deviceId)) - Number(bgCameras.some((x) => x.id === a.deviceId))), [cams, bgCameras]);
 
   /** Put the background on what is in Preview (or on its own), ready to go live. */
   function pick(bg: Bg, name: string, sendNow = false) {

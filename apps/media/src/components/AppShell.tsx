@@ -6,7 +6,9 @@ import { MenuBar, type MenuAction } from "./MenuBar";
 import { BackgroundPicker } from "./BackgroundPicker";
 import {
   BookOpen, CalendarDays, Cast, Church, Eraser, Image as ImageIcon, Mic, Minus, Monitor, MonitorOff,
-  Music, Settings, Square, X, NotebookPen, AudioLines } from "lucide-react";
+  Music, Settings, Square, X, NotebookPen, AudioLines, FilePlus, FolderOpen, Save, Trash2, History } from "lucide-react";
+import { newSchedule, openSchedule, saveSchedule } from "../lib/schedule-file";
+import { scheduleUnsaved } from "../stores/projection-store";
 import { useNotesStore } from "../stores/notes-store";
 import { NotesPill } from "./NotesView";
 import { useProjectionStore } from "../stores/projection-store";
@@ -341,23 +343,49 @@ function ScheduleBox({ onOpen }: { onOpen: (w: Workspace) => void }) {
     useShowStore.getState().sendPreviewLive(0);
   };
   const onAir = (i: number) => isLive && !!currentSlide && !!serviceItems[i]?.slides?.includes(currentSlide);
+  const unsaved = useProjectionStore((s) => scheduleUnsaved(s));
+  const lastSchedule = useProjectionStore((s) => s.lastSchedule);
+  const reopenLast = useProjectionStore((s) => s.reopenLast);
+  const iconBtn = "grid size-7 place-items-center rounded-md text-ink-muted hover:bg-surface-4 hover:text-ink";
 
   return (
     <section className="flex min-h-[180px] flex-1 flex-col border-b border-line p-2 lg:p-3" aria-label="Schedule">
-      <div className="mb-1.5 hidden items-center justify-between lg:flex">
+      <div className="mb-1 hidden items-center justify-between lg:flex">
         <input value={serviceName} onChange={(e) => setServiceDetails({ serviceName: e.target.value })} aria-label="Service title" title="The service this schedule is for: click to change it"
           placeholder="Service title" className="min-w-0 flex-1 truncate rounded bg-transparent px-1 text-[13px] font-bold text-ink hover:bg-surface-4 focus:bg-surface-4" />
+        {unsaved && <span title="Changes not saved yet (Ctrl+S)" className="mx-1 size-2 shrink-0 rounded-full bg-amber" />}
         <span className="px-1 text-[12px] text-ink-muted">{serviceItems.length}</span>
         <button onClick={() => onOpen("service")} className="rounded-md px-1.5 py-0.5 text-[12px] font-semibold text-primary-bright hover:bg-primary-soft">Plan</button>
       </div>
+      <div className="mb-1.5 hidden items-center gap-0.5 lg:flex">
+        <button className={iconBtn} title="New schedule (Ctrl+N)" aria-label="New schedule" onClick={() => newSchedule()}><FilePlus className="size-4" /></button>
+        <button className={iconBtn} title="Open a saved schedule (Ctrl+O)" aria-label="Open schedule" onClick={() => openSchedule()}><FolderOpen className="size-4" /></button>
+        <button className={iconBtn} title="Save the schedule (Ctrl+S)" aria-label="Save schedule" onClick={() => saveSchedule()}><Save className="size-4" /></button>
+        <span className="flex-1" />
+        <button className={`${iconBtn} disabled:opacity-40 disabled:hover:bg-transparent`} disabled={activeItemIndex < 0 || !serviceItems[activeItemIndex]}
+          title="Remove the selected item from the schedule (Delete)" aria-label="Remove selected item"
+          onClick={() => activeItemIndex >= 0 && removeFromService(activeItemIndex)}><Trash2 className="size-4" /></button>
+      </div>
       <div
-        className="min-h-0 flex-1 overflow-y-auto rounded-lg border border-line bg-surface-4/40 p-1"
+        className="min-h-0 flex-1 overflow-y-auto rounded-lg border border-line bg-surface-4/40 p-1 outline-none focus-visible:ring-2 focus-visible:ring-primary"
+        tabIndex={0}
+        onKeyDown={(e) => {
+          if (e.key === "Delete" && activeItemIndex >= 0 && serviceItems[activeItemIndex]) { e.preventDefault(); removeFromService(activeItemIndex); }
+          else if (e.key === "ArrowDown" && activeItemIndex < serviceItems.length - 1) { e.preventDefault(); open(activeItemIndex + 1); }
+          else if (e.key === "ArrowUp" && activeItemIndex > 0) { e.preventDefault(); open(activeItemIndex - 1); }
+        }}
         onDragOver={(e) => e.preventDefault()}
       >
         {serviceItems.length === 0 ? (
-          <p className="hidden px-2 py-6 text-center text-[12px] leading-relaxed text-ink-muted lg:block">
-            Nothing in the schedule yet. Right-click a song, verse or picture and choose <b>Add to service</b>.
-          </p>
+          <div className="hidden px-2 py-5 text-center text-[12px] leading-relaxed text-ink-muted lg:block">
+            <p>Nothing in the schedule yet. Right-click a song, verse or picture and choose <b>Add to service</b>.</p>
+            {lastSchedule && lastSchedule.items.length > 0 && (
+              <button onClick={reopenLast} title="Bring back the schedule you had before" className="mt-3 w-full rounded-lg bg-primary-soft px-3 py-2 text-left hover:bg-primary-soft/70">
+                <span className="flex items-center gap-1.5 text-[12px] font-semibold text-primary-bright"><History className="size-3.5 shrink-0" /> Reopen last schedule</span>
+                <span className="mt-0.5 block truncate text-[11px] text-ink-muted">{lastSchedule.name} · {lastSchedule.items.length} item{lastSchedule.items.length === 1 ? "" : "s"}</span>
+              </button>
+            )}
+          </div>
         ) : (
           serviceItems.map((item, i) => {
             const Icon = ITEM_ICON[item.type] ?? CalendarDays;
@@ -374,7 +402,7 @@ function ScheduleBox({ onOpen }: { onOpen: (w: Workspace) => void }) {
                 onDoubleClick={() => show(i)}
                 onContextMenu={(e) => { e.preventDefault(); setMenuAt({ i, x: e.clientX, y: e.clientY }); }}
                 title={`${item.title} · click for Preview, double-click (or Enter) to show`}
-                className={`mb-0.5 flex cursor-pointer select-none items-center gap-2 rounded-md px-2 py-1.5 ${live ? "bg-danger/10 ring-1 ring-danger/40" : active ? "bg-primary-soft" : "hover:bg-surface-2"} ${over === i && drag !== null && drag !== i ? "border-t-2 border-primary" : ""}`}
+                className={`group mb-0.5 flex cursor-pointer select-none items-center gap-2 rounded-md px-2 py-1.5 ${live ? "bg-danger/10 ring-1 ring-danger/40" : active ? "bg-primary-soft" : "hover:bg-surface-2"} ${over === i && drag !== null && drag !== i ? "border-t-2 border-primary" : ""}`}
               >
                 <Icon className={`size-4 shrink-0 ${live ? "text-danger" : active ? "text-primary-bright" : "text-ink-faint"}`} />
                 <span className="hidden min-w-0 flex-1 lg:block">
@@ -382,6 +410,12 @@ function ScheduleBox({ onOpen }: { onOpen: (w: Workspace) => void }) {
                   {item.subtitle && <span className="block truncate text-[11px] text-ink-muted">{item.subtitle}</span>}
                 </span>
                 {live && <span className="hidden rounded bg-danger px-1 text-[9px] font-bold text-white lg:inline">LIVE</span>}
+                <button
+                  title="Remove from the schedule" aria-label={`Remove ${item.title}`}
+                  onClick={(e) => { e.stopPropagation(); removeFromService(i); }}
+                  onDoubleClick={(e) => e.stopPropagation()}
+                  className="hidden size-6 shrink-0 place-items-center rounded text-ink-faint opacity-0 hover:bg-danger/10 hover:text-danger group-hover:opacity-100 lg:grid"
+                ><X className="size-3.5" /></button>
               </div>
             );
           })

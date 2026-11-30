@@ -18,7 +18,7 @@ export interface MenuEntry {
 }
 
 export type MenuAction =
-  | "schedule:new" | "schedule:open" | "schedule:save" | "schedule:plan" | "schedule:first" | "schedule:clear"
+  | "schedule:new" | "schedule:open" | "schedule:save" | "schedule:saveas" | "schedule:plan" | "schedule:first" | "schedule:clear"
   | "song:new" | "song:edit" | "song:import-ew" | "song:import-ewp" | "song:import-files" | "songs"
   | "bible" | "bible:versions" | "media" | "media:add" | "media:presentation" | "media:free" | "media:design"
   | "voice" | "notes" | "live" | "live:projector" | "live:black" | "live:clear" | "live:logo" | "live:send" | "live:tools" | "live:obs"
@@ -50,7 +50,8 @@ export function MenuBar({ onAction, previewShown, projectorOn }: { onAction: (a:
     File: [
       { label: "New schedule", shortcut: "Ctrl+N", onClick: a("schedule:new") },
       { label: "Open schedule…", shortcut: "Ctrl+O", onClick: a("schedule:open") },
-      { label: "Save schedule as…", shortcut: "Ctrl+S", onClick: a("schedule:save") },
+      { label: "Save schedule", shortcut: "Ctrl+S", onClick: a("schedule:save") },
+      { label: "Save schedule as…", onClick: a("schedule:saveas") },
       { divider: true },
       { label: "Import from other software…", onClick: a("song:import-ew") },
       { label: "Import PowerPoint or PDF…", onClick: a("media:presentation") },
@@ -82,7 +83,8 @@ export function MenuBar({ onAction, previewShown, projectorOn }: { onAction: (a:
       { divider: true },
       { label: "New schedule", onClick: a("schedule:new") },
       { label: "Open schedule…", onClick: a("schedule:open") },
-      { label: "Save schedule as…", onClick: a("schedule:save") },
+      { label: "Save schedule", shortcut: "Ctrl+S", onClick: a("schedule:save") },
+      { label: "Save schedule as…", onClick: a("schedule:saveas") },
       { divider: true },
       { label: "Save as a template…", onClick: async () => { await saveAsTemplate(); refresh((n) => n + 1); } },
       ...listTemplates().map((t) => ({ label: `New from “${t}”`, onClick: () => startFromTemplate(t) })),
