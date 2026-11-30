@@ -285,6 +285,38 @@ Blessings,
 The WorshipHQ team`,
   },
   {
+    id: "christmas-upgrade", channel: "email", label: "Christmas: you're on the next plan", hint: "For Free, Starter and Pro churches once the Christmas switch is on. {{nextPlan}} is each church's next plan up. Not for Max",
+    subject: "A Christmas gift for {{church}}",
+    body: `Hello {{name}},
+
+Merry Christmas from all of us at WorshipHQ. Thank you for trusting us with {{church}} this year.
+
+As our gift, your church is on the {{nextPlan}} plan for the whole of December, at no extra cost. Sign in and you will see the features it adds marked PROMO, so you know what is new.
+
+Also new: WorshipHQ Live, our church presentation app for songs, Bible verses and sermon notes on your screen. It is yours until 4 April 2027. Download it here: https://worshiphq.app/live
+
+If you are on a paid plan, keep your plan renewed to keep the gift. On 1 January your church goes back to its own plan, and you can keep {{nextPlan}} by upgrading in Settings, Billing.
+
+God Bless You!
+The WorshipHQ team`,
+  },
+  {
+    id: "sms-gift", channel: "email", label: "Christmas: SMS credits gifted", hint: "After giving a church SMS credits. Replace [NUMBER] with the credits you gave before sending",
+    subject: "A Christmas gift of SMS credits for {{church}}",
+    body: `Hello {{name}},
+
+Merry Christmas from all of us at WorshipHQ.
+
+As a Christmas gift, we have added [NUMBER] SMS credits to {{church}}'s account. Use them to invite people to your Christmas services, share your carol night, or send Christmas wishes to your members.
+
+To send, sign in and open Communications. Your credits never expire.
+
+Thank you for being part of WorshipHQ this year.
+
+God Bless You!
+The WorshipHQ team`,
+  },
+  {
     id: "live-now", channel: "email", label: "We're live on TikTok", hint: "Send when a TikTok live starts. Edit the line about today's topic before sending",
     subject: "We're live on TikTok now, {{name}}",
     body: `Hello {{name}},
@@ -363,6 +395,11 @@ The WorshipHQ team`,
     id: "trial-ended-sms", channel: "sms", label: "Trial ended", hint: "The text that goes out automatically when a trial runs out",
     subject: "",
     body: "Hello {{name}}, {{church}}'s {{trialPlan}} trial has ended and those features are off. Upgrade in Settings, Billing to switch them back on. Help: {{contact}}",
+  },
+  {
+    id: "christmas-upgrade-sms", channel: "sms", label: "Christmas: you're on the next plan", hint: "For Free, Starter and Pro churches once the Christmas switch is on. Not for Max",
+    subject: "",
+    body: "Hello {{name}}, Merry Christmas from WorshipHQ! This December {{church}} is on the {{nextPlan}} plan at no extra cost, and WorshipHQ Live is yours until 4 April. Sign in to see what's new.",
   },
   {
     id: "live-now-sms", channel: "sms", label: "We're live on TikTok", hint: "Send when a TikTok live starts. Short, so it stays one text",

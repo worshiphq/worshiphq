@@ -34,10 +34,10 @@ const expiry = (c: CardRow) => (c.expMonth && c.expYear ? `${c.expMonth.padStart
  * Main Admin, so hiding a control here is a courtesy and never the protection.
  */
 export function BillingRenewal({
-  sub, planName, priceText, cards, recentPayments, canManage, paymentsLive, justPaidRef, onRenew, upgrade,
+  sub, planName, priceText, cards, recentPayments, canManage, paymentsLive, justPaidRef, onRenew, upgrades = [],
 }: {
-  /** The next plan up, offered beside Renew so a church can move up instead of renewing the same plan. */
-  upgrade?: { name: string; onClick: () => void } | null;
+  /** Every plan above this one, offered beside Renew so a church can move up instead of renewing the same plan. */
+  upgrades?: { name: string; onClick: () => void }[];
   sub: RenewalSub;
   planName: string;
   priceText: string;
@@ -124,18 +124,18 @@ export function BillingRenewal({
               )}
             </div>
           </div>
-          {(canRenewNow || (upgrade && !leaving)) && (
+          {(canRenewNow || (upgrades.length > 0 && !leaving)) && (
             <div className="flex shrink-0 flex-wrap gap-2">
               {canRenewNow && (
-                <Button onClick={onRenew} disabled={!canManage} variant={upgrade ? "secondary" : undefined}>
+                <Button onClick={onRenew} disabled={!canManage} variant={upgrades.length && !leaving ? "secondary" : undefined}>
                   <RefreshCw className="size-4" /> Renew {planName} now
                 </Button>
               )}
-              {upgrade && !leaving && (
-                <Button onClick={upgrade.onClick} disabled={!canManage}>
-                  <ArrowUpCircle className="size-4" /> Upgrade to {upgrade.name}
+              {!leaving && upgrades.map((u, n) => (
+                <Button key={u.name} onClick={u.onClick} disabled={!canManage} variant={n === 0 ? undefined : "secondary"}>
+                  <ArrowUpCircle className="size-4" /> Upgrade to {u.name}
                 </Button>
-              )}
+              ))}
             </div>
           )}
         </div>

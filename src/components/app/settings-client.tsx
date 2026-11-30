@@ -1002,11 +1002,11 @@ function BillingTab({ trial, subscription, features, ro, platformPricing, paymen
           canManage={!ro && isOwner}
           paymentsLive={!!features.payments}
           justPaidRef={justPaidRef}
-          upgrade={(() => {
+          upgrades={(() => {
+            // Every plan above the current one: Starter sees Pro and Max, Pro sees Max, Max only renews.
             const order = ["free", "starter", "pro", "max"];
-            const next = plans.find((p) => p.id === order[order.indexOf(currentPlan.id) + 1]);
-            if (!next) return null;
-            return {
+            const above = order.slice(order.indexOf(currentPlan.id) + 1);
+            return plans.filter((p) => above.includes(p.id)).map((next) => ({
               name: next.name,
               onClick: () => {
                 setUpgradePlan(next);
@@ -1014,7 +1014,7 @@ function BillingTab({ trial, subscription, features, ro, platformPricing, paymen
                 setChangePreview(null);
                 startPreview(async () => { setChangePreview(await previewPlanChangeAction(next.id, interval)); });
               },
-            };
+            }));
           })()}
           onRenew={() => {
             setUpgradePlan(currentPlan);
