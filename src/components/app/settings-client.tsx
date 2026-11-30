@@ -380,11 +380,20 @@ export function SettingsClient({
 
         {/* ── Branding ── */}
         {tab === "branding" && (
-          <BrandingForm
-            initialLogo={church?.logoUrl ?? ""}
-            initialAccent={church?.accentColor ?? "#0d7377"}
-            readOnly={ro}
-          />
+          <div className="space-y-4">
+            <Link href="/app/settings/names" className="flex items-center justify-between gap-3 rounded-2xl border border-line bg-surface p-4 hover:bg-surface-2">
+              <span>
+                <span className="block text-sm font-semibold text-ink">Your own names</span>
+                <span className="block text-xs text-ink-muted">Rename menu items, and the word for members who have stopped coming, to match your church.{session.planLocked?.includes("custom-labels") ? " Max plan." : ""}</span>
+              </span>
+              <span className="text-sm font-medium text-primary">Open</span>
+            </Link>
+            <BrandingForm
+              initialLogo={church?.logoUrl ?? ""}
+              initialAccent={church?.accentColor ?? "#0d7377"}
+              readOnly={ro}
+            />
+          </div>
         )}
 
         {/* ── Team / roles ── */}

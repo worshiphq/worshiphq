@@ -13,7 +13,7 @@ import { allowAdminAlertSms } from "@/lib/public-guard";
  */
 export async function notifyChurchAdmins(
   churchId: string,
-  opts: { subject: string; sms: string; emailHtml?: string; /** Send even if the church switched submission alerts off. */ force?: boolean; /** Only these team members (user ids) instead of every admin. */ userIds?: string[] },
+  opts: { subject: string; sms: string; emailHtml?: string; /** Send even if the church switched submission alerts off. */ force?: boolean; /** Only these team members (user ids) instead of every admin. */ userIds?: string[]; /** Email only, no text. */ noSms?: boolean },
 ) {
   try {
     const church = await db.church.findUnique({
@@ -34,7 +34,7 @@ export async function notifyChurchAdmins(
     )];
 
     // Texts are capped per church (a flood of form submissions can't drain its credits); email still goes.
-    if (phones.length && (opts.force || (await allowAdminAlertSms(churchId)))) {
+    if (!opts.noSms && phones.length && (opts.force || (await allowAdminAlertSms(churchId)))) {
       await sendChurchSms(churchId, phones, opts.sms, { note: opts.subject });
     }
     if (emails.length) {

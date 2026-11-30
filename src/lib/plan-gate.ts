@@ -125,6 +125,8 @@ const MAX_ADDS = [
   "payroll",
   // Church vehicles (buses, trips, fuel, papers). Built on top of assets, so it sits on the same plan.
   "vehicles",
+  // The church's own names for menu items and for "away".
+  "custom-labels",
 ];
 
 const STARTER_FEATURES = [...FREE_FEATURES, ...STARTER_ADDS];
@@ -194,6 +196,7 @@ export const FEATURE_LABELS: Record<string, string> = {
   levies: "Levies and remittances", "service-income": "Service income records",
   payroll: "Staff, leave and payroll",
   vehicles: "Vehicles and transport", maintenance: "Maintenance requests",
+  "custom-labels": "Your own names for menu items",
   baptisms: "Baptisms & certificates", "linked-churches": "Linked churches (branches, partner churches, teens chapel)",
 };
 
@@ -201,7 +204,7 @@ export const FEATURE_LABELS: Record<string, string> = {
  * Features added after plans were first saved in the editor. A saved plan that has never seen one of these follows the
  * built-in tier for it, so a new feature never silently lands on no plan at all. Add a feature here when it is added to a tier.
  */
-export const FEATURES_ADDED_LATER = ["baptisms", "linked-churches", "biometric-devices", "poster-maker", "white-label-posters", "sms-audit", "birthday-automations", "custom-messages", "member-categories", "service-times", "online-payments", "levies", "service-income", "payroll", "vehicles", "maintenance"];
+export const FEATURES_ADDED_LATER = ["custom-labels", "baptisms", "linked-churches", "biometric-devices", "poster-maker", "white-label-posters", "sms-audit", "birthday-automations", "custom-messages", "member-categories", "service-times", "online-payments", "levies", "service-income", "payroll", "vehicles", "maintenance"];
 
 /** Permission section keys whose plan feature has a different name. */
 const SECTION_FEATURE_MAP: Record<string, string> = {

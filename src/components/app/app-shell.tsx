@@ -20,8 +20,13 @@ import { SubmitButton } from "@/components/ui/submit-button";
 import type { ActiveAnnouncement } from "@/lib/data/announcements";
 import type { AppNotification } from "@/lib/data/notifications";
 import type { CSSProperties } from "react";
+import { ChurchLabelsProvider, useChurchLabels } from "@/components/app/church-labels";
 
-export function AppShell({
+function NavName({ href, label }: { href: string; label: string }) {
+  return <>{useChurchLabels().navLabel(href, label)}</>;
+}
+
+function AppShellInner({
   session,
   announcements = [],
   notifications = [],
@@ -38,6 +43,8 @@ export function AppShell({
   accentColor?: string | null;
   plan?: PlanId;
   planTable?: PlanTable;
+  /** The church's own names for menu items (Max). */
+  labels?: { nav: Record<string, string>; away: string | null } | null;
   children: React.ReactNode;
 }) {
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -125,7 +132,7 @@ export function AppShell({
                             )}
                           >
                             <item.icon className={cn("size-5", active && !locked && "text-primary-bright", locked && "opacity-40")} />
-                            <span className={cn(locked && "opacity-40")}>{item.label}</span>
+                            <span className={cn(locked && "opacity-40")}><NavName href={item.href} label={item.label} /></span>
                             {locked && <Lock className="ml-auto size-3 text-ink-faint/60" />}
                             {!locked && <TrialTag href={item.href} />}
                           </Link>
@@ -212,5 +219,14 @@ function AnnouncementBanner({ announcement }: { announcement: ActiveAnnouncement
       <span className="font-semibold">{announcement.title}</span>
       <span className="opacity-90">{announcement.body}</span>
     </div>
+  );
+}
+
+/** The app frame, with the church's own names for menu items available to every screen inside it. */
+export function AppShell(props: Parameters<typeof AppShellInner>[0]) {
+  return (
+    <ChurchLabelsProvider value={props.labels ?? null}>
+      <AppShellInner {...props} />
+    </ChurchLabelsProvider>
   );
 }

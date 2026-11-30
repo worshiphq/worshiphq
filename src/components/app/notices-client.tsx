@@ -10,6 +10,7 @@ import { Input } from "@/components/ui/input";
 import { Search, Pin, Trash2, Megaphone } from "lucide-react";
 import { togglePinNotice, deleteNotice } from "@/app/actions/notices";
 import { binDeleted, confirmBinDelete } from "@/lib/recycle-bin-events";
+import { ShareButton } from "@/components/ui/share-button";
 
 type NoticeRow = {
   id: string;
@@ -87,7 +88,8 @@ export function NoticesClient({ initial }: { initial: { rows: NoticeRow[]; total
                   </p>
                 </div>
 
-                <div className="flex shrink-0 gap-1">
+                <div className="flex shrink-0 items-start gap-1">
+                  <ShareButton title={n.title} text={`*${n.title}*\n\n${n.body}`} />
                   <button
                     onClick={() => handlePin(n.id)}
                     className={`rounded-lg p-1.5 ${

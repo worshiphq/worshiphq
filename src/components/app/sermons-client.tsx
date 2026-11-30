@@ -4,6 +4,7 @@ import { useServerList } from "@/components/ui/use-server-list";
 import { searchSermons } from "@/app/actions/lists";
 import type { SermonFilters } from "@/lib/data/lists-a";
 import { useState, useTransition } from "react";
+import { ShareButton } from "@/components/ui/share-button";
 import Link from "@/components/ui/app-link";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -157,7 +158,13 @@ export function SermonsClient({ initial, options, canWrite }: { initial: { rows:
                   )}
                 </div>
 
-                <div className="flex shrink-0 gap-1">
+                <div className="flex shrink-0 items-start gap-1">
+                  <ShareButton title={s.title} url={s.videoUrl || s.audioUrl || undefined} text={[
+                    `*${s.title}*`,
+                    [new Date(s.date).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" }), s.preacher].filter(Boolean).join(" · "),
+                    splitScriptures(s.scripture).join(", "),
+                    s.notes ?? "",
+                  ].filter(Boolean).join("\n\n")} />
                   <Link href={`/app/sermons/${s.id}`} className="rounded-lg p-1.5 text-ink-faint hover:bg-brand/10 hover:text-brand" title={canWrite ? "Open and edit" : "Open"}>
                     <Pencil className="size-4" />
                   </Link>

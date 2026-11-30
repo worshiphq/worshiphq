@@ -1,3 +1,4 @@
+import { planHasFeature } from "@/lib/plan-gate";
 import { countryFromName } from "@/lib/countries";
 import { PhoneDefaults } from "@/components/ui/phone-input";
 import type { Metadata } from "next";
@@ -86,6 +87,8 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       </div>
     );
   }
+  // Max: the church's own names for menu items and for "away". Display only, read from a 60-second cache.
+  const labels = planHasFeature(plan, "custom-labels", planTable) ? await (await import("@/lib/church-labels")).getChurchLabels(session.churchId) : null;
   // A running trial: the sidebar must not unlock what the trial holds back, and what the trial adds is marked as trial.
   const heldBack = new Set(trialAccess?.withheld ?? []);
   const tablePlan = heldBack.size ? { ...planTable, [plan]: { ...planTable[plan], features: planTable[plan].features.filter((f) => !heldBack.has(f)) } } : planTable;
@@ -100,6 +103,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       accentColor={church?.accentColor ?? null}
       plan={plan}
       planTable={tablePlan}
+      labels={labels}
     >
       <NavProgress />
       <RecycleBinProvider canManage={session.canDelete} initialCount={binCount}>

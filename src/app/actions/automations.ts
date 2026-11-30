@@ -246,3 +246,27 @@ export async function saveAutoInactiveSettings(input: { on: boolean; weeks: numb
   revalidatePath("/app/reminders");
   return { ok: true as const };
 }
+
+/** Email the full list of members who are away right now to the person asking (and anyone they add). */
+export async function emailAwayList(input: { userIds?: string[] } = {}) {
+  const session = await requireSession();
+  if (session.isDemo) return { ok: false as const, error: "Read-only demo." };
+  const church = await db.church.findUnique({ where: { id: session.churchId }, select: { name: true, timezone: true, absenceWeeks: true } });
+  const ids = [...new Set([session.userId, ...(input.userIds ?? [])])].filter(Boolean).slice(0, 10) as string[];
+  const users = await db.user.findMany({ where: { churchId: session.churchId, id: { in: ids } }, select: { email: true } });
+  const to = users.map((u) => u.email).filter((e) => e && !e.endsWith("@invite.worshiphq.app"));
+  if (to.length === 0) return { ok: false as const, error: "There is no email address on your account." };
+  const weeks = church?.absenceWeeks ?? 3;
+  const away = await absentMembers(session.churchId, weeks, church?.timezone ?? "Africa/Accra");
+  const { getChurchLabels } = await import("@/lib/church-labels");
+  const word = (await getChurchLabels(session.churchId)).away ?? "Away";
+  const { awayListHtml } = await import("@/lib/automations/away-list");
+  const { sendEmail } = await import("@/lib/integrations/email");
+  const r = await sendEmail({
+    to, subject: `${word}: ${away.length} member${away.length === 1 ? "" : "s"} not seen for ${weeks}+ weeks - ${church?.name ?? ""}`,
+    html: awayListHtml(church?.name ?? "", word, weeks, away), log: { churchId: session.churchId, name: `${word} list`, segment: "admin-alert" },
+  });
+  if (!r.ok) return { ok: false as const, error: "The email could not be sent. Please try again." };
+  await audit(session, "send", "people", `Emailed the list of ${away.length} member(s) not seen for ${weeks}+ weeks`);
+  return { ok: true as const, count: away.length, sentTo: to.length };
+}

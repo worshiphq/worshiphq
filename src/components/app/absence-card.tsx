@@ -9,7 +9,8 @@ import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { useFeedback } from "@/components/ui/feedback";
-import { saveAbsenceSettings, previewAbsence } from "@/app/actions/automations";
+import { saveAbsenceSettings, previewAbsence, emailAwayList } from "@/app/actions/automations";
+import { useChurchLabels } from "@/components/app/church-labels";
 import { cn } from "@/lib/utils";
 
 export type AbsenceData = {
@@ -41,6 +42,14 @@ export function AbsenceCard({ data, canWrite }: { data: AbsenceData; canWrite: b
   const [createFollowUp, setCreateFollowUp] = useState(data.createFollowUp);
   const [notifyIds, setNotifyIds] = useState<string[]>(data.notifyUserIds);
   const [showAll, setShowAll] = useState(false);
+  const { away, awayLower } = useChurchLabels();
+  const [mailing, setMailing] = useState(false);
+  const mailList = async () => {
+    setMailing(true);
+    const r = await emailAwayList().catch(() => ({ ok: false as const, error: "Something went wrong. Please try again." }));
+    setMailing(false);
+    toast(r.ok ? `The list of ${r.count} was emailed to you.` : r.error, r.ok ? "success" : "error");
+  };
   // When switching on (or widening the net), people already away need a decision.
   const [existing, setExisting] = useState<"include" | "skip">("skip");
   const [preview, setPreview] = useState<{ total: number; long: number; withPhone: number } | null>(null);
@@ -176,11 +185,18 @@ export function AbsenceCard({ data, canWrite }: { data: AbsenceData; canWrite: b
 
         <div className="rounded-xl border border-line">
           <div className="flex items-center justify-between border-b border-line px-4 py-3">
-            <span className="text-sm font-semibold">Away right now</span>
-            <Badge variant={data.members.length ? "gold" : "default"}>{data.members.length}</Badge>
+            <span className="text-sm font-semibold">{away} right now</span>
+            <div className="flex items-center gap-2">
+              {data.members.length > 0 && (
+                <button type="button" onClick={mailList} disabled={mailing} className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline disabled:opacity-60">
+                  {mailing ? <><Loader2 className="size-3 animate-spin" /> Sending…</> : "Email me the full list"}
+                </button>
+              )}
+              <Badge variant={data.members.length ? "gold" : "default"}>{data.members.length}</Badge>
+            </div>
           </div>
           {data.members.length === 0 ? (
-            <p className="p-4 text-sm text-ink-faint">Nobody has been away for {data.weeks} week{data.weeks === 1 ? "" : "s"} or more.</p>
+            <p className="p-4 text-sm text-ink-faint">Nobody has been {awayLower} for {data.weeks} week{data.weeks === 1 ? "" : "s"} or more.</p>
           ) : (
             <>
               <ul className="divide-y divide-line-soft">
@@ -194,9 +210,9 @@ export function AbsenceCard({ data, canWrite }: { data: AbsenceData; canWrite: b
                       </div>
                     </div>
                     <div className="flex shrink-0 flex-col items-end gap-1">
-                      <span className="text-xs font-semibold text-warning">{m.weeksAway} wk away</span>
+                      <span className="text-xs font-semibold text-warning">{m.weeksAway} wk {awayLower}</span>
                       <span className="text-[10px] text-ink-faint">
-                        {m.stale && !m.texted ? "Away a long time" : on ? (m.texted || m.alerted ? (m.textCount > 1 ? `Texted ${m.textCount} times` : "Already told") : "Next check") : "Not texted yet"}
+                        {m.stale && !m.texted ? `${away} a long time` : on ? (m.texted || m.alerted ? (m.textCount > 1 ? `Texted ${m.textCount} times` : "Already told") : "Next check") : "Not texted yet"}
                       </span>
                     </div>
                   </li>

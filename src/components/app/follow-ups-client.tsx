@@ -19,6 +19,7 @@ import { cn } from "@/lib/utils";
 import { FollowUpReports, OutcomePill, type ReportRow } from "@/components/app/follow-up-reports";
 import { binDeleted, confirmBinDelete } from "@/lib/recycle-bin-events";
 import { MultiPicker } from "@/components/app/multi-picker";
+import { FollowUpShare } from "@/components/app/follow-up-share";
 
 type FollowUpRow = {
   id: string;
@@ -403,6 +404,7 @@ export function FollowUpsClient({
                 )}
 
                 <FollowUpReports followUpId={f.id} reports={f.reports} status={f.status} me={me} canReport={mine} canManage={canManage} hasAssignees={f.assignees.length > 0} />
+                <FollowUpShare followUpId={f.id} users={users} me={me} canSend={mine || canManage} />
               </Card>
             );
           })}

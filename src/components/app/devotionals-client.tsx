@@ -4,6 +4,7 @@ import { useServerList } from "@/components/ui/use-server-list";
 import { searchDevotionals } from "@/app/actions/lists";
 import type { DevotionalFilters } from "@/lib/data/lists-a";
 import { useState, useTransition } from "react";
+import { ShareButton } from "@/components/ui/share-button";
 import Link from "@/components/ui/app-link";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -114,13 +115,19 @@ export function DevotionalsClient({
 
                   <p className="mt-2 line-clamp-3 whitespace-pre-line text-sm leading-relaxed text-ink-muted">{d.body}</p>
 
-                  {canWrite && (
-                    <div className="mt-3">
+                  <div className="mt-3 flex flex-wrap items-center gap-2">
+                    {canWrite && (
                       <Button size="sm" variant="secondary" onClick={() => setSendFor(d)}>
                         <Send /> Text to members
                       </Button>
-                    </div>
-                  )}
+                    )}
+                    <ShareButton label="Share to WhatsApp and more" title={d.title} text={[
+                      `*${d.title}*`,
+                      splitScriptures(d.scripture).join(", "),
+                      d.body,
+                      d.author ? `- ${d.author}` : "",
+                    ].filter(Boolean).join("\n\n")} />
+                  </div>
                 </div>
 
                 <div className="flex shrink-0 gap-1">

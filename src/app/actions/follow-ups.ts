@@ -252,3 +252,34 @@ export async function deleteFollowUp(formData: FormData) {
   revalidatePath("/app/follow-ups");
   revalidatePath("/app");
 }
+
+/**
+ * Send one follow-up's report to chosen team members (usually the pastor) by email, and by text if asked. For when the
+ * evangelism team needs someone above them to read it. Assignees and anyone who manages follow-ups can send it.
+ */
+export async function sendFollowUpToTeam(input: { followUpId: string; userIds: string[]; message?: string; text?: boolean }) {
+  const session = await requireModule("follow-ups");
+  if (session.isDemo) return { ok: false as const, error: "Read-only demo." };
+  if (!canManage(session, "follow-ups") && !(await isAssignee(session, input.followUpId))) {
+    return { ok: false as const, error: "Only the people assigned to this follow-up, or a leader, can send its report." };
+  }
+  const to = await validUserIds(session.churchId, [...new Set(input.userIds)].slice(0, 10));
+  if (to.length === 0) return { ok: false as const, error: "Choose who to send it to." };
+  const { loadFollowUpDoc, followUpDocHtml } = await import("@/lib/follow-ups/report-doc");
+  const doc = await loadFollowUpDoc(session.churchId, input.followUpId);
+  if (!doc) return { ok: false as const, error: "Follow-up not found." };
+  const message = input.message?.trim().slice(0, 1000) || undefined;
+  const { env } = await import("@/lib/env");
+  const link = `${env.NEXT_PUBLIC_APP_URL.replace(/\/$/, "")}/print/follow-up/${doc.id}`;
+  const from = session.name || "A team member";
+  const { notifyChurchAdmins } = await import("@/lib/notify/admins");
+  await notifyChurchAdmins(session.churchId, {
+    subject: `Follow-up report: ${doc.who ?? doc.title}`,
+    sms: `${from} sent you a follow-up report about ${doc.who ?? doc.title}. It is in your email, and in WorshipHQ under Follow-ups.`,
+    emailHtml: followUpDocHtml(doc, { from, message, link }),
+    userIds: to, force: true, noSms: !input.text,
+  });
+  const names = (await db.user.findMany({ where: { id: { in: to } }, select: { name: true } })).map((u) => u.name).join(", ");
+  await audit(session, "send", "follow-up", `Sent the report on "${doc.title}" to ${names}${input.text ? " (email and text)" : " (email)"}`, doc.id);
+  return { ok: true as const, names };
+}

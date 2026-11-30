@@ -11,9 +11,11 @@ import { routeAllowedByPlan, getRouteFeature, planHasFeature, type PlanId, type 
 import { TrialTag } from "@/components/app/trial-tag";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
+import { useChurchLabels } from "@/components/app/church-labels";
 
 export function Sidebar({ sections, exactSections, churchName, churchLogo, plan = "free", planTable }: { sections: string[]; exactSections?: boolean; churchName: string; churchLogo?: string | null; plan?: PlanId; planTable?: PlanTable }) {
   const pathname = usePathname();
+  const { navLabel } = useChurchLabels();
   const [collapsed, setCollapsed] = useState(false);
   const [prevPlan, setPrevPlan] = useState<PlanId | null>(null);
 
@@ -65,7 +67,7 @@ export function Sidebar({ sections, exactSections, churchName, churchLogo, plan 
                     <Link
                       key={item.href}
                       href={locked ? "/app/settings?tab=billing" : item.href}
-                      title={collapsed ? item.label + (locked ? " (upgrade)" : "") : undefined}
+                      title={collapsed ? navLabel(item.href, item.label) + (locked ? " (upgrade)" : "") : undefined}
                       className={cn(
                         "group relative flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-colors",
                         locked
@@ -83,7 +85,7 @@ export function Sidebar({ sections, exactSections, churchName, churchLogo, plan 
                       <item.icon
                         className={cn("relative size-[1.15rem] shrink-0", active && !locked && "text-primary-bright", locked && "opacity-40")}
                       />
-                      {!collapsed && <span className={cn("relative flex-1", locked && "opacity-40")}>{item.label}</span>}
+                      {!collapsed && <span className={cn("relative flex-1", locked && "opacity-40")}>{navLabel(item.href, item.label)}</span>}
                       {!collapsed && locked && (
                         <Lock className="relative size-3 text-ink-faint/60" />
                       )}
