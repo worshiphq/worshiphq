@@ -1,7 +1,7 @@
 import "server-only";
 import { db } from "@/lib/db";
 import { ttlCached, ttlInvalidate } from "@/lib/ttl-cache";
-import { effectivePlan, planRank, type PlanId } from "@/lib/plan-gate";
+import { effectivePlan, paidPlan, planRank, type PlanId } from "@/lib/plan-gate";
 import { SENDER_ADDON_GHS } from "@/config/sender-id";
 
 /**
@@ -71,9 +71,15 @@ export async function setAsideOnStarterRenewal(churchId: string) {
   if (cur.approved) await save(churchId, { ...cur, approved: false }, "Set aside: the church renewed Starter instead of moving to Pro");
 }
 
-/** Whole months from `from` to `to`, rounded up, at least 1 and at most 12. */
+/** Whole months from `from` to `to`, rounded up, at least 1 and at most 12. For showing, not for pricing. */
 export function monthsBetween(from: Date, to: Date): number {
   return Math.min(12, Math.max(1, Math.ceil((to.getTime() - from.getTime() - DAY) / MONTH)));
+}
+
+/** The add-on for part of a period, by the day: GHS 30 a month, at least GHS 1, never more than a year. */
+export function partPeriodGhs(from: Date, to: Date): number {
+  const ghs = Math.round((SENDER_ADDON_GHS * (to.getTime() - from.getTime())) / MONTH);
+  return Math.min(12 * SENDER_ADDON_GHS, Math.max(1, ghs));
 }
 
 /**
@@ -83,14 +89,14 @@ export function monthsBetween(from: Date, to: Date): number {
 export function senderAddonForPlanPayment(addon: SenderAddon, opts: { plan: string; interval: "monthly" | "yearly"; prorated: boolean; periodEnd: Date | null; now?: Date }): { ghs: number; months: number } {
   if (!addon.approved || opts.plan !== "pro") return { ghs: 0, months: 0 };
   const now = opts.now ?? new Date();
-  let months: number;
   if (opts.prorated && opts.periodEnd && opts.periodEnd.getTime() > now.getTime()) {
     const paid = addon.paidUntil ? Date.parse(addon.paidUntil) : 0;
     if (paid >= opts.periodEnd.getTime()) return { ghs: 0, months: 0 };
-    months = monthsBetween(new Date(Math.max(now.getTime(), paid)), opts.periodEnd);
-  } else {
-    months = opts.interval === "yearly" ? 12 : 1;
+    // An upgrade inside a paid period pays for the days left, so moving to Pro the day before renewal costs about GHS 1.
+    const from = new Date(Math.max(now.getTime(), paid));
+    return { ghs: partPeriodGhs(from, opts.periodEnd), months: monthsBetween(from, opts.periodEnd) };
   }
+  const months = opts.interval === "yearly" ? 12 : 1;
   return { ghs: months * SENDER_ADDON_GHS, months };
 }
 
@@ -113,16 +119,18 @@ export async function senderAddonStatus(churchId: string, now = new Date()): Pro
   due: { ghs: number; months: number; until: string } | null;
 }> {
   const [sub, addon] = await Promise.all([subOf(churchId), getSenderAddon(churchId)]);
-  const plan = effectivePlan(sub, now);
-  if (planRank(plan) >= planRank("max")) return { plan, addon, allowed: true, reason: "max", due: null };
+  // A Max trial lets the church use its name, as Max always has. The add-on itself follows the plan the church PAYS for:
+  // a Starter church trying Pro is not asked to pay for an add-on its Starter renewal would then set aside.
+  if (planRank(effectivePlan(sub, now)) >= planRank("max")) return { plan: "max", addon, allowed: true, reason: "max", due: null };
+  const plan = paidPlan(sub, now);
   if (!addon.approved) return { plan, addon, allowed: false, reason: "not-approved", due: null };
   if (plan !== "pro") return { plan, addon, allowed: false, reason: "starter-approved", due: null };
   const paid = addon.paidUntil ? Date.parse(addon.paidUntil) : 0;
   if (paid > now.getTime()) return { plan, addon, allowed: true, reason: "addon", due: null };
   const end = sub?.renewsAt && sub.renewsAt.getTime() > now.getTime() ? sub.renewsAt : null;
   if (!end) return { plan, addon, allowed: false, reason: "unpaid", due: null }; // nothing paid for: it comes with the next plan payment
-  const months = monthsBetween(new Date(Math.max(now.getTime(), paid)), end);
-  return { plan, addon, allowed: false, reason: "unpaid", due: { ghs: months * SENDER_ADDON_GHS, months, until: end.toISOString() } };
+  const from = new Date(Math.max(now.getTime(), paid));
+  return { plan, addon, allowed: false, reason: "unpaid", due: { ghs: partPeriodGhs(from, end), months: monthsBetween(from, end), until: end.toISOString() } };
 }
 
 /** Do this church's texts go out under its own approved name? (Max, or Pro with the add-on paid.) */
