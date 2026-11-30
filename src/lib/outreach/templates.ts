@@ -286,21 +286,38 @@ The WorshipHQ team`,
   },
   {
     id: "thanks-payment", channel: "email", label: "Thank you for renewing or upgrading", hint: "After a church renews, upgrades or buys. {{plan}} is the plan it now pays for",
-    subject: "Thank you, {{name}}",
+    subject: "{{church}} is all set",
     body: `Hello {{name}},
 
-Thank you for renewing {{church}} on the {{plan}} plan. Your payment came through, and everything is ready for you.
-
-We are grateful that you trust WorshipHQ with your church. Our aim is simple: less paperwork for your team, and more time for your people.
+Thank you for renewing {{church}}. Your church is on the {{plan}} plan, and everything is ready for you.
 
 A few things worth trying this month:
 - Send your members a text for your Christmas services from Communications.
-- Look at who has not been around lately and follow them up.
+- See who has not been around lately and follow them up.
 - Download WorshipHQ Live for your church screen: https://worshiphq.app/live
 
-If anything is unclear or you would like a walkthrough, reply to this email or reach us on {{contact}}. We are always happy to help.
+If you would like a walkthrough, reply to this email or reach us on {{contact}}.
 
-God Bless You!
+Blessings,
+The WorshipHQ team`,
+  },
+  {
+    id: "senderid-addon-active", channel: "email", label: "Sender ID add-on is active", hint: "After a church pays for the Sender ID add-on (or renews with it): how to request its sender name",
+    subject: "Your Sender ID add-on is active",
+    body: `Hello {{name}},
+
+Thank you for renewing {{church}}. Your church is now on the {{plan}} plan, and your Sender ID add-on is active.
+
+You can now request your church's own SMS sender name, so your members see your church's name instead of WorshipHQ's:
+
+1. Sign in to WorshipHQ as the Main Admin.
+2. Open Settings, then SMS Settings.
+3. Type the sender name you want, for example GraceChapel. Use 3 to 11 letters and numbers, with no spaces or symbols.
+4. Press Submit request.
+
+The mobile networks have to approve the name, which can take a couple of days. We will keep you updated, and until then your texts still go out with your church name at the top, so nothing is held up.
+
+Blessings,
 The WorshipHQ team`,
   },
   {
@@ -418,7 +435,12 @@ The WorshipHQ team`,
   {
     id: "thanks-payment-sms", channel: "sms", label: "Thank you for renewing or upgrading", hint: "After a church renews, upgrades or buys",
     subject: "",
-    body: "Hello {{name}}, thank you for renewing {{church}} on the {{plan}} plan. We are grateful for you. Need help? Reach us on {{contact}}. God Bless You!",
+    body: "Hello {{name}}, thank you for renewing {{church}} on the {{plan}} plan. You're all set. Need help? Reach us on {{contact}}. Blessings, WorshipHQ",
+  },
+  {
+    id: "senderid-addon-active-sms", channel: "sms", label: "Sender ID add-on is active", hint: "How to request the sender name, after the add-on is paid. 2 texts long",
+    subject: "",
+    body: "Hello {{name}}, thank you for renewing {{church}}. Your Sender ID add-on is active. To request your sender name: sign in, open Settings, then SMS Settings, type the name (3-11 letters, no spaces) and press Submit request. Approval takes a couple of days. Blessings, WorshipHQ",
   },
   {
     id: "christmas-upgrade-sms", channel: "sms", label: "Christmas: you're on the next plan", hint: "For Free, Starter and Pro churches once the Christmas switch is on. Not for Max",
