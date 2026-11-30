@@ -3,14 +3,24 @@ import { db } from "@/lib/db";
 import { getPlatformConfig, invalidatePlatformConfig } from "@/lib/data/platform-config";
 import { getChurchSub } from "@/lib/plan-gate-server";
 import { paidPlan } from "@/lib/plan-gate";
+import { windowLive } from "@/lib/promotions";
 import { trialInfo, nextPlanUp, trialFeatureSplit, trialOffered, MAX_TRIAL_DAYS, COMMS_TRIAL_MAX_DAYS, type TrialAccess, type TrialInfo, type TrialStep, type TrialSettings } from "@/lib/trial-settings";
 
 const DAY = 86_400_000;
 
+/**
+ * While the plan step-up promotion runs, every church already uses the next plan up, so no trial is offered or
+ * started (a trial already running carries on). SuperAdmin can still give one by hand.
+ */
+function pausedForStepUp<T extends TrialInfo>(info: T, cfg: Awaited<ReturnType<typeof getPlatformConfig>>): T {
+  if (info.phase === "active" || !windowLive(cfg.promotions.stepUp)) return info;
+  return { ...info, canStart: null, blockedReason: "Your church is already on the next plan up for the promotion, so there is no trial to start right now." };
+}
+
 /** Where a church stands with trials, as the church pages show it. */
 export async function getChurchTrial(churchId: string): Promise<TrialInfo & { settings: TrialSettings }> {
   const [sub, cfg] = await Promise.all([getChurchSub(churchId), getPlatformConfig()]);
-  return { ...trialInfo(sub, paidPlan(sub), cfg.trials), settings: cfg.trials };
+  return { ...pausedForStepUp(trialInfo(sub, paidPlan(sub), cfg.trials), cfg), settings: cfg.trials };
 }
 
 /**
@@ -46,7 +56,7 @@ export async function getTrialOffer(churchId: string): Promise<TrialInfo & { set
   const base = trialInfo(sub, paid, cfg.trials);
   // Only look up the access facts when a trial could otherwise be started.
   const access = base.canStart ? await getTrialAccess_(churchId, sub?.trialInvitedAt) : { invited: !!sub?.trialInvitedAt, members: 0, ageDays: 0 };
-  return { ...trialInfo(sub, paid, cfg.trials, new Date(), access), settings: cfg.trials, access };
+  return { ...pausedForStepUp(trialInfo(sub, paid, cfg.trials, new Date(), access), cfg), settings: cfg.trials, access };
 }
 
 export type TrialResult = { ok: true; plan: TrialStep; endsAt: string } | { ok: false; error: string };
@@ -63,7 +73,7 @@ export async function startTrial(churchId: string, opts: { force?: boolean; days
   const paid = paidPlan(sub);
   // A church starting its own must be offered one (invited, or passing the automatic rule). SuperAdmin (force) is not held to it.
   const access = opts.force ? undefined : await getTrialAccess_(churchId, sub?.trialInvitedAt);
-  const info = trialInfo(sub, paid, cfg.trials, new Date(), access);
+  const info = opts.force ? trialInfo(sub, paid, cfg.trials, new Date(), access) : pausedForStepUp(trialInfo(sub, paid, cfg.trials, new Date(), access), cfg);
   let target: TrialStep | null = info.canStart;
   if (!target && opts.force && info.phase !== "active") target = nextPlanUp(paid);
   if (!target) return { ok: false, error: info.blockedReason ?? "No trial is available." };

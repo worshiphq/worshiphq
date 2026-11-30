@@ -21,10 +21,12 @@ import { BillingBanner } from "@/components/app/billing-banner";
 import { TrialBanner } from "@/components/app/trial-banner";
 import { ChristmasBanner } from "@/components/app/christmas-banner";
 import { LiveFreeNotice } from "@/components/app/live-free-notice";
+import { withStepUp, windowEnd } from "@/lib/promotions";
+import { trialFeatureSplit, type TrialStep } from "@/lib/trial-settings";
 import { LiveAdPanel } from "@/components/app/live-ad-panel";
 import { getLiveAd, liveAdRunning } from "@/lib/live-ad";
 import { OverLimitBanner } from "@/components/app/over-limit-banner";
-import { TrialProvider, TrialWelcome } from "@/components/app/trial-context";
+import { TrialProvider, TrialWelcome, PromoWelcome } from "@/components/app/trial-context";
 import { getTrialAccess } from "@/lib/trials";
 import { NavProgress } from "@/components/app/nav-progress";
 
@@ -69,6 +71,17 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       cancelAtPeriodEnd: !!subRow?.cancelAtPeriodEnd,
     }
     : null;
+  // December step-up: the plan the church uses for the promotion, and what it adds, so those can be marked PROMO.
+  const paidNow = paidPlan(subRow);
+  const lifted = withStepUp(paidNow, platformConfig.promotions);
+  const promo = !session.isDemo && lifted !== paidNow
+    ? {
+      plan: lifted,
+      paid: paidNow,
+      features: trialFeatureSplit(platformConfig.planTable, paidNow, lifted as TrialStep, []).usable,
+      endsAt: windowEnd(platformConfig.promotions.stepUp)?.toISOString() ?? null,
+    }
+    : null;
   const planTable = trialOn
     ? { ...platformConfig.planTable, free: { ...platformConfig.planTable.free, features: [...platformConfig.planTable.free.features, "sms"] } }
     : platformConfig.planTable;
@@ -96,8 +109,9 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const heldBack = new Set(trialAccess?.withheld ?? []);
   const tablePlan = heldBack.size ? { ...planTable, [plan]: { ...planTable[plan], features: planTable[plan].features.filter((f) => !heldBack.has(f)) } } : planTable;
   return (
-    <TrialProvider value={{ plan: trialAccess?.plan ?? null, features: trialAccess?.usable ?? [], startedAt: trialAccess?.startedAt ?? null, endsAt: trialAccess?.endsAt ?? null, daysLeft: trialAccess?.daysLeft ?? 0, commsDaysLeft: trialOn ? comms.daysLeft : null, billing }}>
+    <TrialProvider value={{ plan: trialAccess?.plan ?? null, features: trialAccess?.usable ?? [], startedAt: trialAccess?.startedAt ?? null, endsAt: trialAccess?.endsAt ?? null, daysLeft: trialAccess?.daysLeft ?? 0, commsDaysLeft: trialOn ? comms.daysLeft : null, billing, promo }}>
     <TrialWelcome />
+    <PromoWelcome />
     <AppShell
       session={session}
       announcements={announcements}

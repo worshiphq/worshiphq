@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useContext, useEffect, useState } from "react";
+import { createContext, useContext, useEffect, useState, useSyncExternalStore } from "react";
 import { usePathname } from "next/navigation";
 import Link from "@/components/ui/app-link";
 import { X, Sparkles, Hourglass, Crown } from "lucide-react";
@@ -20,6 +20,8 @@ type TrialAccess = {
   commsDaysLeft?: number | null;
   /** The plan the church pays for and its renewal. Only filled for the Main Admin and Admins. */
   billing?: { plan: string; status: string; renewsAt: string | null; autoRenew: boolean; cancelAtPeriodEnd: boolean } | null;
+  /** The plan step-up promotion: the plan the church uses for now, the one it pays for, and what that adds. */
+  promo?: { plan: string; paid: string; features: string[]; endsAt: string | null } | null;
 };
 
 const NONE: TrialAccess = { plan: null, features: [], startedAt: null, endsAt: null, daysLeft: 0, commsDaysLeft: null, billing: null };
@@ -51,6 +53,14 @@ export function useIsTrialOnly(href: string): boolean {
   return !!f && t.features.includes(f);
 }
 
+/** Whether a nav link or page is available only because of the plan step-up promotion (and not a trial). */
+export function useIsPromoOnly(href: string): boolean {
+  const t = useTrial();
+  const trial = useIsTrialOnly(href);
+  const f = getRouteFeature(href);
+  return !trial && !!f && !!t.promo?.features.includes(f);
+}
+
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 const daysText = (n: number) => (n <= 0 ? "ends today" : `${n} day${n === 1 ? "" : "s"} left`);
@@ -75,6 +85,11 @@ export function TrialCountdown() {
     label = `${cap(t.plan)} trial · ${left}`; short = t.daysLeft <= 0 ? "Today" : `${t.daysLeft}d`;
     title = `Your free ${cap(t.plan)} trial: ${left}. Upgrade to keep these features.`;
     tone = t.daysLeft <= 2 ? RED : AMBER; icon = "trial";
+  } else if (t.promo) {
+    const until = t.promo.endsAt ? shortDate(t.promo.endsAt) : null;
+    label = `${cap(t.promo.plan)} · promo${until ? ` to ${until}` : ""}`; short = `${cap(t.promo.plan)} promo`;
+    title = `Your church is on ${cap(t.promo.plan)} free${until ? ` until ${until}` : ""} (you pay for ${cap(t.promo.paid)}). Features marked PROMO switch off after that unless you upgrade.`;
+    tone = "border-primary/40 bg-primary/10 text-primary"; icon = "plan";
   } else if (t.commsDaysLeft != null) {
     const left = daysText(t.commsDaysLeft);
     label = `${b ? "Free plan · " : ""}SMS trial · ${left}`; short = t.commsDaysLeft <= 0 ? "SMS today" : `SMS ${t.commsDaysLeft}d`;
@@ -125,7 +140,18 @@ export function TrialPill() {
   const pathname = usePathname();
   const f = featureForPath(pathname);
   const comms = f === "sms" && t.commsDaysLeft != null;
-  if (!comms && (!t.plan || !f || !t.features.includes(f))) return null;
+  const trial = comms || (!!t.plan && !!f && t.features.includes(f));
+  if (!trial && f && t.promo?.features.includes(f)) {
+    return (
+      <span
+        title={`You have this through the ${cap(t.promo.plan)} promotion. It switches off when the promotion ends unless you upgrade.`}
+        className="ml-2 inline-flex translate-y-[-2px] items-center rounded-md bg-primary/15 px-2 py-0.5 align-middle text-[11px] font-bold uppercase tracking-wide text-primary"
+      >
+        Promo
+      </span>
+    );
+  }
+  if (!trial) return null;
   return (
     <span
       title={comms ? "You have this through your free SMS trial. It switches off when the trial ends unless you upgrade to Starter." : `You have this through your free ${cap(t.plan ?? "")} trial. It switches off when the trial ends unless you upgrade.`}
@@ -133,6 +159,52 @@ export function TrialPill() {
     >
       Trial
     </span>
+  );
+}
+
+const promoListeners = new Set<() => void>();
+const promoSubscribe = (fn: () => void) => { promoListeners.add(fn); return () => promoListeners.delete(fn); };
+
+/**
+ * Shown once per promotion, the first time a signed-in person opens the app while the plan step-up runs: the plan the
+ * church is on for now and what it adds, so they know which parts are marked PROMO. Remembered in this browser.
+ */
+export function PromoWelcome() {
+  const t = useTrial();
+  const p = t.promo;
+  const key = p ? `whq_promo_seen_${p.plan}_${p.endsAt ?? ""}` : null;
+  // Read from this browser's storage; the server (and a private window) count it as seen, so it never flashes.
+  const seen = useSyncExternalStore(
+    promoSubscribe,
+    () => { try { return !key || !!localStorage.getItem(key); } catch { return true; } },
+    () => true,
+  );
+
+  if (seen || !p || p.features.length === 0 || t.plan) return null;
+  const close = () => { try { if (key) localStorage.setItem(key, "1"); } catch { /* ignore */ } promoListeners.forEach((l) => l()); };
+  const names = [...new Set(p.features.map((f) => FEATURE_LABELS[f] ?? f))];
+  const until = p.endsAt ? new Date(p.endsAt).toLocaleDateString("en-GB", { day: "numeric", month: "long", timeZone: "UTC" }) : null;
+
+  return (
+    <div className="fixed inset-0 z-[70] grid place-items-center bg-black/50 p-4" role="dialog" aria-modal="true" aria-label="Your church has been upgraded">
+      <div className="max-h-[85dvh] w-full max-w-md overflow-y-auto rounded-2xl border border-line bg-surface p-6 shadow-2xl">
+        <div className="flex items-start justify-between gap-3">
+          <div className="flex items-center gap-2 font-display text-lg font-bold"><Sparkles className="size-5 text-primary" /> You&apos;re on {cap(p.plan)}{until ? ` until ${until}` : ""}</div>
+          <button onClick={close} aria-label="Close" className="rounded-lg p-1 text-ink-muted hover:bg-surface-2"><X className="size-5" /></button>
+        </div>
+        <p className="mt-2 text-sm text-ink-muted">
+          As a gift from WorshipHQ, your church uses {cap(p.plan)} free{until ? ` until ${until}` : ""}. You keep paying for {cap(p.paid)} as normal. These are marked <b className="text-primary">PROMO</b> in the menu, so you can tell what the promotion added:
+        </p>
+        <ul className="mt-3 grid max-h-56 gap-1 overflow-y-auto text-sm sm:grid-cols-2">
+          {names.map((n) => <li key={n} className="flex items-center gap-2"><span className="size-1.5 shrink-0 rounded-full bg-primary" />{n}</li>)}
+        </ul>
+        <p className="mt-3 text-xs text-ink-faint">When it ends your church goes back to {cap(p.paid)}. Nothing you add is deleted, and upgrading keeps these features on.</p>
+        <div className="mt-5 flex flex-wrap justify-end gap-2">
+          <Link href="/app/settings?tab=billing" onClick={close} className="inline-flex h-10 items-center rounded-xl border border-line px-4 text-sm font-medium hover:bg-surface-2">See plans</Link>
+          <Button onClick={close}>Got it</Button>
+        </div>
+      </div>
+    </div>
   );
 }
 
