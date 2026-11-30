@@ -329,7 +329,7 @@ Merry Christmas from all of us at WorshipHQ. Thank you for trusting us with {{ch
 
 As our gift, your church is on the {{nextPlan}} plan for the whole of December, at no extra cost. Sign in and you will see the features it adds marked PROMO, so you know what is new.
 
-Also new: WorshipHQ Live, our church presentation app for songs, Bible verses and sermon notes on your screen. It is yours until 4 April 2027. Download it here: https://worshiphq.app/live
+Also new: WorshipHQ Live, our church presentation software for songs, Bible verses and sermon notes on your screen. It is yours until 4 April 2027. Download it here: https://worshiphq.app/live
 
 If you are on a paid plan, keep your plan renewed to keep the gift. On 1 January your church goes back to its own plan, and you can keep {{nextPlan}} by upgrading in Settings, Billing.
 

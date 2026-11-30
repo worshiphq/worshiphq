@@ -30,7 +30,7 @@ export function ChristmasBanner({ paid, promotions, canBuy, sub }: { paid: PlanI
     : liveFree
       ? `WorshipHQ Live is free for your church until ${liveUntil}.`
       : "Thank you for being with WorshipHQ this year.";
-  const second = upgraded && liveFree ? `Plus, WorshipHQ Live, our new church presentation app, is free for you until ${liveUntil}.` : null;
+  const second = upgraded && liveFree ? `Plus, WorshipHQ Live, our new church presentation software, is free for you until ${liveUntil}.` : null;
 
   return (
     <DismissibleNotice id={`christmas-${year}`} className="mb-4">
@@ -51,7 +51,7 @@ export function ChristmasBanner({ paid, promotions, canBuy, sub }: { paid: PlanI
             </h2>
             {second && <p className="mt-1 text-[15px] font-semibold text-amber-100">{second}</p>}
             <p className="mt-2 max-w-2xl text-sm text-white/80">
-              {!upgraded && liveFree && <>Our new church presentation app: songs, Bible verses and the voice assistant on your church screen. </>}
+              {!upgraded && liveFree && <>Our new church presentation software: songs, Bible verses and the voice assistant on your church screen. </>}
               Everything stays on until {until}.{" "}
               {paid !== "free"
                 ? <>You keep paying for {label(paid)} as normal; nothing extra is charged.</>
