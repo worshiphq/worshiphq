@@ -24,9 +24,11 @@ const KINDS = [
 
 const KIND_LABEL: Record<string, string> = { topup: "Top-up", bonus: "Gift from WorshipHQ", usage: "Messages sent", refund: "Refund", convert: "Country changed" };
 
-export default async function SmsCreditsPage({ searchParams }: { searchParams: Promise<{ page?: string; kind?: string }> }) {
+export default async function SmsCreditsPage({ searchParams }: { searchParams: Promise<{ page?: string; kind?: string; topup?: string }> }) {
   const sp = await searchParams;
   const session = await requireModule("communications");
+  // Back from Hubtel's payment page: ask Hubtel about this payment now, so the credits show without waiting.
+  if (sp.topup && /^[\w-]{6,64}$/.test(sp.topup)) await (await import("@/lib/billing/hubtel-reconcile")).reconcileReference(sp.topup, session.churchId).catch(() => null);
   const kind = KINDS.some((k) => k.key === sp.kind) ? (sp.kind as (typeof KINDS)[number]["key"]) : "all";
   const where = { churchId: session.churchId, ...(kind === "all" ? {} : { kind }) };
   const total = await db.smsTransaction.count({ where });

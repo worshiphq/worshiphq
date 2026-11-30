@@ -59,6 +59,8 @@ export async function GET(request: NextRequest) {
   // time-sensitive to the hour: a 7-day-old deleted row does not care whether it goes at 02:00 or
   // 14:00. Doing them on all 24 hourly pings instead was 24x the work for no benefit, which is a
   // large share of what the hourly pinger was costing in compute.
+  // Hubtel's required check of payments with no final answer (also run every few minutes by /api/cron/hubtel).
+  const hubtel = await (await import("@/lib/billing/hubtel-reconcile")).reconcileHubtelPayments({ budgetMs: 8_000 }).catch((e) => ({ error: String(e) }));
   let recycleBin: Awaited<ReturnType<typeof purgeExpiredBinItems>> | { error: string } | null = null;
   let expiredIntents: number | null = null;
   if (!precise) {
@@ -81,7 +83,7 @@ export async function GET(request: NextRequest) {
   // The email log keeps 90 days.
   if (!precise) await db.emailLog.deleteMany({ where: { createdAt: { lt: new Date(Date.now() - 90 * 86_400_000) } } }).catch(() => {});
   console.info("[cron/automations] ran", JSON.stringify(summary));
-  return Response.json({ ok: true, ...summary, recycleBin, expiredIntents, fx, emailRetry });
+  return Response.json({ ok: true, ...summary, recycleBin, expiredIntents, fx, emailRetry, hubtel });
 }
 
 function isAuthorized(request: NextRequest): boolean {

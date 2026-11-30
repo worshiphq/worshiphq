@@ -7,6 +7,10 @@
  * POSTs the final status to our callbackUrl (ResponseCode "0000" = paid). If that callback is ever missed,
  * checkHubtelStatus() is the fallback, but note its endpoint is IP-whitelisted (a problem on hosts without a
  * fixed outbound IP, e.g. Vercel), so it may answer `ipBlocked`.
+ *
+ * Hubtel allowlists only fixed server IPs, and serverless hosts (Netlify, Vercel) have none. Set `proxyUrl` (an HTTP
+ * proxy with a static IP, e.g. http://user:pass@host:port) and every Hubtel payment call goes out through it, so
+ * Hubtel always sees that one address.
  */
 
 export type HubtelConfig = {
@@ -16,6 +20,8 @@ export type HubtelConfig = {
   apiKey: string;
   /** The Collection Account Number that receives the money (merchantAccountNumber), e.g. "2039265". */
   merchantAccount: string;
+  /** An HTTP proxy with a fixed outbound IP that Hubtel has allowlisted. */
+  proxyUrl?: string;
   /** Override only for testing. */
   baseUrl?: string;
   statusBaseUrl?: string;
@@ -24,6 +30,25 @@ export type HubtelConfig = {
 
 const INITIATE_BASE = "https://payproxyapi.hubtel.com";
 const STATUS_BASE = "https://api-txnstatus.hubtel.com";
+
+/** fetch, through the fixed-IP proxy when one is set. A test passes its own fetch, which is used as it is. */
+async function hubtelFetch(cfg: HubtelConfig, url: string, init: RequestInit, doFetch: typeof fetch): Promise<Response> {
+  if (!cfg.proxyUrl || doFetch !== fetch) return doFetch(url, init);
+  const { ProxyAgent, fetch: viaProxy } = await import("undici");
+  const res = await viaProxy(url, { ...(init as object), dispatcher: new ProxyAgent(cfg.proxyUrl) } as never);
+  return res as unknown as Response;
+}
+
+/** The public IP Hubtel will see from us (through the proxy when one is set), to give Hubtel for its allowlist. */
+export async function hubtelOutboundIp(cfg: HubtelConfig): Promise<string | null> {
+  try {
+    const res = await hubtelFetch(cfg, "https://api.ipify.org?format=json", { signal: AbortSignal.timeout(10_000) }, fetch);
+    const j = (await res.json().catch(() => ({}))) as { ip?: string };
+    return j.ip ?? null;
+  } catch {
+    return null;
+  }
+}
 
 function basicAuth(apiId: string, apiKey: string): string {
   return "Basic " + Buffer.from(`${apiId}:${apiKey}`).toString("base64");
@@ -60,7 +85,7 @@ export async function initHubtelCheckout(
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), cfg.timeoutMs ?? 15_000);
   try {
-    const res = await doFetch(`${cfg.baseUrl ?? INITIATE_BASE}/items/initiate`, {
+    const res = await hubtelFetch(cfg, `${cfg.baseUrl ?? INITIATE_BASE}/items/initiate`, {
       method: "POST",
       headers: { authorization: basicAuth(cfg.apiId, cfg.apiKey), "content-type": "application/json", accept: "application/json" },
       body: JSON.stringify({
@@ -76,7 +101,7 @@ export async function initHubtelCheckout(
         ...(opts.payeeEmail ? { payeeEmail: opts.payeeEmail } : {}),
       }),
       signal: ctrl.signal,
-    });
+    }, doFetch);
     const data = await res.json().catch(() => ({} as Record<string, unknown>));
     const d = (data?.data ?? {}) as { checkoutUrl?: string; checkoutId?: string; clientReference?: string };
     if (res.ok && d.checkoutUrl) {
@@ -98,6 +123,9 @@ export type HubtelStatus = {
   status?: "Paid" | "Unpaid" | "Refunded";
   /** True when Hubtel refused us because our server IP is not whitelisted (403). */
   ipBlocked?: boolean;
+  /** What Hubtel says was paid, and its own transaction id, when the payment is known. */
+  amountGhs?: number;
+  transactionId?: string;
   error?: string;
 };
 
@@ -110,12 +138,14 @@ export async function checkHubtelStatus(cfg: HubtelConfig, clientReference: stri
   const timer = setTimeout(() => ctrl.abort(), cfg.timeoutMs ?? 15_000);
   try {
     const url = `${cfg.statusBaseUrl ?? STATUS_BASE}/transactions/${encodeURIComponent(cfg.merchantAccount)}/status?clientReference=${encodeURIComponent(clientReference)}`;
-    const res = await doFetch(url, { method: "GET", headers: { authorization: basicAuth(cfg.apiId, cfg.apiKey), accept: "application/json" }, signal: ctrl.signal });
+    const res = await hubtelFetch(cfg, url, { method: "GET", headers: { authorization: basicAuth(cfg.apiId, cfg.apiKey), accept: "application/json" }, signal: ctrl.signal }, doFetch);
     if (res.status === 403) return { ok: false, ipBlocked: true, error: "Hubtel's status check needs this server's IP whitelisted." };
     const data = await res.json().catch(() => ({} as Record<string, unknown>));
-    const raw = String((data?.data as { status?: string } | undefined)?.status ?? "");
+    const d = (data?.data ?? {}) as { status?: string; amount?: unknown; transactionId?: string };
+    const raw = String(d.status ?? "");
     const status = raw === "Paid" || raw === "Unpaid" || raw === "Refunded" ? raw : undefined;
-    if (res.ok && status) return { ok: true, status };
+    const amt = Number(d.amount);
+    if (res.ok && status) return { ok: true, status, ...(Number.isFinite(amt) ? { amountGhs: amt } : {}), ...(d.transactionId ? { transactionId: String(d.transactionId) } : {}) };
     return { ok: false, error: typeof data?.message === "string" ? data.message : `Hubtel status check returned HTTP ${res.status}.` };
   } catch (e) {
     const timedOut = (e as Error).name === "AbortError";

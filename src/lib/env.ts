@@ -81,7 +81,11 @@ const schema = z.object({
   HUBTEL_POS_API_ID: str,
   HUBTEL_POS_API_KEY: str,
   HUBTEL_MERCHANT_ACCOUNT: str, // Collection Account Number, e.g. "2039265"
+  // Hubtel's Online Checkout callbacks come from here (Hubtel callback reference). Several may be listed, comma separated.
   HUBTEL_CALLBACK_IP: z.string().default("108.129.40.25"),
+  // An HTTP proxy with a fixed IP that Hubtel has allowlisted (e.g. http://user:pass@host:port). Without it, Hubtel's
+  // mandatory status check cannot be reached from Netlify or Vercel.
+  HUBTEL_PROXY_URL: str,
 
   // ── EMAIL ────────────────────────────────────────────
   EMAIL_PROVIDER: z.enum(["resend", "sendgrid", "smtp"]).default("resend"),

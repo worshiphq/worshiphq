@@ -33,14 +33,14 @@ export async function setCollectionProvider(provider: CollectionProvider): Promi
 /** Hubtel payment config from env, or null when it is not fully set up. */
 export function hubtelConfig(): HubtelConfig | null {
   if (!features.hubtelPay) return null;
-  return { apiId: env.HUBTEL_POS_API_ID!, apiKey: env.HUBTEL_POS_API_KEY!, merchantAccount: env.HUBTEL_MERCHANT_ACCOUNT! };
+  return { apiId: env.HUBTEL_POS_API_ID!, apiKey: env.HUBTEL_POS_API_KEY!, merchantAccount: env.HUBTEL_MERCHANT_ACCOUNT!, ...(env.HUBTEL_PROXY_URL ? { proxyUrl: env.HUBTEL_PROXY_URL } : {}) };
 }
 
 /**
  * Close off payment intents nobody ever completed. A checkout the payer abandoned leaves a "pending" intent
- * forever; this marks ones older than `olderThanHours` as "expired" so the data stays clean. The window is
- * generous (a day) because the Hubtel callback only ever acts on a "pending" intent - nobody finishes a
- * checkout a day later, so this can never race a real, late payment. Safe to call repeatedly (e.g. from cron).
+ * forever; this marks ones older than `olderThanHours` as "expired" so the list stays tidy. "Expired" is not final:
+ * a late Hubtel callback or status check that says Paid still gives the value (see hubtel-reconcile.ts), because the
+ * networks sometimes confirm a payment late. Safe to call repeatedly (e.g. from cron).
  */
 export async function expireStalePaymentIntents(olderThanHours = 24): Promise<number> {
   try {
