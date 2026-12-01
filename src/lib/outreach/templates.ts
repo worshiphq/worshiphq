@@ -329,7 +329,7 @@ Merry Christmas from all of us at WorshipHQ. Thank you for trusting us with {{ch
 
 As our gift, your church is on the {{nextPlan}} plan for the whole of December, at no extra cost. Sign in and you will see the features it adds marked PROMO, so you know what is new.
 
-Also new: WorshipHQ Live, our church presentation software for songs, Bible verses and sermon notes on your screen. It is yours until 4 April 2027. Download it here: https://worshiphq.app/live
+Also new: WorshipHQ Live, our church presentation software for songs, Bible verses and sermon notes on your screen. It is free for your church. Download it here: https://worshiphq.app/live
 
 If you are on a paid plan, keep your plan renewed to keep the gift. On 1 January your church goes back to its own plan, and you can keep {{nextPlan}} by upgrading in Settings, Billing.
 
@@ -445,7 +445,7 @@ The WorshipHQ team`,
   {
     id: "christmas-upgrade-sms", channel: "sms", label: "Christmas: you're on the next plan", hint: "For Free, Starter and Pro churches once the Christmas switch is on. Not for Max",
     subject: "",
-    body: "Hello {{name}}, Merry Christmas from WorshipHQ! This December {{church}} is on the {{nextPlan}} plan at no extra cost, and WorshipHQ Live is yours until 4 April. Sign in to see what's new.",
+    body: "Hello {{name}}, Merry Christmas from WorshipHQ! This December {{church}} is on the {{nextPlan}} plan at no extra cost, and WorshipHQ Live is free for you. Sign in to see what's new.",
   },
   {
     id: "live-now-sms", channel: "sms", label: "We're live on TikTok", hint: "Send when a TikTok live starts. Short, so it stays one text",

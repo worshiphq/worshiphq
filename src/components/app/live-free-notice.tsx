@@ -21,7 +21,7 @@ export function LiveFreeNotice({ paid, promotions }: { paid: PlanId; promotions:
     ? keeps
       ? `WorshipHQ Live's free period ends on ${fmt(end)}. Your Max plan includes it, so nothing changes for you.`
       : `WorshipHQ Live's free period ends on ${fmt(end)}. After that the basic app stays free, and some features need a paid plan. Max includes all of it.`
-    : `WorshipHQ Live, our church presentation app, is free for every church until ${fmt(end)}.`;
+    : "WorshipHQ Live, our church presentation software, is free for every church.";
   return (
     <DismissibleNotice id={ending ? `live-ending-${end.toISOString().slice(0, 10)}` : `live-free-${end.toISOString().slice(0, 10)}`} className="mb-4">
       <div role="status" className={`flex flex-col gap-3 rounded-xl border p-4 pr-10 text-sm sm:flex-row sm:items-center ${ending ? "border-warning/40 bg-warning/10" : "border-primary/30 bg-primary/5"}`}>

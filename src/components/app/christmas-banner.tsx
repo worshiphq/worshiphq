@@ -21,16 +21,15 @@ export function ChristmasBanner({ paid, promotions, canBuy, sub }: { paid: PlanI
   const lifted = withStepUp(paid, promotions);
   const end = windowEnd(stepUp ? promotions.stepUp : promotions.mediaFree);
   const until = end ? end.toLocaleDateString("en-GB", { day: "numeric", month: "long", timeZone: "UTC" }) : "the end of the month";
-  const liveUntil = windowEnd(promotions.mediaFree)?.toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" }) ?? until;
   const year = new Date().getUTCFullYear();
 
   const upgraded = stepUp && lifted !== paid;
   const headline = upgraded
     ? `Your church has been upgraded to ${label(lifted)}, free for all of December.`
     : liveFree
-      ? `WorshipHQ Live is free for your church until ${liveUntil}.`
+      ? "WorshipHQ Live is free for your church."
       : "Thank you for being with WorshipHQ this year.";
-  const second = upgraded && liveFree ? `Plus, WorshipHQ Live, our new church presentation software, is free for you until ${liveUntil}.` : null;
+  const second = upgraded && liveFree ? "Plus, WorshipHQ Live, our new church presentation software, is free for you too." : null;
 
   return (
     <DismissibleNotice id={`christmas-${year}`} className="mb-4">
@@ -52,7 +51,7 @@ export function ChristmasBanner({ paid, promotions, canBuy, sub }: { paid: PlanI
             {second && <p className="mt-1 text-[15px] font-semibold text-amber-100">{second}</p>}
             <p className="mt-2 max-w-2xl text-sm text-white/80">
               {!upgraded && liveFree && <>Our new church presentation software: songs, Bible verses and the voice assistant on your church screen. </>}
-              Everything stays on until {until}.{" "}
+              {stepUp && <>Everything stays on until {until}.{" "}</>}
               {paid !== "free"
                 ? <>You keep paying for {label(paid)} as normal; nothing extra is charged.</>
                 : <>Nothing to pay and nothing to switch on.</>}
