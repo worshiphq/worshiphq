@@ -303,10 +303,11 @@ export async function sendChurchSms(
   const balance = await getSmsBalance(churchId);
   if (recipients.length === 0) return { ok: true, sent: 0, cost: 0, balance };
   if (balance < estimatedCost) {
-    // Worth a row of its own: "the birthday texts never went out because the wallet was empty" is the
-    // single most useful thing the log can tell a church weeks later. An automation that tries again every half hour
-    // writes it once a day, not every time (Nov 2026: one church had 18 identical failed "we miss you" rows in 6 days).
-    const skipLog = !(await sentByPerson(churchId)) && (await alreadyBlockedToday(churchId, opts?.note));
+    // A person sending by hand still gets a row (and the on-screen error), so they know why nothing went out.
+    // An automatic send (a cron, no session) to a church that cannot afford it is skipped silently: nothing is tried
+    // and no row is written, so a 0-credit church never fills the records with repeated blocked "we miss you" rows.
+    // It resumes on its own once the church tops up, or, outside Ghana, once its messages go to members by email.
+    const skipLog = !(await sentByPerson(churchId));
     const logId = skipLog ? null : await logSmsSend({
       churchId, label: opts?.note, body: message, segments: maxSegments,
       recipients: recipients.length, sent: 0, credits: 0,
