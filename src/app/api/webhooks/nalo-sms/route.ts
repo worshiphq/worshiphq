@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { recordNaloReport, validNaloCallback, refAndSig, noteNaloHit } from "@/lib/sms/nalo-reports";
+import { recordNaloReport, validNaloCallback, naloRefKnown, refAndSig, noteNaloHit } from "@/lib/sms/nalo-reports";
 
 export const dynamic = "force-dynamic";
 
@@ -11,7 +11,8 @@ async function handle(req: Request) {
   // What came with the call, kept so the SuperAdmin card can show it. The signature is never kept.
   const seen = url.search.replace(/([?&]s=)[0-9a-f]+/, "$1...").slice(0, 400);
   const text = req.method === "POST" ? (await req.text().catch(() => "")).slice(0, 5000) : "";
-  const accepted = validNaloCallback(ref, sig);
+  // Signed address is the fast path; but Nalo drops our signature param, so a reference we actually issued is accepted too.
+  const accepted = validNaloCallback(ref, sig) || (await naloRefKnown(ref));
   await noteNaloHit({ method: req.method, accepted, query: seen, body: text.slice(0, 400) });
   if (!accepted) return NextResponse.json({ ok: false }, { status: 403 });
 

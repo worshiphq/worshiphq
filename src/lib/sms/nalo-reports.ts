@@ -44,6 +44,20 @@ export function newNaloCallback(): { ref: string; url: string } {
 
 export const validNaloCallback = (ref: string, sig: string) => /^[0-9a-f-]{36}$/.test(ref) && safeEqual(sign(ref), sig);
 
+/**
+ * In practice Nalo keeps only the first query parameter on the callback (our `?r=<ref>`) and drops `&s=<sig>`, so the
+ * signature can never arrive. A reference is a random UUID we generated and sent to Nalo for that one message, so a
+ * reference that matches a send we actually made is itself the proof - we accept the report on that alone.
+ */
+export async function naloRefKnown(ref: string): Promise<boolean> {
+  if (!/^[0-9a-f-]{36}$/.test(ref)) return false;
+  try {
+    return !!(await db.naloReport.findUnique({ where: { id: ref }, select: { id: true } }));
+  } catch {
+    return false;
+  }
+}
+
 /** Remember which text each reference belongs to. Never throws: the text has gone either way. */
 export async function rememberNaloSends(rows: { ref: string; jobId?: string; to: string }[]) {
   // The report can arrive before this is written, so each one is filled in rather than only created.
