@@ -1308,3 +1308,14 @@ export async function rejectCountryChange(churchId: string): Promise<SenderIdNot
   revalidatePath("/admin");
   return notice;
 }
+
+/** Approve a church for Ministries (Max): on/off and how many ministries it may run. "Secret" - off by default. */
+export async function setChurchMinistries(churchId: string, enabled: boolean, max: number): Promise<{ ok: boolean; error?: string }> {
+  await requireSuperAdmin();
+  const m = Math.max(0, Math.min(50, Math.round(Number(max) || 0)));
+  await logAdminAction("setChurchMinistries", { churchId, enabled: !!enabled, max: m });
+  await db.church.update({ where: { id: churchId }, data: { ministriesEnabled: !!enabled, ministriesMax: enabled ? (m || 1) : m } });
+  revalidatePath("/admin");
+  revalidatePath("/admin/accounts");
+  return { ok: true };
+}

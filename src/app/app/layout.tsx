@@ -108,6 +108,8 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const labels = planHasFeature(plan, "custom-labels", planTable) ? await (await import("@/lib/church-labels")).getChurchLabels(session.churchId) : null;
   // A running trial: the sidebar must not unlock what the trial holds back, and what the trial adds is marked as trial.
   const heldBack = new Set(trialAccess?.withheld ?? []);
+  // Ministries (Max) only appear for a church SuperAdmin has approved: otherwise the menu item and route stay locked.
+  if (!church?.ministriesEnabled) heldBack.add("ministries");
   const tablePlan = heldBack.size ? { ...planTable, [plan]: { ...planTable[plan], features: planTable[plan].features.filter((f) => !heldBack.has(f)) } } : planTable;
   return (
     <TrialProvider value={{ plan: trialAccess?.plan ?? null, features: trialAccess?.usable ?? [], startedAt: trialAccess?.startedAt ?? null, endsAt: trialAccess?.endsAt ?? null, daysLeft: trialAccess?.daysLeft ?? 0, commsDaysLeft: trialOn ? comms.daysLeft : null, billing, promo }}>

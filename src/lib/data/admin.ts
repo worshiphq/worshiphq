@@ -29,6 +29,8 @@ export interface ChurchRow {
   smsTier: string | null;
   /** The Sender ID add-on for Pro (GHS 30 a month), when SuperAdmin has ever switched it on. */
   senderAddon: { approved: boolean; paidUntil: string | null; paid: boolean } | null;
+  ministriesEnabled: boolean;
+  ministriesMax: number;
 }
 
 export type ChurchesPage = { rows: ChurchRow[]; total: number; page: number; pages: number; size: number };
@@ -94,6 +96,8 @@ export async function getChurchesPage(opts: { page?: number; q?: string; size?: 
       createdAt: true,
       heardFrom: true,
       heardFromDetail: true,
+      ministriesEnabled: true,
+      ministriesMax: true,
       subscription: { select: { plan: true } },
       _count: { select: { people: true, users: true } },
     },
@@ -132,6 +136,8 @@ export async function getChurchesPage(opts: { page?: number; q?: string; size?: 
     smsTier: c.smsTier,
     givingThisMonth: givingMap.get(c.id) ?? 0,
     createdAt: c.createdAt.toISOString(),
+    ministriesEnabled: c.ministriesEnabled,
+    ministriesMax: c.ministriesMax,
     senderAddon: addons.has(c.id) ? { approved: addons.get(c.id)!.approved, paidUntil: addons.get(c.id)!.paidUntil ?? null, paid: Date.parse(addons.get(c.id)!.paidUntil ?? "") > Date.now() } : null,
   }));
   return { rows, total, page, pages, size };

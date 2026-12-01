@@ -40,6 +40,7 @@ export const USAGE_LABELS: Record<string, string> = {
   "prayer-requests": "Prayer requests",
   counseling: "Counselling",
   "member-score": "Member score",
+  ministries: "Ministries",
   baptisms: "Baptisms",
   children: "Children",
   notices: "Notices",

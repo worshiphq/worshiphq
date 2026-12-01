@@ -332,6 +332,11 @@ model Church {
   churchDues            ChurchDues[]
   usageDays             UsageDay[]
   memberNotes           MemberNote[]
+  ministries            Ministry[]
+  ministryMembers       MinistryMember[]
+  /// Ministries (Max, SuperAdmin-approved): a church runs a sub-congregation/ministry with its own members.
+  ministriesEnabled     Boolean               @default(false)
+  ministriesMax         Int                   @default(0)
   /// Max › Member score: { weights: { attendance, punctuality, tithe, thanksgiving, notes }, graceMinutes }
   scoreSettings         Json?
   dayBornWeeks          DayBornWeek[]
@@ -687,6 +692,7 @@ model Person {
   invitedVisitors         Visitor[]                @relation("VisitorInvitedBy")
   staff                   StaffMember?
   memberNotes             MemberNote[]
+  ministryLinks           MinistryMember[]
 
   assetsHeld     Asset[]         @relation("AssetCustodian")
   assetCheckouts AssetCheckout[]
@@ -3930,4 +3936,37 @@ model MemberNote {
 
   @@index([churchId, personId])
   @@index([churchId, createdAt])
+}
+
+/// Ministries (Max, SuperAdmin-approved): a church runs a sub-congregation/ministry under one church - its own members
+/// and (in later phases) its own attendance, giving and events. Each church names its own ministry.
+model Ministry {
+  id          String           @id @default(cuid())
+  churchId    String
+  church      Church           @relation(fields: [churchId], references: [id], onDelete: Cascade)
+  name        String
+  meetingNote String?
+  archivedAt  DateTime?
+  createdAt   DateTime         @default(now())
+  members     MinistryMember[]
+
+  @@index([churchId])
+}
+
+/// A person attached to a ministry. A church member can be in the main church AND a ministry (ministryOnly = false);
+/// someone who only ever comes to the ministry is a Person tagged ministryOnly = true.
+model MinistryMember {
+  id           String   @id @default(cuid())
+  churchId     String
+  church       Church   @relation(fields: [churchId], references: [id], onDelete: Cascade)
+  ministryId   String
+  ministry     Ministry @relation(fields: [ministryId], references: [id], onDelete: Cascade)
+  personId     String
+  person       Person   @relation(fields: [personId], references: [id], onDelete: Cascade)
+  ministryOnly Boolean  @default(false)
+  createdAt    DateTime @default(now())
+
+  @@unique([ministryId, personId])
+  @@index([churchId])
+  @@index([personId])
 }

@@ -22,6 +22,7 @@ import {
   sendSenderIdUpdate,
   rejectSenderId,
   setChurchSmsTier,
+  setChurchMinistries,
 } from "@/app/actions/admin";
 import { useFeedback } from "@/components/ui/feedback";
 import { setSenderAddon } from "@/app/actions/sender-addon";
@@ -90,6 +91,35 @@ function SmsTierSelect({ church, run }: { church: ChurchRow; run: ReturnType<typ
       <option value="" className="bg-slate-800">SMS: Default</option>
       {SMS_TIERS.map((t) => <option key={t} value={t} className="bg-slate-800">SMS: {t}</option>)}
     </select>
+  );
+}
+
+
+/** Approve a church for Ministries (Max): "secret", off by default. Turn it on and set how many ministries it may run. */
+function MinistriesControl({ church, fb }: { church: ChurchRow; fb: ReturnType<typeof useFeedback> }) {
+  const [busy, setBusy] = useState(false);
+  const save = (enabled: boolean, max: number) => {
+    setBusy(true);
+    fb.run(async () => {
+      const r = await setChurchMinistries(church.id, enabled, max);
+      if (!r.ok) throw new Error(r.error ?? "Could not save.");
+    }, { pending: "Saving…", success: enabled ? "Ministries allowed" : "Ministries turned off" }).finally(() => setBusy(false));
+  };
+  return (
+    <div className="mt-1.5 flex flex-wrap items-center gap-2 text-xs text-slate-400">
+      <label className="flex items-center gap-1.5">
+        <input type="checkbox" checked={church.ministriesEnabled} disabled={busy} onChange={(e) => save(e.target.checked, e.target.checked ? church.ministriesMax || 1 : 0)} className="size-3.5 accent-teal-500" />
+        Ministries {church.plan !== "max" && <span className="text-amber-400">(Max only)</span>}
+      </label>
+      {church.ministriesEnabled && (
+        <label className="flex items-center gap-1">
+          max
+          <input type="number" min={1} max={50} defaultValue={church.ministriesMax || 1} disabled={busy}
+            onBlur={(e) => { const v = Math.max(1, Math.min(50, Number(e.target.value) || 1)); if (v !== church.ministriesMax) save(true, v); }}
+            className="w-14 rounded-md border border-white/10 bg-white/5 px-1.5 py-0.5 text-xs text-slate-200" />
+        </label>
+      )}
+    </div>
   );
 }
 
@@ -341,6 +371,7 @@ export function ChurchTable({ churches, q, total, page, pages, size, params = {}
             <div className="mt-2">{carrierControls(c)}</div>
             {c.smsSenderId && <SenderIdTest church={c} run={run} />}
             <SenderAddonControl church={c} fb={fb} />
+            <MinistriesControl church={c} fb={fb} />
 
             <div className="mt-3 flex flex-wrap items-center gap-1.5 border-t border-white/5 pt-3">
               {c.smsSenderId && (c.smsSenderIdStatus === "pending" || c.smsSenderIdStatus === "submitted") && (
@@ -501,6 +532,7 @@ export function ChurchTable({ churches, q, total, page, pages, size, params = {}
                   <div className="mt-1.5">{carrierControls(c)}</div>
                   {c.smsSenderId && <SenderIdTest church={c} run={run} />}
                   <SenderAddonControl church={c} fb={fb} />
+                  <MinistriesControl church={c} fb={fb} />
                 </td>
                 <td className="px-4 py-3 text-slate-300">{c.members}</td>
                 <td className="px-4 py-3">

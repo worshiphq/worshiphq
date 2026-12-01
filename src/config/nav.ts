@@ -43,7 +43,7 @@ import {
   BriefcaseBusiness,
   Banknote,
   Bus,
-  Wrench, Award } from "lucide-react";
+  Wrench, Award, Church } from "lucide-react";
 
 export interface NavItem {
   /** Coarse group (legacy). Gating now uses the fine section - see navSection(). */
@@ -128,6 +128,7 @@ export const nav: NavSection[] = [
     title: "Organisation",
     items: [
       { key: "settings", label: "Assets", href: "/app/assets", icon: Package },
+      { key: "settings", label: "Ministries", href: "/app/ministries", icon: Church, section: "ministries" },
       { key: "settings", label: "Staff", href: "/app/staff", icon: BriefcaseBusiness, section: "staff" },
       { key: "settings", label: "Payroll", href: "/app/payroll", icon: Banknote, section: "payroll" },
       { key: "settings", label: "Vehicles", href: "/app/vehicles", icon: Bus },

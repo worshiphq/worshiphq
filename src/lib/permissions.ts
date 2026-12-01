@@ -75,6 +75,7 @@ export const SECTION_GROUPS: { category: string; sections: SectionDef[] }[] = [
       { key: "counseling", label: "Counseling", parent: "people", manageable: true },
       // Shows giving patterns (months given, never amounts), so it follows Giving, not People.
       { key: "member-score", label: "Member score", parent: "giving", manageable: true },
+      { key: "ministries", label: "Ministries", parent: "settings", manageable: true },
     ],
   },
   {
