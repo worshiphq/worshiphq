@@ -23,6 +23,7 @@ import {
   rejectSenderId,
   setChurchSmsTier,
   setChurchMinistries,
+  giftPlan,
 } from "@/app/actions/admin";
 import { useFeedback } from "@/components/ui/feedback";
 import { setSenderAddon } from "@/app/actions/sender-addon";
@@ -91,6 +92,44 @@ function SmsTierSelect({ church, run }: { church: ChurchRow; run: ReturnType<typ
       <option value="" className="bg-slate-800">SMS: Default</option>
       {SMS_TIERS.map((t) => <option key={t} value={t} className="bg-slate-800">SMS: {t}</option>)}
     </select>
+  );
+}
+
+
+/** Gift or extend a paid plan for a church, for a length you choose (1-24 months, or forever). Free for them, live at once. */
+function GiftPlanControl({ church, fb }: { church: ChurchRow; fb: ReturnType<typeof useFeedback> }) {
+  const [plan, setPlan] = useState("max");
+  const [months, setMonths] = useState("12");
+  const [busy, setBusy] = useState(false);
+  const sel = "rounded-md border border-white/10 bg-white/5 px-1.5 py-0.5 text-xs text-slate-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-400";
+  const planLabel = plan.charAt(0).toUpperCase() + plan.slice(1);
+  const lengthLabel = months === "0" ? "forever (never expires)" : `${months} month${months === "1" ? "" : "s"}`;
+  const gift = () => {
+    if (!confirm(`Gift ${church.name} the ${planLabel} plan for ${lengthLabel}?\nIt is free for them and takes effect immediately${months === "0" ? "" : ", added on top of any time they have paid for"}.`)) return;
+    setBusy(true);
+    fb.run(async () => {
+      const r = await giftPlan(church.id, plan, Number(months));
+      if (!r.ok) throw new Error(r.error);
+      return r;
+    }, { pending: "Gifting…" }).then((r) => {
+      if (r && r.ok) fb.toast(r.forever ? `${church.name}: ${planLabel} gifted forever` : `${church.name}: ${planLabel} until ${new Date(r.until!).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}`, "success");
+    }).finally(() => setBusy(false));
+  };
+  return (
+    <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs text-slate-400">
+      <span>Gift plan</span>
+      <select value={plan} disabled={busy} onChange={(e) => setPlan(e.target.value)} className={sel} aria-label={`Gift plan for ${church.name}`}>
+        <option value="starter" className="bg-slate-800">Starter</option>
+        <option value="pro" className="bg-slate-800">Pro</option>
+        <option value="max" className="bg-slate-800">Max</option>
+      </select>
+      <select value={months} disabled={busy} onChange={(e) => setMonths(e.target.value)} className={sel} aria-label="For how long">
+        {[["1", "1 month"], ["3", "3 months"], ["6", "6 months"], ["12", "12 months"], ["24", "24 months"], ["0", "Forever"]].map(([v, l]) => (
+          <option key={v} value={v} className="bg-slate-800">{l}</option>
+        ))}
+      </select>
+      <button type="button" disabled={busy} onClick={gift} className="rounded-md bg-purple-500/15 px-2 py-1 font-semibold text-purple-200 hover:bg-purple-500/25 disabled:opacity-50">Gift</button>
+    </div>
   );
 }
 
@@ -372,6 +411,7 @@ export function ChurchTable({ churches, q, total, page, pages, size, params = {}
             {c.smsSenderId && <SenderIdTest church={c} run={run} />}
             <SenderAddonControl church={c} fb={fb} />
             <MinistriesControl church={c} fb={fb} />
+            <GiftPlanControl church={c} fb={fb} />
 
             <div className="mt-3 flex flex-wrap items-center gap-1.5 border-t border-white/5 pt-3">
               {c.smsSenderId && (c.smsSenderIdStatus === "pending" || c.smsSenderIdStatus === "submitted") && (
@@ -533,6 +573,7 @@ export function ChurchTable({ churches, q, total, page, pages, size, params = {}
                   {c.smsSenderId && <SenderIdTest church={c} run={run} />}
                   <SenderAddonControl church={c} fb={fb} />
                   <MinistriesControl church={c} fb={fb} />
+                  <GiftPlanControl church={c} fb={fb} />
                 </td>
                 <td className="px-4 py-3 text-slate-300">{c.members}</td>
                 <td className="px-4 py-3">

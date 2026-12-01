@@ -1319,3 +1319,48 @@ export async function setChurchMinistries(churchId: string, enabled: boolean, ma
   revalidatePath("/admin/accounts");
   return { ok: true };
 }
+
+/**
+ * Gift or extend a paid plan for a church, with a length you choose. `months` of 0 means a permanent gift
+ * (Gift of Grace - never expires). A number extends on top of any paid time the church still has, so gifting
+ * does not shorten what they already paid for. No code for the church to enter: it is live at once.
+ */
+export async function giftPlan(churchId: string, plan: string, months: number): Promise<{ ok: true; forever: boolean; until: string | null } | { ok: false; error: string }> {
+  await requireSuperAdmin();
+  if (!["starter", "pro", "max"].includes(plan)) return { ok: false, error: "Choose Starter, Pro or Max." };
+  const m = Math.round(Number(months));
+  const forever = m === 0;
+  if (!forever && ![1, 3, 6, 12, 24].includes(m)) return { ok: false, error: "Choose 1, 3, 6, 12 or 24 months, or Forever." };
+  await logAdminAction("giftPlan", { churchId, plan, months: m });
+
+  const existing = await db.subscription.findUnique({ where: { churchId } });
+  const now = new Date();
+
+  if (forever) {
+    await db.subscription.upsert({
+      where: { churchId },
+      create: { churchId, plan, status: "grace", interval: "monthly" },
+      update: { plan, status: "grace", renewsAt: null, periodStart: null, scheduledPlan: null, scheduledAt: null, cancelAtPeriodEnd: false, renewalRemindersSent: { set: [] } },
+    });
+    revalidatePath("/admin");
+    revalidatePath("/admin/renewals");
+    return { ok: true, forever: true, until: null };
+  }
+
+  // Extend on top of time the church still has (same plan or not); otherwise start from today.
+  const base = existing?.renewsAt && existing.renewsAt.getTime() > now.getTime() && existing.plan !== "free" ? new Date(existing.renewsAt) : new Date(now);
+  const until = new Date(base);
+  until.setMonth(until.getMonth() + m);
+  const freshPeriod = base.getTime() === now.getTime();
+  await db.subscription.upsert({
+    where: { churchId },
+    create: { churchId, plan, interval: "monthly", status: "active", periodStart: now, renewsAt: until },
+    update: {
+      plan, status: "active", renewsAt: until, scheduledPlan: null, scheduledAt: null, cancelAtPeriodEnd: false,
+      ...(freshPeriod ? { periodStart: now, renewalRemindersSent: { set: [] } } : { renewalRemindersSent: { set: [] } }),
+    },
+  });
+  revalidatePath("/admin");
+  revalidatePath("/admin/renewals");
+  return { ok: true, forever: false, until: until.toISOString() };
+}
