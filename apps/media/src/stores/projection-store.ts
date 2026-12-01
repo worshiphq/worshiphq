@@ -34,6 +34,9 @@ interface ProjectionState {
   alert: AlertMessage | null;
   stageOpen: boolean;
   stageMessage: string;
+  /** What the stage screen shows: the same as the projector (default) or the stage view (words, next, clock). */
+  stageMode: "mirror" | "stage";
+  setStageMode: (mode: "mirror" | "stage") => void;
   /** Countdown shown on the stage display (ms since 1970), if any. */
   stageTimerTo: number | null;
   isFrozen: boolean;
@@ -124,6 +127,8 @@ export const useProjectionStore = create<ProjectionState>()(persist((set) => ({
   alert: null,
   stageOpen: false,
   stageMessage: "",
+  stageMode: "mirror",
+  setStageMode: (stageMode) => set({ stageMode }),
   stageTimerTo: null,
   isFrozen: false,
   projectionOpen: false,
@@ -346,6 +351,7 @@ export const useProjectionStore = create<ProjectionState>()(persist((set) => ({
     lastSchedule: s.lastSchedule,
     projectionDisplay: s.projectionDisplay,
     stageDisplay: s.stageDisplay,
+    stageMode: s.stageMode,
     logo: s.logo,
   }),
 }));

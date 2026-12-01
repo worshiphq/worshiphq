@@ -13,7 +13,7 @@ export function ShowTools() {
   const [tab, setTab] = useState<Tab>("countdown");
   return (
     <section className="rounded-xl border border-line bg-surface-2 p-3 shadow-sm">
-      <div className="mb-3 grid grid-cols-3 gap-1 rounded-lg bg-surface-4 p-1 xl:grid-cols-5">
+      <div className="mb-3 grid grid-cols-3 gap-1 rounded-lg bg-surface-4 p-1">
         {([["countdown", "Countdown", Timer], ["alert", "Alert", BellRing], ["ticker", "Ticker", Rss], ["props", "Props", Stamp], ["stage", "Stage", MessageSquare]] as const).map(([id, label, Icon]) => (
           <button key={id} onClick={() => setTab(id)} aria-pressed={tab === id}
             className={`flex items-center justify-center gap-1.5 rounded-md py-1.5 text-[13px] font-medium ${tab === id ? "bg-surface-2 font-semibold text-primary-bright shadow-sm" : "text-ink-muted hover:text-ink"}`}>
@@ -142,13 +142,30 @@ function Alert() {
   );
 }
 
+/** What the stage screen shows: the same as the projector, or the stage view. Changes straight away. */
+export function StageModeSwitch() {
+  const mode = useProjectionStore((s) => s.stageMode);
+  const setMode = useProjectionStore((s) => s.setStageMode);
+  const opt = (m: "mirror" | "stage", label: string, hint: string) => (
+    <button onClick={() => setMode(m)} title={hint}
+      className={`flex-1 rounded-md px-2 py-1.5 text-[12px] font-semibold ${mode === m ? "bg-surface-2 text-ink shadow-sm ring-1 ring-line" : "text-ink-muted hover:text-ink"}`}>{label}</button>
+  );
+  return (
+    <div className="flex gap-1 rounded-lg bg-surface-4 p-1" role="radiogroup" aria-label="What the stage screen shows">
+      {opt("mirror", "Same as the projector", "The stage screen shows exactly what the church sees")}
+      {opt("stage", "Stage view", "Words now, what comes next, the time and your messages, big and clear")}
+    </div>
+  );
+}
+
 function StageTools() {
   const { stageOpen, openStage, closeStage, stageMessage, setStageMessage } = useProjectionStore();
   const [text, setText] = useState(stageMessage);
   const quick = ["5 minutes", "Wrap up", "Slow down", "Speak up", "Final song"];
   return (
     <div className="space-y-2.5">
-      <p className="text-[13px] text-ink-muted">The stage display shows the preacher and band what's on screen, what's next, the time and your messages.</p>
+      <p className="text-[13px] text-ink-muted">A screen for the preacher and band. It shows what the church sees, or switch to the stage view: words now, what's next, the time. Your messages show on both.</p>
+      <StageModeSwitch />
       <button
         onClick={() => (stageOpen ? closeStage() : openStage())}
         disabled={!isDesktopApp()}

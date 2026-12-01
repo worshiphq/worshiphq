@@ -25,7 +25,13 @@ function newOnes(have: Song[], incoming: Song[]): Song[] {
   const key = (t: string) => t.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
   const by = new Map<string, Set<string>[]>();
   const add = (s: Song) => { const k = key(s.title); by.set(k, [...(by.get(k) ?? []), words(s)]); };
-  have.forEach(add);
+  // A song brought in earlier as "Title (Author)" (its title was taken) is still "Title" when it comes in again.
+  const addHad = (s: Song) => {
+    add(s);
+    const base = s.title.replace(/\s*\([^()]*\)\s*$/, "");
+    if (base && base !== s.title) { const k = key(base); by.set(k, [...(by.get(k) ?? []), words(s)]); }
+  };
+  have.forEach(addHad);
   return incoming.flatMap((s) => {
     const same = by.get(key(s.title));
     if (same?.some((w) => alike(w, words(s)))) return [];
@@ -293,7 +299,7 @@ export const useSongStore = create<SongState>()(persist((set, get) => ({
 }), {
   // Your songs are saved on this computer.
   name: "whq-media-songs",
-  version: 2,
+  version: 3,
   // Version 1 shipped sample songs (some copyrighted). Swap those for the free hymn library; keep the church's own songs.
   migrate: (persisted, version) => {
     const state = (persisted ?? {}) as { songs?: Song[] };
@@ -302,6 +308,17 @@ export const useSongStore = create<SongState>()(persist((set, get) => ({
       const own = (state.songs ?? []).filter((x) => !sampleIds.has(x.id));
       const ownTitles = new Set(own.map((x) => x.title.trim().toLowerCase()));
       state.songs = [...own, ...STARTER_SONGS.filter((h) => !ownTitles.has(h.title.trim().toLowerCase()))];
+    }
+    // Before 1.0.11 a song renamed "Title (Author)" on import came in again on every import:
+    // remove exact copies (same title, same words), keeping the first.
+    if (version < 3 && state.songs) {
+      const seen = new Set<string>();
+      state.songs = state.songs.filter((s) => {
+        const k = s.title.trim().toLowerCase() + "\u0000" + s.sections.map((x) => x.lyrics.trim()).join("\u0001");
+        if (seen.has(k)) return false;
+        seen.add(k);
+        return true;
+      });
     }
     return state as never;
   },

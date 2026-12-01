@@ -4,6 +4,8 @@ import { Check, Church, Monitor, MonitorCheck, MonitorOff, RefreshCw, TvMinimal 
 import { useProjectionStore } from "../stores/projection-store";
 import { isDesktopApp, mediaUrl } from "../lib/media-src";
 import { chooseLogo } from "../lib/logo";
+import { ask } from "./Dialogs";
+import { StageModeSwitch } from "./ShowTools";
 import type { Slide } from "../types";
 import { SlidePreview } from "./SlidePreview";
 
@@ -129,7 +131,8 @@ export function ScreensView({ onOpenMedia }: { onOpenMedia: () => void }) {
 
           <section className="rounded-xl border border-line bg-surface-2 p-4 shadow-sm md:col-span-2">
             <h3 className="mb-1 text-[16px] font-semibold text-ink">Stage display (confidence monitor)</h3>
-            <p className="mb-3 text-[14px] text-ink-muted">A screen facing the preacher and band: the words on screen now, what comes next, the time, the countdown and your messages.</p>
+            <p className="mb-3 text-[14px] text-ink-muted">A screen facing the preacher and band. By default it shows what the church sees; switch to the stage view for the words now, what comes next, the time and the countdown. Your messages show on both.</p>
+            <div className="mb-3 max-w-md"><StageModeSwitch /></div>
             <div className="flex flex-wrap items-center gap-2">
               <select
                 value={stageDisplay ?? ""}
@@ -138,12 +141,17 @@ export function ScreensView({ onOpenMedia }: { onOpenMedia: () => void }) {
                 className="h-11 min-w-[220px] rounded-lg border border-line-bright bg-surface-2 px-2 text-[14px] text-ink"
               >
                 <option value="">Choose automatically</option>
-                {displays.map((d) => <option key={d.id} value={d.id}>{d.isPrimary ? "This computer's screen" : `Screen ${d.id + 1}`} ({d.width}×{d.height})</option>)}
+                {displays.map((d) => <option key={d.id} value={d.id}>{d.isPrimary ? "This computer's screen" : `Screen ${d.id + 1}`} ({d.width}×{d.height}){d.id === chosen ? " — the projector" : ""}</option>)}
               </select>
               {stageOpen ? (
                 <button onClick={closeStage} className="h-11 rounded-lg border border-line-bright px-4 text-[14px] font-semibold text-ink hover:bg-surface-4">Close it</button>
               ) : (
-                <button onClick={() => openStage()} disabled={!desktop} className="h-11 rounded-lg bg-primary px-4 text-[14px] font-bold text-white hover:bg-primary-bright disabled:bg-surface-5 disabled:text-ink-faint">Open the stage display</button>
+                <button onClick={async () => {
+                  // On the projector's screen it would cover what the church sees.
+                  if (stageDisplay !== null && stageDisplay === chosen && displays.length > 1
+                    && !(await ask("That is the projector's screen: the stage display would cover what the church sees. Open it there anyway?", "Open anyway", { title: "Stage display" }))) return;
+                  openStage();
+                }} disabled={!desktop} className="h-11 rounded-lg bg-primary px-4 text-[14px] font-bold text-white hover:bg-primary-bright disabled:bg-surface-5 disabled:text-ink-faint">Open the stage display</button>
               )}
             </div>
             {desktop && displays.length < 3 && <p className="mt-2 text-[13px] text-ink-faint">With fewer than three screens it opens as a window you can move and resize.</p>}

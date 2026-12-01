@@ -203,10 +203,15 @@ export default function App() {
       sl ? { text: sl.media ? `[${sl.media.kind === "video" ? "Video" : sl.media.kind === "camera" ? "Camera" : "Picture"}] ${sl.label ?? ""}` : plainText(sl.content.primaryText ?? ""), label: sl.label ?? sl.content.secondaryText ?? "", chords: sl.chords } : null;
     const push = () => {
       const p = useProjectionStore.getState();
+      // What comes next, whatever page is open: the next slide of what is live
+      // (the Live page also fills in the next item of the schedule).
+      const live = useShowStore.getState().live;
+      const nextInLive = live && live.index + 1 < live.slides.length ? live.slides[live.index + 1] : null;
       const state = {
         current: p.isLive && !p.textCleared ? toText(p.currentSlide) : null,
-        next: toText(p.nextSlide),
+        next: toText(nextInLive ?? p.nextSlide),
         message: p.stageMessage,
+        mode: p.stageMode,
         timerTo: p.stageTimerTo,
         black: p.isBlack,
       };
@@ -216,7 +221,9 @@ export default function App() {
       import("@tauri-apps/api/core").then(({ invoke }) => invoke("stage_update", { stateJson: json }).catch(() => {}));
     };
     push();
-    return useProjectionStore.subscribe(push);
+    const a = useProjectionStore.subscribe(push);
+    const b = useShowStore.subscribe(push);
+    return () => { a(); b(); };
   }, []);
 
   // Messages from the desktop side: the voice assistant, and the projector window being closed by hand.

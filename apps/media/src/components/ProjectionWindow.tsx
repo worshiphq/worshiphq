@@ -43,7 +43,8 @@ function useLayers() {
 }
 
 /** The window on the projector / TV. It only shows what the operator sends. */
-export function ProjectionWindow() {
+/** mirror: a copy on the stage screen (sound off, it never moves the show on, the projector's own keys and tuning are left out). */
+export function ProjectionWindow({ mirror = false }: { mirror?: boolean } = {}) {
   const [ticker, setTicker] = useState<Ticker>(DEFAULT_TICKER);
   const [prop, setProp] = useState<Prop>(DEFAULT_PROP);
   const [adjust, setAdjust] = useState<Adjust>(DEFAULT_ADJUST);
@@ -71,7 +72,7 @@ export function ProjectionWindow() {
 
   // Esc brings the operator's window back (like EasyWorship); double-click fills the screen when there is only one.
   useEffect(() => {
-    if (!(window as any).__TAURI_INTERNALS__) return;
+    if (mirror || !(window as any).__TAURI_INTERNALS__) return;
     const call = (cmd: string) => import("@tauri-apps/api/core").then(({ invoke }) => invoke(cmd)).catch(() => {});
     const key = (e: KeyboardEvent) => { if (e.key === "Escape") { e.preventDefault(); call("leave_projector"); } };
     const dbl = () => call("projector_full");
@@ -84,7 +85,8 @@ export function ProjectionWindow() {
     let cleanup: (() => void)[] = [];
     let cancelled = false;
 
-    const show = (s: Slide | null) => {
+    const show = (raw: Slide | null) => {
+      const s = mirror && raw?.media ? { ...raw, media: { ...raw.media, muted: true, next: false } } : raw;
       const t = s?.transition ?? lastTransition.current;
       lastTransition.current = t;
       setSlide(s);
@@ -162,7 +164,7 @@ export function ProjectionWindow() {
     };
   }, []);
 
-  const adjustStyle = adjust.x || adjust.y || adjust.scale !== 1 || adjust.keystone || adjust.tilt
+  const adjustStyle = !mirror && (adjust.x || adjust.y || adjust.scale !== 1 || adjust.keystone || adjust.tilt)
     ? { transform: `translate(${adjust.x}%, ${adjust.y}%) perspective(1200px) rotateX(${adjust.keystone}deg) rotateY(${adjust.tilt}deg) scale(${adjust.scale})`, transformOrigin: "center" }
     : undefined;
   return (

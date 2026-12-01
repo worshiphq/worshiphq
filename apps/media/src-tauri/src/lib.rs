@@ -158,9 +158,23 @@ async fn open_output_window(
         .ok()
         .flatten()
         .map(|m| (m.position().x, m.position().y));
-    // Use the chosen screen, otherwise the first screen that is not the main one.
+    // The stage display should not land on the projector's screen when another one is free.
+    let projector_pos = if label == "stage" {
+        app.get_webview_window("projection")
+            .and_then(|w| w.current_monitor().ok().flatten())
+            .map(|m| (m.position().x, m.position().y))
+    } else {
+        None
+    };
+    // Use the chosen screen, otherwise the first screen that is not the main one (nor the projector's).
     let target = monitor_index
         .and_then(|i| monitors.get(i))
+        .or_else(|| {
+            monitors.iter().find(|m| {
+                let p = Some((m.position().x, m.position().y));
+                p != primary_pos && p != projector_pos
+            })
+        })
         .or_else(|| {
             monitors
                 .iter()
