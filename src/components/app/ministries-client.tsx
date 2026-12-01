@@ -2,7 +2,7 @@
 
 import { useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { Archive, ArchiveRestore, Church, Loader2, Pencil, Plus, Search, Trash2, UserPlus, Users } from "lucide-react";
+import { Archive, ArchiveRestore, Church, FileSpreadsheet, Loader2, Pencil, Plus, Search, Trash2, Upload, UserPlus, Users } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input, Label } from "@/components/ui/input";
@@ -10,7 +10,7 @@ import { Modal } from "@/components/ui/modal";
 import { useFeedback } from "@/components/ui/feedback";
 import {
   createMinistry, updateMinistry, setMinistryArchived, addMinistryMembers, registerMinistryPerson,
-  removeMinistryMember, searchMinistryCandidates, listMinistryMembers, type MinistryMemberRow,
+  removeMinistryMember, searchMinistryCandidates, listMinistryMembers, importMinistryMembers, type MinistryMemberRow,
 } from "@/app/actions/ministries";
 
 type Ministry = { id: string; name: string; meetingNote: string | null; archived: boolean; members: number };
@@ -131,7 +131,7 @@ function MembersModal({ ministry, canManage, onClose }: { ministry: Ministry; ca
   const { toast } = useFeedback();
   const router = useRouter();
   const [members, setMembers] = useState<MinistryMemberRow[] | null>(null);
-  const [tab, setTab] = useState<"list" | "add" | "new">("list");
+  const [tab, setTab] = useState<"list" | "add" | "new" | "import">("list");
 
   const reload = () => listMinistryMembers(ministry.id).then(setMembers).catch(() => setMembers([]));
   useEffect(() => { let live = true; listMinistryMembers(ministry.id).then((r) => live && setMembers(r)).catch(() => live && setMembers([])); return () => { live = false; }; }, [ministry.id]);
@@ -147,7 +147,7 @@ function MembersModal({ ministry, canManage, onClose }: { ministry: Ministry; ca
     <Modal open onClose={onClose} title={`${ministry.name}: members`} wide>
       {canManage && (
         <div className="mb-4 inline-flex gap-0.5 rounded-xl border border-line bg-surface-2 p-1 text-sm">
-          {([["list", "Members"], ["add", "Add existing"], ["new", "Register new"]] as const).map(([k, label]) => (
+          {([["list", "Members"], ["add", "Add existing"], ["new", "Register new"], ["import", "Import file"]] as const).map(([k, label]) => (
             <button key={k} type="button" onClick={() => setTab(k)} className={`rounded-lg px-3 py-1.5 font-medium ${tab === k ? "bg-surface text-ink shadow-sm" : "text-ink-muted"}`}>{label}</button>
           ))}
         </div>
@@ -168,7 +168,61 @@ function MembersModal({ ministry, canManage, onClose }: { ministry: Ministry; ca
 
       {tab === "add" && canManage && <AddExisting ministryId={ministry.id} onAdded={() => { reload(); router.refresh(); }} />}
       {tab === "new" && canManage && <RegisterNew ministryId={ministry.id} onAdded={() => { reload(); router.refresh(); setTab("list"); }} />}
+      {tab === "import" && canManage && <ImportTab ministryId={ministry.id} onDone={() => { reload(); router.refresh(); }} />}
     </Modal>
+  );
+}
+
+function ImportTab({ ministryId, onDone }: { ministryId: string; onDone: () => void }) {
+  const { toast } = useFeedback();
+  const [file, setFile] = useState<File | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [result, setResult] = useState<{ imported: number; skipped: number; total: number; sample: string[] } | null>(null);
+
+  const run = async () => {
+    if (!file) return;
+    setBusy(true);
+    setResult(null);
+    const fd = new FormData();
+    fd.set("ministryId", ministryId);
+    fd.set("file", file);
+    const r = await importMinistryMembers(fd).catch(() => ({ ok: false as const, error: "That import did not go through." }));
+    setBusy(false);
+    if (!r.ok) { toast(r.error, "error"); return; }
+    setResult({ imported: r.imported, skipped: r.skipped, total: r.total, sample: r.sample });
+    toast(`${r.imported} added${r.skipped ? `, ${r.skipped} skipped` : ""}`, "success");
+    setFile(null);
+    onDone();
+  };
+
+  return (
+    <div className="space-y-4">
+      <div className="rounded-xl border border-line bg-surface-2 p-3 text-sm text-ink-muted">
+        <p>Upload an <b>Excel</b> (.xlsx) or <b>CSV</b> file with your members. WorshipHQ reads three things:</p>
+        <ul className="mt-2 list-disc space-y-0.5 pl-5">
+          <li><b>Name</b> (full name in one column, or First name / Last name columns)</li>
+          <li><b>Phone number</b></li>
+          <li><b>Date of birth</b> - dates like <b>20/12/2000</b> are read day first (day/month/year)</li>
+        </ul>
+        <p className="mt-2">Everyone is added to your church records, tagged <b>ministry-only</b>, and linked to this ministry.</p>
+      </div>
+
+      <label className="flex cursor-pointer flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed border-line px-4 py-8 text-center hover:border-primary/50">
+        <FileSpreadsheet className="size-9 text-ink-faint" aria-hidden />
+        <span className="text-sm font-medium text-ink">{file ? file.name : "Choose an Excel or CSV file"}</span>
+        <span className="text-xs text-ink-faint">.xlsx, .csv or .txt</span>
+        <input type="file" accept=".csv,.tsv,.txt,.xlsx,text/csv" className="hidden" onChange={(e) => { setFile(e.target.files?.[0] ?? null); setResult(null); }} />
+      </label>
+
+      <Button type="button" disabled={!file || busy} onClick={run}>{busy ? <><Loader2 className="animate-spin" /> Importing…</> : <><Upload /> Import members</>}</Button>
+
+      {result && (
+        <div className="rounded-xl border border-success/30 bg-success/10 p-3 text-sm">
+          <p className="font-semibold text-ink">{result.imported} added{result.skipped > 0 ? `, ${result.skipped} skipped` : ""} (of {result.total} rows).</p>
+          {result.sample.length > 0 && <p className="mt-1 text-ink-muted">For example: {result.sample.join(", ")}.</p>}
+        </div>
+      )}
+    </div>
   );
 }
 

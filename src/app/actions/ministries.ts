@@ -8,9 +8,11 @@ import { planHasFeature } from "@/lib/plan-gate";
 import { getChurchPlan } from "@/lib/plan-gate-server";
 import { getPlatformConfig } from "@/lib/data/platform-config";
 import { audit } from "@/lib/audit";
-import { nextMemberId } from "@/lib/members/helpers";
-import { memberLimitError } from "@/lib/member-limit";
+import { nextMemberId, churchInitials } from "@/lib/members/helpers";
+import { memberLimitError, memberRoom } from "@/lib/member-limit";
 import { normalisePhone } from "@/lib/phone";
+import { readTable } from "@/lib/import/read-table";
+import { parseDateLoose, splitFullName } from "@/lib/import/smart";
 
 type Result = { ok: true; message?: string; id?: string } | { ok: false; error: string };
 const str = (v: FormDataEntryValue | null | undefined, max = 120) => String(v ?? "").trim().slice(0, max);
@@ -155,4 +157,80 @@ export async function listMinistryMembers(ministryId: string): Promise<MinistryM
     select: { ministryOnly: true, person: { select: { id: true, firstName: true, lastName: true, memberId: true, phone: true } } },
   });
   return rows.map((r) => ({ personId: r.person.id, name: `${r.person.firstName} ${r.person.lastName}`.trim(), memberId: r.person.memberId, phone: r.person.phone, ministryOnly: r.ministryOnly }));
+}
+
+export type MinistryImportResult = { ok: true; imported: number; skipped: number; total: number; sample: string[] } | { ok: false; error: string };
+
+/** Work out which column is the name, phone and date of birth, from the headings. Falls back to position (name, phone, dob). */
+function mapColumns(headers: string[]): { name: number; first: number; last: number; phone: number; dob: number } {
+  const col = { name: -1, first: -1, last: -1, phone: -1, dob: -1 };
+  headers.forEach((h, i) => {
+    const t = h.toLowerCase();
+    if (col.first < 0 && /first/.test(t)) col.first = i;
+    else if (col.last < 0 && /last|surname|family/.test(t)) col.last = i;
+    else if (col.phone < 0 && /phone|mobile|tel|contact|number|msisdn/.test(t)) col.phone = i;
+    else if (col.dob < 0 && /d\.?o\.?b|birth|born/.test(t)) col.dob = i;
+    else if (col.name < 0 && /name|member|full/.test(t)) col.name = i;
+  });
+  // Nothing recognised: assume the order the owner described - name, phone, date of birth.
+  if (col.name < 0 && col.first < 0 && col.phone < 0 && col.dob < 0) { col.name = 0; col.phone = 1; col.dob = 2; }
+  return col;
+}
+
+/**
+ * Import ministry members from an Excel (.xlsx) or CSV file: name, phone and date of birth. Dates like 20/12/2000 are
+ * read day-first. Everyone imported is added to the church records, tagged ministry-only, and linked to this ministry.
+ */
+export async function importMinistryMembers(formData: FormData): Promise<MinistryImportResult> {
+  const a = await actor();
+  if ("error" in a) return { ok: false, error: a.error! };
+  const s = a.session;
+  const ministryId = str(formData.get("ministryId"), 40);
+  const m = await db.ministry.findFirst({ where: { id: ministryId, churchId: s.churchId }, select: { id: true } });
+  if (!m) return { ok: false, error: "That ministry was not found." };
+
+  const table = await readTable(formData.get("file") as File);
+  if ("error" in table) return { ok: false, error: table.error };
+  if (table.rows.length === 0) return { ok: false, error: "No rows to import under the headings." };
+  const col = mapColumns(table.headers);
+
+  const church = await db.church.findUnique({ where: { id: s.churchId }, select: { name: true, memberPrefix: true, memberSeq: true } });
+  const prefix = church?.memberPrefix || churchInitials(church?.name ?? "Church");
+  let seq = church?.memberSeq ?? 0;
+  let room = (await memberRoom(s.churchId)).left;
+
+  let imported = 0, skipped = 0;
+  const sample: string[] = [];
+  for (const row of table.rows.slice(0, 5000)) {
+    const cell = (i: number) => (i >= 0 ? (row[i] ?? "").trim() : "");
+    let firstName = "", lastName = "";
+    if (col.first >= 0 || col.last >= 0) { firstName = cell(col.first); lastName = cell(col.last); }
+    if (!firstName && col.name >= 0) { const n = splitFullName(cell(col.name)); firstName = n.firstName; lastName = n.lastName; }
+    if (!firstName) { skipped++; continue; }
+    if (room <= 0) { skipped++; continue; }
+
+    const phoneRaw = cell(col.phone);
+    const phone = phoneRaw ? (normalisePhone(phoneRaw) || phoneRaw.slice(0, 30)) : null;
+    const dob = parseDateLoose(cell(col.dob));
+    const birthday = dob ? `${String(dob.getUTCMonth() + 1).padStart(2, "0")}-${String(dob.getUTCDate()).padStart(2, "0")}` : null;
+
+    seq++;
+    const memberId = `${prefix}-${String(seq).padStart(4, "0")}`;
+    try {
+      const person = await db.person.create({ data: { churchId: s.churchId, memberId, firstName, lastName: lastName || firstName, phone, status: "active", dateOfBirth: dob, birthday } });
+      await db.ministryMember.create({ data: { churchId: s.churchId, ministryId: m.id, personId: person.id, ministryOnly: true } });
+      imported++;
+      room--;
+      if (sample.length < 5) sample.push(`${firstName} ${lastName}`.trim());
+    } catch {
+      seq--;
+      skipped++;
+    }
+  }
+  if (imported > 0) {
+    await db.church.update({ where: { id: s.churchId }, data: { memberSeq: seq, memberPrefix: prefix } });
+    await audit(s, "create", "ministry", `Imported ${imported} member${imported === 1 ? "" : "s"} into a ministry from a file`, m.id);
+    revalidatePath("/app/ministries");
+  }
+  return { ok: true, imported, skipped, total: table.rows.length, sample };
 }
