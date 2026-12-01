@@ -25,8 +25,9 @@ export async function saveSchedule(asNew = false): Promise<boolean> {
   if (!path) {
     const { save } = await import("@tauri-apps/plugin-dialog");
     const safe = `${p.serviceName} ${p.serviceDate}`.replace(/[\\/:*?"<>|]+/g, " ").trim() || "Schedule";
-    path = await save({ title: "Save the schedule", defaultPath: `${safe}.whqschedule`, filters: [{ name: "WorshipHQ schedule", extensions: ["whqschedule"] }] });
+    path = await save({ title: "Save the schedule", defaultPath: `${safe}.whqs`, filters: [{ name: "WorshipHQ schedule", extensions: ["whqs"] }] });
     if (!path) return false;
+    if (!/\.whqs$/i.test(path)) path = `${path}.whqs`;
   }
   const file: ScheduleFile = { app: "WorshipHQ Live", version: 1, name: p.serviceName, date: p.serviceDate, startTime: p.startTime, items: p.serviceItems };
   const { invoke } = await import("@tauri-apps/api/core");
@@ -72,8 +73,31 @@ export async function openSchedule(): Promise<void> {
   if (!isDesktop()) return;
   if (!(await keepOrSave("opening another"))) return;
   const { open } = await import("@tauri-apps/plugin-dialog");
-  const picked = await open({ title: "Open a schedule", multiple: false, filters: [{ name: "WorshipHQ schedule", extensions: ["whqschedule", "json"] }] });
+  const picked = await open({
+    title: "Open a schedule", multiple: false,
+    filters: [
+      { name: "Schedules (WorshipHQ or EasyWorship)", extensions: ["whqs", "whqschedule", "ewsx", "json"] },
+      { name: "WorshipHQ schedule", extensions: ["whqs", "whqschedule"] },
+      { name: "EasyWorship 6/7 schedule", extensions: ["ewsx"] },
+    ],
+  });
   if (!picked) return;
+  await openScheduleFile(String(picked), false);
+}
+
+/**
+ * Opens a schedule file: a WorshipHQ schedule, or an EasyWorship 6/7 one (turned into a WorshipHQ schedule).
+ * Also used when a schedule is double-clicked in Windows.
+ */
+export async function openScheduleFile(path: string, askFirst = true): Promise<void> {
+  if (!isDesktop()) return;
+  if (askFirst && !(await keepOrSave("opening another"))) return;
+  if (/\.ewsx$/i.test(path)) { await openEasyWorship(path); return; }
+  if (/\.ews$/i.test(path)) {
+    tell("That is an EasyWorship 2009 schedule. WorshipHQ Live opens EasyWorship 6 and 7 schedules (.ewsx).");
+    return;
+  }
+  const picked = path;
   const { invoke } = await import("@tauri-apps/api/core");
   try {
     const [f] = await invoke<{ name: string; text: string }[]>("read_text_files", { paths: [String(picked)] });
@@ -86,6 +110,31 @@ export async function openSchedule(): Promise<void> {
     useProjectionStore.getState().markScheduleSaved(String(picked));
   } catch (e) {
     tell(`Couldn't open that schedule: ${e instanceof Error ? e.message : e}`);
+  }
+}
+
+/** An EasyWorship schedule becomes a new, unsaved WorshipHQ schedule (the EasyWorship file is never changed). */
+async function openEasyWorship(path: string): Promise<void> {
+  const { invoke } = await import("@tauri-apps/api/core");
+  const { convertEasyWorshipSchedule } = await import("./easyworship-schedule");
+  try {
+    const ews = await invoke<import("./easyworship-schedule").EwsSchedule>("read_easyworship_schedule", { path });
+    const { items, missing } = await convertEasyWorshipSchedule(ews);
+    if (!items.length) { tell("That EasyWorship schedule is empty, or has nothing WorshipHQ Live can show."); return; }
+    const p = useProjectionStore.getState();
+    p.newService();
+    for (const it of items) p.addToService(it);
+    p.setServiceDetails({ serviceName: ews.name || p.serviceName });
+    useProjectionStore.setState({ scheduleFile: null });
+    const left = ews.items.length - items.length;
+    tell(
+      `“${ews.name}” is in your schedule: ${items.length} item${items.length === 1 ? "" : "s"} from EasyWorship.`
+      + (left > 0 ? ` ${left} item${left === 1 ? " was" : "s were"} left out (nothing WorshipHQ Live can show).` : "")
+      + (missing.length ? ` Not found in the schedule or on this computer: ${missing.slice(0, 6).join(", ")}${missing.length > 6 ? "…" : ""}.` : "")
+      + " Press Save to keep it as a WorshipHQ schedule.",
+    );
+  } catch (e) {
+    tell(`Couldn't open that EasyWorship schedule: ${e instanceof Error ? e.message : e}`);
   }
 }
 

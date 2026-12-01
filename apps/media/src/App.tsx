@@ -9,7 +9,7 @@ import { readMidiMap, runRemoteAction, startMidi } from "./lib/remote";
 import { PreviewLive } from "./components/PreviewLive";
 import { useShowStore } from "./stores/show-store";
 import type { MenuAction } from "./components/MenuBar";
-import { guardCloseForSchedule, newSchedule, openSchedule, saveSchedule } from "./lib/schedule-file";
+import { guardCloseForSchedule, newSchedule, openSchedule, openScheduleFile, saveSchedule } from "./lib/schedule-file";
 import { AppHeader, AppSidebar, type Workspace } from "./components/AppShell";
 import { LiveView } from "./components/LiveView";
 import { ServiceView } from "./components/ServiceView";
@@ -243,6 +243,10 @@ export default function App() {
       if (Object.keys(readMidiMap()).length) startMidi();
       off.push(await listen("projection-closed", () => useProjectionStore.getState().markProjectionClosed()));
       off.push(await listen("stage-closed", () => useProjectionStore.getState().markStageClosed()));
+      // A schedule double-clicked in Windows: while the app is open, and the one it was started with.
+      off.push(await listen<string>("open-schedule-file", (e) => openScheduleFile(e.payload)));
+      const started = await invoke<string | null>("take_opened_file").catch(() => null);
+      if (started && !cancelled) openScheduleFile(started);
       // After a reload, find out whether the projector window is still open.
       const open = await invoke<boolean>("projection_is_open").catch(() => false);
       if (!open) useProjectionStore.getState().markProjectionClosed();

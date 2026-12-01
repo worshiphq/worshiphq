@@ -2,6 +2,7 @@ mod bible;
 mod licensing;
 mod stamp;
 mod ewb;
+mod ews_schedule;
 mod extras;
 mod media;
 mod paradox;
@@ -404,6 +405,12 @@ fn find_easyworship() -> Option<String> {
 #[tauri::command]
 async fn import_easyworship(folder: String) -> Result<Vec<extras::ImportedSong>, String> {
     extras::import_easyworship(&folder)
+}
+
+/// Reads an EasyWorship 6/7 schedule (.ewsx): its items in order, their words, and the files it uses.
+#[tauri::command]
+async fn read_easyworship_schedule(path: String) -> Result<ews_schedule::EwsSchedule, String> {
+    ews_schedule::read_schedule(&path, &std::env::temp_dir())
 }
 
 #[tauri::command]
@@ -818,15 +825,36 @@ fn search_bible_text(db_path: String, query: String) -> Result<Vec<bible::Verse>
     bible::search_text(&db_path, &query)
 }
 
+/// A schedule file Windows asked us to open (double-clicked .whqs, or "Open with" on an .ewsx).
+fn schedule_in_args(args: &[String]) -> Option<String> {
+    args.iter().skip(1).find(|a| {
+        let l = a.to_ascii_lowercase();
+        (l.ends_with(".whqs") || l.ends_with(".whqschedule") || l.ends_with(".ewsx")) && std::path::Path::new(a).is_file()
+    }).cloned()
+}
+
+/// The schedule the app was started with, handed over once when the window is ready.
+static OPENED_FILE: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
+
+#[tauri::command]
+fn take_opened_file() -> Option<String> {
+    OPENED_FILE.lock().unwrap().take()
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    *OPENED_FILE.lock().unwrap() = schedule_in_args(&std::env::args().collect::<Vec<_>>());
     tauri::Builder::default()
         // Only one copy of the app: opening it again brings the open window forward (two copies would fight over the projector).
-        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+        .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
             if let Some(w) = app.get_webview_window("main") {
                 let _ = w.unminimize();
                 let _ = w.show();
                 let _ = w.set_focus();
+                // A schedule was double-clicked while the app was open: open it here.
+                if let Some(file) = schedule_in_args(&args) {
+                    let _ = w.emit("open-schedule-file", file);
+                }
             }
         }))
         .plugin(tauri_plugin_shell::init())
@@ -963,6 +991,8 @@ pub fn run() {
             get_alert_state,
             find_easyworship,
             import_easyworship,
+            read_easyworship_schedule,
+            take_opened_file,
             find_import_sources,
             import_openlp,
             easyworship_profile,
