@@ -330,6 +330,7 @@ model Church {
   welfareRates          WelfareRate[]
   welfareDues           WelfareDue[]
   churchDues            ChurchDues[]
+  usageDays             UsageDay[]
   dayBornWeeks          DayBornWeek[]
   paymentRequests       PaymentRequest[]
   supportAccess         SupportAccess[]
@@ -527,6 +528,7 @@ model User {
   name                String
   passwordHash        String?
   sessionVersion      Int                 @default(0) // bumped on password change/reset: signs out every older session
+  usageDays           UsageDay[]
   role                Role                @default(Volunteer)
   customRoleId        String?
   customRole          CustomRole?         @relation(fields: [customRoleId], references: [id])
@@ -3875,4 +3877,23 @@ model MediaTrialMachine {
   machineId String   @id
   churchId  String?
   createdAt DateTime @default(now())
+}
+
+/// SuperAdmin › Usage: one row per person, per day, per part of the app they opened ("login" counts sign-ins).
+/// Written at most once a day per person and part (the browser remembers), so it costs almost nothing.
+model UsageDay {
+  id       String   @id @default(cuid())
+  churchId String
+  church   Church   @relation(fields: [churchId], references: [id], onDelete: Cascade)
+  userId   String
+  user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  day      DateTime @db.Date
+  feature  String
+  device   String?  // "phone" | "computer"
+  count    Int      @default(1)
+  lastAt   DateTime @default(now())
+
+  @@unique([userId, day, feature])
+  @@index([churchId, day])
+  @@index([day])
 }

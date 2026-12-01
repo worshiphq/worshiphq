@@ -5,12 +5,14 @@ import { OutreachClient } from "@/components/admin/outreach-client";
 
 export const metadata = { title: "Outreach" };
 
-export default async function AdminOutreachPage() {
+export default async function AdminOutreachPage({ searchParams }: { searchParams: Promise<{ pick?: string }> }) {
   const sa = await requireSuperAdmin();
   const data = await getOutreachData();
+  // From SuperAdmin › Usage: those churches arrive already ticked.
+  const pick = ((await searchParams).pick ?? "").split(",").filter(Boolean).slice(0, 1000);
   return (
     <AdminShell email={sa.email} isOwner={sa.role === "owner"}>
-      <OutreachClient data={data} />
+      <OutreachClient data={data} preselect={pick} />
     </AdminShell>
   );
 }

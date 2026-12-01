@@ -177,9 +177,11 @@ export const hashPassword = (pw: string) => bcrypt.hash(pw, 10);
 export const verifyPassword = (pw: string, hash: string) => bcrypt.compare(pw, hash);
 
 // ── Session lifecycle ──
-export async function startUserSession(userId: string) {
+export async function startUserSession(userId: string, opts: { signIn?: boolean } = {}) {
   const user = await db.user.findUnique({ where: { id: userId }, select: { sessionVersion: true } });
   await setCookie({ uid: userId, sv: user?.sessionVersion ?? 0 });
+  // SuperAdmin › Usage counts it as a sign-in (not when a password change just re-issues the cookie).
+  if (opts.signIn !== false) await import("@/lib/usage").then((m) => m.recordSignIn(userId)).catch(() => {});
 }
 export async function startDemoSession() {
   await setCookie({ demo: true });

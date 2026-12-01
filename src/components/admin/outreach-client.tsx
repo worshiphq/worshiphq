@@ -48,7 +48,7 @@ const countryOf = (c: OutreachChurch) => c.country?.trim() || "Not set";
 
 type Composer = { mode: OutreachChannel; churches: OutreachChurch[]; template?: string } | null;
 
-export function OutreachClient({ data }: { data: OutreachData }) {
+export function OutreachClient({ data, preselect = [] }: { data: OutreachData; preselect?: string[] }) {
   const router = useRouter();
   const [q, setQ] = useState("");
   const [filter, setFilter] = useState<"all" | "new" | "free" | "paid" | "trialEligible" | "trialActive" | "trialEnded">("all");
@@ -105,6 +105,13 @@ export function OutreachClient({ data }: { data: OutreachData }) {
   const pageRows = rows.slice((cur - 1) * ADMIN_PAGE_SIZE, cur * ADMIN_PAGE_SIZE);
   const pageIds = useMemo(() => pageRows.map((r) => r.id), [pageRows]);
   const { sel, setSel, tick } = useRangeSelect(pageIds);
+  // Churches sent over from SuperAdmin › Usage start ticked (once).
+  const preKey = preselect.join(",");
+  useEffect(() => {
+    if (!preKey) return;
+    const known = new Set(data.churches.map((c) => c.id));
+    setSel(new Set(preKey.split(",").filter((id) => known.has(id))));
+  }, [preKey, data.churches, setSel]);
   const chosen = data.churches.filter((c) => sel.has(c.id));
   const rowIds = new Set(rows.map((r) => r.id));
   const hiddenChosen = chosen.filter((c) => !rowIds.has(c.id)).length;

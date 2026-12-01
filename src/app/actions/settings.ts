@@ -73,7 +73,7 @@ export async function changePassword(formData: FormData) {
     where: { id: session.userId },
     data: { passwordHash: await hashPassword(next), sessionVersion: { increment: 1 } },
   });
-  await startUserSession(session.userId);
+  await startUserSession(session.userId, { signIn: false });
   return { ok: true };
 }
 
@@ -105,7 +105,7 @@ export async function resetPasswordWithOtp(formData: FormData) {
     where: { id: session.userId },
     data: { passwordHash: await hashPassword(next), sessionVersion: { increment: 1 } },
   });
-  await startUserSession(session.userId);
+  await startUserSession(session.userId, { signIn: false });
   return { ok: true };
 }
 

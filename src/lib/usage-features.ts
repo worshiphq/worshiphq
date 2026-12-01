@@ -1,0 +1,60 @@
+/** The parts of the app SuperAdmin › Usage reports on, keyed by the first part of the /app address. */
+export const USAGE_LABELS: Record<string, string> = {
+  login: "Sign-ins",
+  dashboard: "Dashboard",
+  people: "People",
+  attendance: "Attendance",
+  giving: "Giving and tithes",
+  dayborn: "Dayborn",
+  harvest: "Harvest",
+  pledges: "Pledges",
+  levies: "Levies",
+  "service-income": "Service income",
+  welfare: "Welfare and dues",
+  expenses: "Expenses",
+  accounting: "Accounts",
+  budgets: "Budgets",
+  assets: "Assets",
+  vehicles: "Vehicles",
+  payroll: "Payroll",
+  staff: "Staff",
+  "my-pay": "My pay",
+  communications: "SMS and messages",
+  messages: "Messages",
+  reminders: "Reminders",
+  "follow-ups": "Follow-ups",
+  visitors: "Visitors",
+  events: "Events",
+  calendar: "Calendar",
+  birthdays: "Birthdays",
+  departments: "Departments",
+  groups: "Groups",
+  leaders: "Leaders",
+  volunteers: "Volunteers",
+  rosters: "Rosters",
+  bookings: "Bookings",
+  maintenance: "Maintenance",
+  sermons: "Sermons",
+  devotionals: "Devotionals",
+  testimonies: "Testimonies",
+  "prayer-requests": "Prayer requests",
+  counseling: "Counselling",
+  baptisms: "Baptisms",
+  children: "Children",
+  notices: "Notices",
+  directory: "Directory",
+  reports: "Reports",
+  export: "Export",
+  devices: "Check-in devices",
+  "audit-log": "Audit log",
+  settings: "Settings",
+  account: "Account",
+};
+
+/** "/app/giving/tithes" gives "giving", "/app" gives "dashboard". Null for anything not worth counting. */
+export function usageFeatureFromPath(path: string): string | null {
+  const m = /^\/app(?:\/([a-z0-9-]+))?/.exec(path);
+  if (!m) return null;
+  const seg = m[1] ?? "dashboard";
+  return seg in USAGE_LABELS && seg !== "login" ? seg : null;
+}

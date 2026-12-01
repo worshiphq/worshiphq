@@ -29,6 +29,7 @@ import { OverLimitBanner } from "@/components/app/over-limit-banner";
 import { TrialProvider, TrialWelcome, PromoWelcome } from "@/components/app/trial-context";
 import { getTrialAccess } from "@/lib/trials";
 import { NavProgress } from "@/components/app/nav-progress";
+import { UsageBeacon } from "@/components/app/usage-beacon";
 
 export const metadata: Metadata = {
   title: "Dashboard",
@@ -123,6 +124,8 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       labels={labels}
     >
       <NavProgress />
+      {/* SuperAdmin › Usage: which parts this person used today (not support sessions or the demo). */}
+      {!session.isDemo && !session.impersonating && <UsageBeacon userId={session.userId} />}
       <RecycleBinProvider canManage={session.canDelete} initialCount={binCount}>
         <TourProvider>
           <PhoneDefaults country={countryFromName(church?.country)}>
