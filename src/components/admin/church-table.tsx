@@ -343,11 +343,11 @@ export function ChurchTable({ churches, q, total, page, pages, size, params = {}
             <SenderAddonControl church={c} fb={fb} />
 
             <div className="mt-3 flex flex-wrap items-center gap-1.5 border-t border-white/5 pt-3">
-              {c.smsSenderId && c.smsSenderIdStatus === "pending" && (
+              {c.smsSenderId && (c.smsSenderIdStatus === "pending" || c.smsSenderIdStatus === "submitted") && (
                 <>
-                  <button type="button" onClick={() => markInProcess(c)} className="rounded-md bg-sky-500/15 px-2 py-1 text-xs text-sky-300 hover:bg-sky-500/25">
+                  {c.smsSenderIdStatus === "pending" && <button type="button" onClick={() => markInProcess(c)} className="rounded-md bg-sky-500/15 px-2 py-1 text-xs text-sky-300 hover:bg-sky-500/25">
                     Mark in process
-                  </button>
+                  </button>}
                   {(["hubtel", "nalo"] as const).map((carrier) => (
                     <button
                       key={carrier}
@@ -551,11 +551,11 @@ export function ChurchTable({ churches, q, total, page, pages, size, params = {}
                 </td>
                 <td className="px-4 py-3">
                   <div className="flex flex-wrap items-center justify-end gap-1">
-                    {c.smsSenderId && c.smsSenderIdStatus === "pending" && (
+                    {c.smsSenderId && (c.smsSenderIdStatus === "pending" || c.smsSenderIdStatus === "submitted") && (
                       <>
-                        <button type="button" onClick={() => markInProcess(c)} className="rounded-md bg-sky-500/15 px-2 py-1 text-xs text-sky-300 hover:bg-sky-500/25">
+                        {c.smsSenderIdStatus === "pending" && <button type="button" onClick={() => markInProcess(c)} className="rounded-md bg-sky-500/15 px-2 py-1 text-xs text-sky-300 hover:bg-sky-500/25">
                           Mark in process
-                        </button>
+                        </button>}
                         {(["hubtel", "nalo"] as const).map((carrier) => (
                           <button
                             key={carrier}
