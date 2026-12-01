@@ -79,6 +79,13 @@ export async function createPerson(formData: FormData) {
     },
   });
 
+  // Added from a ministry workspace: link the new person to that ministry too (they stay on the main roll).
+  const ministryId = String(formData.get("ministryId") ?? "").trim().slice(0, 40);
+  if (ministryId) {
+    const m = await db.ministry.findFirst({ where: { id: ministryId, churchId: session.churchId }, select: { id: true } }).catch(() => null);
+    if (m) await db.ministryMember.create({ data: { churchId: session.churchId, ministryId: m.id, personId: person.id, ministryOnly: false } }).catch(() => {});
+  }
+
   await saveMemberCategoryChoices(session.churchId, person.id, formData);
   invalidateMemberLock(session.churchId);
   // Keep the church's face, palm and fingerprint devices in step (never throws).

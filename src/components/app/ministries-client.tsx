@@ -2,7 +2,8 @@
 
 import { useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { Archive, ArchiveRestore, Church, FileSpreadsheet, Loader2, Pencil, Plus, Search, Trash2, Upload, UserPlus, Users } from "lucide-react";
+import Link from "@/components/ui/app-link";
+import { Archive, ArchiveRestore, ArrowRight, Church, FileSpreadsheet, Loader2, Pencil, Plus, Search, Trash2, Upload, UserPlus, Users } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input, Label } from "@/components/ui/input";
@@ -62,7 +63,8 @@ export function MinistriesClient({ ministries, max, canManage }: { ministries: M
                 <span className="flex shrink-0 items-center gap-1 rounded-full bg-surface-2 px-2.5 py-1 text-xs text-ink-muted"><Users className="size-3.5" /> {m.members}</span>
               </div>
               <div className="mt-auto flex flex-wrap gap-2">
-                <Button type="button" variant="secondary" size="sm" onClick={() => setManaging(m)}><Users /> Members</Button>
+                <Link href={`/app/ministries/${m.id}`} className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-b from-primary-bright to-primary px-3.5 py-2 text-sm font-semibold text-white shadow-[0_8px_30px_-8px_rgba(13,148,136,0.5)] hover:-translate-y-0.5">Open <ArrowRight className="size-4" /></Link>
+                <Button type="button" variant="secondary" size="sm" onClick={() => setManaging(m)}><Users /> Quick add</Button>
                 {canManage && <Button type="button" variant="ghost" size="sm" onClick={() => setEditing(m)}><Pencil /> Edit</Button>}
                 {canManage && <Button type="button" variant="ghost" size="sm" disabled={busy} onClick={() => archive(m, true)}><Archive /> Archive</Button>}
               </div>

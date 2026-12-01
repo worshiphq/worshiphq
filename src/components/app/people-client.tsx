@@ -75,9 +75,9 @@ type Dept = { id: string; name: string };
 type Adult = { id: string; firstName: string; lastName: string };
 
 export function PeopleClient({
-  people, total: initialTotal, stats, canWrite, canDelete = false, departments, groups = [], formFields, adults, categories = [], leaderTitles = [], initialQuery = "", youth = null, idCardsLocked = false,
+  people, total: initialTotal, stats, canWrite, canDelete = false, departments, groups = [], formFields, adults, categories = [], leaderTitles = [], initialQuery = "", youth = null, idCardsLocked = false, ministryId,
 }: {
-  people: PersonListRow[]; total: number; stats: AllStats; canWrite: boolean; canDelete?: boolean; departments: Dept[]; groups?: { id: string; name: string }[]; formFields: FormField[]; adults?: Adult[]; categories?: FormCategory[]; leaderTitles?: string[]; initialQuery?: string; youth?: { label: string; min: number; max: number } | null; idCardsLocked?: boolean;
+  people: PersonListRow[]; total: number; stats: AllStats; canWrite: boolean; canDelete?: boolean; departments: Dept[]; groups?: { id: string; name: string }[]; formFields: FormField[]; adults?: Adult[]; categories?: FormCategory[]; leaderTitles?: string[]; initialQuery?: string; youth?: { label: string; min: number; max: number } | null; idCardsLocked?: boolean; ministryId?: string;
 }) {
   const [ageTab, setAgeTab] = useState<AgeTab>("adult");
   const [query, setQuery] = useState(initialQuery);
@@ -120,7 +120,7 @@ export function PeopleClient({
   const currentQuery = () => ({
     tab: ageTab, q: debounced, status: segment, department: deptFilter, groupId: groupFilter, engagement: engFilter,
     categoryOptionId: catFilter, youth: isAdultTab && youth && youthOnly ? { min: youth.min, max: youth.max } : null, sort: sortBy,
-    locked: lockedOnly,
+    locked: lockedOnly, ministryId,
   });
   async function selectAllMatching() {
     setSelectingAll(true);
@@ -175,6 +175,7 @@ export function PeopleClient({
       youth: isAdultTab && youth && youthOnly ? { min: youth.min, max: youth.max } : null,
       sort: sortBy,
       locked: lockedOnly,
+      ministryId,
       page,
     })
       .then((res) => {
@@ -608,6 +609,7 @@ export function PeopleClient({
           categories={categories}
           leaderTitles={leaderTitles}
           ageTab={ageTab}
+          ministryId={ministryId}
           onClose={() => { setCreating(false); setEditing(null); }}
         />
       )}
@@ -918,9 +920,9 @@ function buildDefaults(fields: FormField[], person: PersonRow): MemberDefaults {
 type AddResult = { ok: boolean; personId?: string; name?: string; error?: string } | null;
 
 function PersonForm({
-  person, departments, groups = [], formFields, adults, categories = [], leaderTitles = [], ageTab, onClose,
+  person, departments, groups = [], formFields, adults, categories = [], leaderTitles = [], ageTab, ministryId, onClose,
 }: {
-  person: PersonRow | null; departments: Dept[]; groups?: { id: string; name: string }[]; formFields: FormField[]; adults?: Adult[]; categories?: FormCategory[]; leaderTitles?: string[]; ageTab: AgeTab; onClose: () => void;
+  person: PersonRow | null; departments: Dept[]; groups?: { id: string; name: string }[]; formFields: FormField[]; adults?: Adult[]; categories?: FormCategory[]; leaderTitles?: string[]; ageTab: AgeTab; ministryId?: string; onClose: () => void;
 }) {
   const isEdit = !!person;
   const currentTitle = person?.leaderTitle ?? "";
@@ -990,6 +992,7 @@ function PersonForm({
         <form action={formAction} className="space-y-5">
           {isEdit && <input type="hidden" name="id" value={person!.id} />}
           {isYouth && !isEdit && <input type="hidden" name="ageGroup" value={personAge} />}
+          {!isEdit && ministryId && <input type="hidden" name="ministryId" value={ministryId} />}
 
           {/* Full form fields - same as adults: photo, biometric fields, all profile fields */}
           <MemberFormFields fields={formFields} departments={departments} defaults={defaults} />

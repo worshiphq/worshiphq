@@ -5,7 +5,7 @@ import { db } from "@/lib/db";
 import { getSession } from "@/lib/auth";
 import { canManage, hasSection } from "@/lib/permissions";
 import { planHasFeature } from "@/lib/plan-gate";
-import { getChurchPlan } from "@/lib/plan-gate-server";
+import { getChurchPlan, churchHasFeature } from "@/lib/plan-gate-server";
 import { getPlatformConfig } from "@/lib/data/platform-config";
 import { audit } from "@/lib/audit";
 import { nextMemberId, churchInitials } from "@/lib/members/helpers";
@@ -233,4 +233,33 @@ export async function importMinistryMembers(formData: FormData): Promise<Ministr
     revalidatePath("/app/ministries");
   }
   return { ok: true, imported, skipped, total: table.rows.length, sample };
+}
+
+export type MinistrySmsResult = { ok: true; sent: number; recipients: number; noPhone: number; cost: number; balance: number } | { ok: false; error: string };
+
+/** Bulk SMS to a ministry's members (the church's own members, its own credits). */
+export async function sendMinistrySms(ministryId: string, message: string): Promise<MinistrySmsResult> {
+  const a = await actor();
+  if ("error" in a) return { ok: false, error: a.error! };
+  const s = a.session;
+  const m = await db.ministry.findFirst({ where: { id: str(ministryId, 40), churchId: s.churchId }, select: { id: true, name: true } });
+  if (!m) return { ok: false, error: "That ministry was not found." };
+  const text = String(message ?? "").trim();
+  if (!text) return { ok: false, error: "Type a message first." };
+  if (text.length > 800) return { ok: false, error: "That message is too long." };
+  if (!(await churchHasFeature(s.churchId, "sms"))) return { ok: false, error: "SMS is part of a higher plan." };
+
+  const links = await db.ministryMember.findMany({ where: { churchId: s.churchId, ministryId: m.id }, select: { person: { select: { phone: true } } } });
+  const phones = [...new Set(links.map((l) => l.person.phone).filter((p): p is string => !!p && p.trim().length >= 7))];
+  const noPhone = links.length - phones.length;
+  if (phones.length === 0) return { ok: false, error: "None of this ministry's members have a phone number saved." };
+
+  const { sendChurchSms } = await import("@/lib/sms/credits");
+  const res = await sendChurchSms(s.churchId, phones, text, { note: `Ministry: ${m.name}` });
+  await audit(s, "create", "ministry", `Sent an SMS to ${phones.length} ministry member${phones.length === 1 ? "" : "s"}`, m.id);
+  if (!res.ok) {
+    if (res.insufficient) return { ok: false, error: `Not enough SMS credits to text ${phones.length} ${phones.length === 1 ? "person" : "people"}. You have ${res.balance}.` };
+    return { ok: false, error: "The text could not be sent. Please try again." };
+  }
+  return { ok: true, sent: res.sent, recipients: phones.length, noPhone, cost: res.cost, balance: res.balance };
 }

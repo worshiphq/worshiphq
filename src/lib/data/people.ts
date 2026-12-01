@@ -221,6 +221,8 @@ export interface PeopleQuery {
   sort?: "name-az" | "name-za" | "newest" | "oldest";
   /** Only people locked by the plan's member limit. */
   locked?: boolean;
+  /** Only members of this ministry (the ministry workspace reuses the People list, scoped). */
+  ministryId?: string;
   page?: number;
 }
 
@@ -264,6 +266,7 @@ async function peopleWhere(churchId: string, q: PeopleQuery) {
     }
   }
   if (q.groupId) and.push({ groups: { some: { id: q.groupId } } });
+  if (q.ministryId) and.push({ ministryLinks: { some: { ministryId: q.ministryId } } });
   if (q.locked) and.push({ id: { in: [...(await lockedSet(churchId))] } });
   if (q.categoryOptionId) and.push({ categoryOptions: { some: { id: q.categoryOptionId } } });
 
