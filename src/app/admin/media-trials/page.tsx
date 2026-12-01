@@ -75,16 +75,32 @@ export default async function LiveAdminPage({ searchParams }: { searchParams: Pr
     db.mediaTrialMachine.findMany({ orderBy: { createdAt: "desc" }, take: 200 }),
     listProfiles().catch(() => []),
     // Computers signed in to WorshipHQ Live, newest activity first (during the free period this is who is using it).
-    db.mediaDevice.findMany({ orderBy: { lastSeenAt: "desc" }, take: 300, select: { churchId: true, name: true, lastSeenAt: true } }),
+    db.mediaDevice.findMany({ orderBy: { lastSeenAt: "desc" }, take: 300, select: { churchId: true, name: true, lastSeenAt: true, appVersion: true } }),
     import("@/lib/data/platform-config").then((m) => m.getPlatformConfig()),
   ]);
   const usage = new Map<string, { computers: string[]; last: Date }>();
+  const versions = new Map<string, number>();
   for (const d of inUse) {
     const u = usage.get(d.churchId) ?? { computers: [], last: d.lastSeenAt };
-    u.computers.push(d.name);
+    u.computers.push(d.appVersion ? `${d.name} (${d.appVersion})` : d.name);
     if (d.lastSeenAt > u.last) u.last = d.lastSeenAt;
     usage.set(d.churchId, u);
+    const v = d.appVersion ?? "Not known yet";
+    versions.set(v, (versions.get(v) ?? 0) + 1);
   }
+  const byVersion = [...versions.entries()].sort((a, b) => b[0].localeCompare(a[0], undefined, { numeric: true }));
+
+  // Installers handed out: the website download and automatic updates.
+  const day = 24 * 60 * 60 * 1000;
+  const [dlTotals, dl7, dl30, dlToday, updByVersion] = await Promise.all([
+    db.mediaDownload.groupBy({ by: ["kind"], _count: { _all: true } }),
+    db.mediaDownload.groupBy({ by: ["kind"], where: { at: { gte: new Date(now.getTime() - 7 * day) } }, _count: { _all: true } }),
+    db.mediaDownload.groupBy({ by: ["kind"], where: { at: { gte: new Date(now.getTime() - 30 * day) } }, _count: { _all: true } }),
+    db.mediaDownload.groupBy({ by: ["kind"], where: { at: { gte: new Date(new Date(now).setHours(0, 0, 0, 0)) } }, _count: { _all: true } }),
+    db.mediaDownload.groupBy({ by: ["version"], where: { kind: "update" }, _count: { _all: true } }),
+  ]).catch(() => [[], [], [], [], []] as const);
+  const cnt = (rows: readonly { kind: string; _count: { _all: number } }[], kind: string) => rows.find((r) => r.kind === kind)?._count._all ?? 0;
+  const updates = [...updByVersion].sort((a, b) => b.version.localeCompare(a.version, undefined, { numeric: true }));
   const { liveFreeForAll, windowEnd } = await import("@/lib/promotions");
   const freeAll = liveFreeForAll(config.promotions);
   const freeEnd = windowEnd(config.promotions.mediaFree);
@@ -107,6 +123,37 @@ export default async function LiveAdminPage({ searchParams }: { searchParams: Pr
             <li>{freeAll && freeEnd ? `Free for every church until ${fmtDay(freeEnd)}. Signing in during this time uses up no free trial.` : "Not free for everyone: new computers get one free trial, then churches buy it."}</li>
             <li>{config.promotions.maxIncludesLive ? "Max churches have it included while their plan is active." : "Max does not include it (switched off in Promotions)."}</li>
           </ul>
+        </section>
+
+        <section className="mt-6 rounded-2xl border border-white/10 bg-white/[0.03] p-6">
+          <h2 className="font-semibold">Downloads</h2>
+          <p className="mt-1 text-sm text-white/50">Installers handed out since counting began on 1 Dec 2026. An update that is retried counts again.</p>
+          <table className="mt-3 w-full text-sm">
+            <thead className="text-left text-white/50"><tr><th className="py-1.5 pr-3" /><th className="py-1.5 pr-3">Today</th><th className="py-1.5 pr-3">7 days</th><th className="py-1.5 pr-3">30 days</th><th className="py-1.5">All</th></tr></thead>
+            <tbody>
+              {([["website", "From the website"], ["update", "Automatic updates"]] as const).map(([k, label]) => (
+                <tr key={k} className="border-t border-white/5">
+                  <td className="py-1.5 pr-3">{label}</td>
+                  <td className="py-1.5 pr-3 text-white/70">{cnt(dlToday, k)}</td>
+                  <td className="py-1.5 pr-3 text-white/70">{cnt(dl7, k)}</td>
+                  <td className="py-1.5 pr-3 text-white/70">{cnt(dl30, k)}</td>
+                  <td className="py-1.5 font-semibold">{cnt(dlTotals, k)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {updates.length > 0 && (
+            <p className="mt-3 text-sm text-white/60">Updates by version: {updates.map((u) => `${u.version} × ${u._count._all}`).join(" · ")}</p>
+          )}
+          <h3 className="mt-5 text-sm font-semibold">Versions on signed-in computers</h3>
+          {byVersion.length === 0 ? <p className="mt-1 text-sm text-white/40">No computers yet.</p> : (
+            <div className="mt-2 flex flex-wrap gap-2">
+              {byVersion.map(([v, n]) => (
+                <span key={v} className="rounded-lg border border-white/10 bg-white/5 px-3 py-1 text-sm"><b>{v}</b> <span className="text-white/60">· {n} {n === 1 ? "computer" : "computers"}</span></span>
+              ))}
+            </div>
+          )}
+          <p className="mt-2 text-xs text-white/40">A computer shows its version the next time it looks for updates (when the app opens, then every 6 hours).</p>
         </section>
 
         <section className="mt-6 rounded-2xl border border-white/10 bg-white/[0.03] p-6">

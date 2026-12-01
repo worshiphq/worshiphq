@@ -1610,11 +1610,22 @@ model MediaDevice {
   deviceId   String   // hash of the computer's hardware id
   name       String
   userId     String?
+  appVersion String?  // the WorshipHQ Live version it last asked for updates with
   lastSeenAt DateTime @default(now())
   createdAt  DateTime @default(now())
 
   @@unique([churchId, deviceId])
   @@index([churchId])
+}
+
+/// A WorshipHQ Live installer handed out: from the website download, or as an automatic update.
+model MediaDownload {
+  id      String   @id @default(cuid())
+  kind    String   // "website" | "update"
+  version String
+  at      DateTime @default(now())
+
+  @@index([at])
 }
 
 /**
