@@ -331,6 +331,9 @@ model Church {
   welfareDues           WelfareDue[]
   churchDues            ChurchDues[]
   usageDays             UsageDay[]
+  memberNotes           MemberNote[]
+  /// Max › Member score: { weights: { attendance, punctuality, tithe, thanksgiving, notes }, graceMinutes }
+  scoreSettings         Json?
   dayBornWeeks          DayBornWeek[]
   paymentRequests       PaymentRequest[]
   supportAccess         SupportAccess[]
@@ -683,6 +686,7 @@ model Person {
   visitor                 Visitor?                 @relation("VisitorPerson")
   invitedVisitors         Visitor[]                @relation("VisitorInvitedBy")
   staff                   StaffMember?
+  memberNotes             MemberNote[]
 
   assetsHeld     Asset[]         @relation("AssetCustodian")
   assetCheckouts AssetCheckout[]
@@ -3084,6 +3088,14 @@ model StaffMember {
   emergencyPhone    String?
   emergencyRelation String?
   notes             String?
+  /// Retirement and contract reminders (Max): the date of birth sets the retirement date (PayrollSettings.retireAge).
+  dateOfBirth        DateTime?
+  /// An agreed later retirement date (an extension). Wins over the date of birth.
+  retireOn           DateTime?
+  /// When a fixed-term contract ends (not the same as endDate, which is the day they actually left).
+  contractEndsOn     DateTime?
+  retireAlertedFor   String? // "YYYY-MM" of the last monthly retirement reminder
+  contractAlertedFor String? // "YYYY-MM" or "YYYY-MM-week" of the last contract reminder
   createdAt         DateTime          @default(now())
   updatedAt         DateTime          @updatedAt
   pay               StaffPayProfile?
@@ -3257,6 +3269,10 @@ model PayrollSettings {
   selfClockOn        Boolean  @default(false) // staff may clock in and out themselves from My pay
   remindersOn        Boolean  @default(true) // remind payroll managers about SSNIT and PAYE due dates
   budgetLinkOn       Boolean  @default(false) // post payroll cost to department budgets (budget leaders then see department totals)
+  retireAge          Int      @default(60) // retirement reminders: the age staff retire at
+  retireNoticeMonths Int      @default(6)  // start reminding this many months before, once a month
+  contractNoticeDays Int      @default(60) // start reminding this many days before a contract ends
+  staffAlertsOn      Boolean  @default(true)
   bonusTaxMode       String   @default("normal") // normal | ghana (flat rate up to a share of annual basic)
   bonusRatePct       Decimal  @default(5) @db.Decimal(6, 3)
   bonusCapPct        Decimal  @default(15) @db.Decimal(6, 3)
@@ -3896,4 +3912,22 @@ model UsageDay {
   @@unique([userId, day, feature])
   @@index([churchId, day])
   @@index([day])
+}
+
+/// Max › Member score: something good an admin noticed (serving, helping, faithfulness). Points feed the score.
+model MemberNote {
+  id         String   @id @default(cuid())
+  churchId   String
+  church     Church   @relation(fields: [churchId], references: [id], onDelete: Cascade)
+  personId   String
+  person     Person   @relation(fields: [personId], references: [id], onDelete: Cascade)
+  authorId   String?
+  authorName String
+  kind       String   @default("serving") // serving | helping | faithful | other
+  text       String
+  points     Int      @default(1) // 1 to 5
+  createdAt  DateTime @default(now())
+
+  @@index([churchId, personId])
+  @@index([churchId, createdAt])
 }

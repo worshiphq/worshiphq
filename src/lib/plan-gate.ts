@@ -129,6 +129,8 @@ const MAX_ADDS = [
   "custom-labels",
   // More dues besides welfare (Building levy, Youth dues...), each with its own rate, payers and balance.
   "custom-dues",
+  // A 0-100 score per member (attendance, coming early, tithes, thanksgiving, appreciation notes) so pastors can appreciate people.
+  "member-score",
 ];
 
 const STARTER_FEATURES = [...FREE_FEATURES, ...STARTER_ADDS];
@@ -200,6 +202,7 @@ export const FEATURE_LABELS: Record<string, string> = {
   vehicles: "Vehicles and transport", maintenance: "Maintenance requests",
   "custom-labels": "Your own names for menu items",
   "custom-dues": "More dues besides welfare (building levy, youth dues...)",
+  "member-score": "Member score (attendance, coming early, giving, serving)",
   baptisms: "Baptisms & certificates", "linked-churches": "Linked churches (branches, partner churches, teens chapel)",
 };
 
@@ -207,7 +210,7 @@ export const FEATURE_LABELS: Record<string, string> = {
  * Features added after plans were first saved in the editor. A saved plan that has never seen one of these follows the
  * built-in tier for it, so a new feature never silently lands on no plan at all. Add a feature here when it is added to a tier.
  */
-export const FEATURES_ADDED_LATER = ["custom-dues", "custom-labels", "baptisms", "linked-churches", "biometric-devices", "poster-maker", "white-label-posters", "sms-audit", "birthday-automations", "custom-messages", "member-categories", "service-times", "online-payments", "levies", "service-income", "payroll", "vehicles", "maintenance"];
+export const FEATURES_ADDED_LATER = ["member-score", "custom-dues", "custom-labels", "baptisms", "linked-churches", "biometric-devices", "poster-maker", "white-label-posters", "sms-audit", "birthday-automations", "custom-messages", "member-categories", "service-times", "online-payments", "levies", "service-income", "payroll", "vehicles", "maintenance"];
 
 /** Permission section keys whose plan feature has a different name. */
 const SECTION_FEATURE_MAP: Record<string, string> = {
@@ -246,6 +249,7 @@ const ROUTE_FEATURE_MAP: Record<string, string> = {
   "/app/bookings": "bookings",
   "/app/welfare": "welfare",
   "/app/counseling": "counseling",
+  "/app/member-score": "member-score",
   "/app/accounting": "accounting",
   "/app/budgets": "budgets",
   "/app/expenses": "expenses",

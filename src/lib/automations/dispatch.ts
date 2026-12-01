@@ -85,6 +85,7 @@ export async function runDailyAutomations(now = new Date(), precise = false, sen
   summary.absence = await safe("absence", () => runAbsenceCheck(now, ignoreHour, smsDeadline));
   summary.followUpDigest = await safe("followUpDigest", () => runFollowUpDigest(now, ignoreHour, smsDeadline));
   summary.assetAlerts = await safe("assetAlerts", () => runAssetAlerts(now, ignoreHour, smsDeadline));
+  summary.staffAlerts = await safe("staffAlerts", () => import("@/lib/staff-alerts").then((m) => m.runStaffAlerts(now, ignoreHour, smsDeadline)));
   summary.weeklyBriefing = await safe("weeklyBriefing", () => runWeeklyBriefing(now, ignoreHour, smsDeadline));
 
   // 3) Welcome / we-miss-you / thank-you / anniversary / visitor follow-up texts.

@@ -133,4 +133,28 @@ export const payroll: DocArticle[] = [
       { p: "In **My pay** they see their payslips (amounts hidden until they tap), what they have earned this year, their leave balances and requests, and can clock in and out if your church allows it." },
     ],
   },
+  {
+    slug: "retirement-contracts",
+    section: "payroll",
+    title: "Retirement and contract reminders",
+    summary: "WorshipHQ reminds you months before a staff member retires and before a contract ends.",
+    feature: "payroll",
+    appPath: "/app/staff",
+    body: [
+      { steps: [
+        "Open a staff member and choose **Edit**.",
+        "Under **Retirement and contract**, enter their **Date of birth**. Their retirement date is worked out from your retirement age.",
+        "For fixed-term staff, enter the date the **Contract ends on**.",
+        "If the church agrees they will work longer, enter the new date in **Retirement extended to**. The reminders move to the new date.",
+      ] },
+      { p: "The **Staff** page shows **Retirements and contracts** for the next 12 months, soonest first." },
+      { h: "Reminders" },
+      { list: [
+        "An email once a month, starting 6 months before someone retires.",
+        "An email once a month, starting 60 days before a contract ends, and one more in its last week.",
+        "They go to the Main Admin, Admins, Pastors and anyone with payroll access.",
+      ] },
+      { p: "Choose **Reminder settings** on the Staff page to change the retirement age (60 unless you change it), how early reminders start, or to switch them off." },
+    ],
+  },
 ];

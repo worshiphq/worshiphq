@@ -16,11 +16,12 @@ import { DocumentsCard, type DocView } from "./documents-card";
 import { BusyButton } from "./busy-button";
 import { Initials, ghs, fmtDay, field } from "./ui";
 import { cn } from "@/lib/utils";
+import { inWords } from "@/lib/staff-retirement";
 
 const TYPE_LABEL = Object.fromEntries(EMPLOYMENT_TYPES.map((t) => [t.value, t.label]));
 
 export interface StaffProfileProps {
-  staff: StaffFormValues & { id: string; staffNo: string | null; status: string; endDate: string | null; endReason: string | null; departmentName: string | null; reportsToName: string | null; photoUrl: string | null; memberName: string | null; createdAt: string };
+  staff: StaffFormValues & { id: string; staffNo: string | null; status: string; endDate: string | null; endReason: string | null; departmentName: string | null; reportsToName: string | null; photoUrl: string | null; memberName: string | null; createdAt: string; retiresOn: string | null };
   login: { linked: boolean; name: string | null; portalOnly: boolean; pending: boolean } | null;
   canEditStaff: boolean;
   payroll: "view" | "manage" | null;
@@ -107,6 +108,8 @@ export function StaffProfileClient(p: StaffProfileProps) {
               {s.phone && <div className="flex items-center gap-2"><Phone className="size-4 text-ink-faint" /><a href={`tel:${s.phone}`} className="hover:text-primary">{s.phone}</a></div>}
               {s.email && <div className="flex items-center gap-2 break-all"><Mail className="size-4 shrink-0 text-ink-faint" />{s.email}</div>}
               <div className="flex items-center gap-2"><CalendarDays className="size-4 text-ink-faint" />{s.startDate ? `Started ${fmtDay(s.startDate)}` : "Start date not set"}</div>
+              {s.retiresOn && <div className="flex items-center gap-2"><CalendarDays className="size-4 text-ink-faint" />Retires {fmtDay(s.retiresOn)} ({inWords(new Date(s.retiresOn))}){s.retireOn ? ", extended" : ""}</div>}
+              {s.contractEndsOn && <div className="flex items-center gap-2"><CalendarDays className="size-4 text-ink-faint" />Contract ends {fmtDay(s.contractEndsOn)} ({inWords(new Date(s.contractEndsOn))})</div>}
               <div className="flex items-center gap-2"><UserRound className="size-4 text-ink-faint" />{TYPE_LABEL[s.employmentType ?? "full_time"]}{s.reportsToName ? `, reports to ${s.reportsToName}` : ""}</div>
               {s.memberName && <div className="text-xs text-ink-faint">Linked to the member record of {s.memberName}</div>}
             </dl>

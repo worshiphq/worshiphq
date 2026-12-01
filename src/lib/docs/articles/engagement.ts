@@ -302,4 +302,33 @@ export const engagement: DocArticle[] = [
       { note: "Counselling notes are confidential. Only give access to people who should see them (see **Team members and roles**)." },
     ],
   },
+  {
+    slug: "member-score",
+    section: "engagement",
+    title: "Member score",
+    summary: "A score from 0 to 100 for each member, so you can appreciate the faithful and visit those drifting away.",
+    feature: "member-score",
+    appPath: "/app/member-score",
+    body: [
+      { p: "Go to **Member score**. Every active adult member gets a score from 0 to 100 for the last 3, 6 or 12 months, and a label: **Faithful** (80 and above), **Steady** (50 to 79) or **Needs care** (below 50)." },
+      { h: "What makes up the score" },
+      { list: [
+        "**Coming to church**: services they attended out of the services held.",
+        "**Coming early**: check-ins at or before the service start time. Only check-ins with a time count (QR, self check-in and the devices at the door), and only when the service has a start time in **Service times**.",
+        "**Tithes**: the months a tithe was recorded in their name.",
+        "**Thanksgiving and offerings**: the months a thanksgiving, offering or other gift was recorded in their name.",
+        "**Serving and helping**: appreciation notes your team adds.",
+      ] },
+      { p: "Amounts are never shown. Giving counts the months someone gave, not how much. A part your church does not record is left out, so nobody is marked down for it. Someone who joined recently is measured from the day they joined." },
+      { h: "Add an appreciation note" },
+      { steps: [
+        "Choose **Notes** beside the member.",
+        "Pick what it is for (**Serving**, **Helping someone**, **Faithfulness** or **Something else**) and give it 1 to 5 points.",
+        "Write what they did and choose **Add note**. The score updates straight away.",
+      ] },
+      { h: "Change how it is worked out" },
+      { p: "The Main Admin or an Admin can choose **How it is worked out** to give each part a weight, and set the **grace minutes** for coming early." },
+      { note: "The Member score shows giving patterns, so it follows the **Giving** permission. Only give it to people who should see it (see **Team members and roles**). Members never see their own score. Max plan." },
+    ],
+  },
 ];

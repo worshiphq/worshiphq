@@ -39,13 +39,14 @@ export async function saveStaff(fd: FormData): Promise<ActionResult & { id?: str
     let email = opt(fd, "email", 120);
     let emergencyName = opt(fd, "emergencyName", 80);
     let emergencyPhone = opt(fd, "emergencyPhone", 30);
+    let dateOfBirth = dateOrNull(str(fd, "dateOfBirth"));
     const emergencyRelation = opt(fd, "emergencyRelation", 40);
 
     if (personId) {
       const person = await db.person.findFirst({
         where: { id: personId, churchId: s.churchId },
-        select: { id: true, firstName: true, lastName: true, phone: true, email: true, emergencyName: true, emergencyPhone: true },
-      }).catch(() => null) as { id: string; firstName: string; lastName: string; phone: string | null; email: string | null; emergencyName?: string | null; emergencyPhone?: string | null } | null;
+        select: { id: true, firstName: true, lastName: true, phone: true, email: true, emergencyName: true, emergencyPhone: true, dateOfBirth: true },
+      }).catch(() => null) as { id: string; firstName: string; lastName: string; phone: string | null; email: string | null; emergencyName?: string | null; emergencyPhone?: string | null; dateOfBirth?: Date | null } | null;
       if (!person) return { ok: false, error: "That member was not found." };
       const taken = await db.staffMember.findFirst({ where: { personId, churchId: s.churchId, ...(id ? { id: { not: id } } : {}) }, select: { id: true } });
       if (taken) return { ok: false, error: "That person already has a staff record." };
@@ -55,6 +56,7 @@ export async function saveStaff(fd: FormData): Promise<ActionResult & { id?: str
       email ||= person.email;
       emergencyName ||= person.emergencyName ?? null;
       emergencyPhone ||= person.emergencyPhone ?? null;
+      dateOfBirth ||= person.dateOfBirth ?? null;
     } else personId = null;
     if (!firstName || !lastName) return { ok: false, error: "Add their first and last name." };
     if (phone) phone = normalisePhone(phone) || phone;
@@ -70,6 +72,7 @@ export async function saveStaff(fd: FormData): Promise<ActionResult & { id?: str
       personId, firstName, lastName, otherNames: opt(fd, "otherNames", 60), phone, email,
       jobTitle: opt(fd, "jobTitle", 80), departmentId, employmentType, startDate: dateOrNull(str(fd, "startDate")),
       reportsToUserId, emergencyName, emergencyPhone, emergencyRelation, notes: opt(fd, "notes", 1000),
+      dateOfBirth, retireOn: dateOrNull(str(fd, "retireOn")), contractEndsOn: dateOrNull(str(fd, "contractEndsOn")),
     };
 
     let staffId: string;
@@ -235,3 +238,25 @@ export async function deleteStaffDocument(id: string): Promise<ActionResult> {
   return { ok: true, message: "Document removed" };
 }
 
+
+/** Retirement and contract reminders: the retirement age, how early to start, and on or off. */
+export async function saveStaffAlertSettings(input: { retireAge: number; retireNoticeMonths: number; contractNoticeDays: number; on: boolean }): Promise<ActionResult> {
+  const a = await staffActor("manage");
+  if (!a.ok) return a;
+  const s = a.session;
+  try {
+    const retireAge = Math.round(Number(input.retireAge));
+    const retireNoticeMonths = Math.round(Number(input.retireNoticeMonths));
+    const contractNoticeDays = Math.round(Number(input.contractNoticeDays));
+    if (!(retireAge >= 40 && retireAge <= 90)) return { ok: false, error: "Retirement age should be between 40 and 90." };
+    if (!(retireNoticeMonths >= 1 && retireNoticeMonths <= 24)) return { ok: false, error: "Start reminding between 1 and 24 months before." };
+    if (!(contractNoticeDays >= 7 && contractNoticeDays <= 365)) return { ok: false, error: "Contract reminders can start 7 to 365 days before." };
+    await ensureSettings(db, s.churchId);
+    await db.payrollSettings.update({ where: { churchId: s.churchId }, data: { retireAge, retireNoticeMonths, contractNoticeDays, staffAlertsOn: !!input.on } });
+    await audit(s, "update", "staff", `Retirement and contract reminders: age ${retireAge}, ${retireNoticeMonths} months, contracts ${contractNoticeDays} days, ${input.on ? "on" : "off"}`);
+    revalidatePath("/app/staff");
+    return { ok: true, message: "Reminder settings saved" };
+  } catch (e) {
+    return errorResult(e);
+  }
+}

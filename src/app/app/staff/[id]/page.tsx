@@ -8,6 +8,7 @@ import { ensureSettings } from "@/lib/payroll/engine";
 import { PendingLink } from "@/components/ui/pending-link";
 import { StaffProfileClient } from "@/components/app/payroll/staff-profile-client";
 import { ChevronLeft } from "lucide-react";
+import { retirementDate } from "@/lib/staff-retirement";
 
 export const metadata = { title: "Staff profile" };
 
@@ -43,6 +44,8 @@ export default async function StaffProfilePage({ params }: { params: Promise<{ i
           reportsToUserId: s.reportsToUserId, reportsToName: s.reportsTo?.name ?? null, emergencyName: s.emergencyName, emergencyPhone: s.emergencyPhone,
           emergencyRelation: s.emergencyRelation, notes: s.notes, personId: s.personId, photoUrl: s.person?.photoUrl ?? null,
           memberName: s.person ? `${s.person.firstName} ${s.person.lastName}` : null, createdAt: s.createdAt.toISOString(),
+          dateOfBirth: s.dateOfBirth?.toISOString() ?? null, retireOn: s.retireOn?.toISOString() ?? null, contractEndsOn: s.contractEndsOn?.toISOString() ?? null,
+          retiresOn: retirementDate(s.dateOfBirth, s.retireOn, settings.retireAge)?.toISOString() ?? null,
         }}
         // Invite tokens never leave the server: only whether one is still waiting.
         login={s.user ? { linked: true, name: s.user.name, portalOnly: s.user.staffPortalOnly, pending: !!s.user.inviteToken && !s.user.inviteAcceptedAt } : { linked: false, name: null, portalOnly: false, pending: false }}

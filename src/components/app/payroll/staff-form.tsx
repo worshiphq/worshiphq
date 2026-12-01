@@ -18,6 +18,7 @@ export interface StaffFormValues {
   id?: string; personId?: string | null; firstName?: string; lastName?: string; otherNames?: string | null; phone?: string | null; email?: string | null;
   jobTitle?: string | null; departmentId?: string | null; employmentType?: string; startDate?: string | null; reportsToUserId?: string | null;
   emergencyName?: string | null; emergencyPhone?: string | null; emergencyRelation?: string | null; notes?: string | null;
+  dateOfBirth?: string | null; retireOn?: string | null; contractEndsOn?: string | null;
 }
 
 /**
@@ -100,6 +101,15 @@ export function StaffFormModal({ open, onClose, initial, departments, team }: {
               {team.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
             </select>
           </div>
+          <fieldset className="rounded-xl border border-line p-4">
+            <legend className="px-1 text-sm font-semibold">Retirement and contract</legend>
+            <div className="grid gap-4 sm:grid-cols-3">
+              <div><Label htmlFor="sf-dob">Date of birth</Label><Input id="sf-dob" name="dateOfBirth" type="date" defaultValue={v.dateOfBirth?.slice(0, 10) ?? ""} /></div>
+              <div><Label htmlFor="sf-ret">Retirement extended to</Label><Input id="sf-ret" name="retireOn" type="date" defaultValue={v.retireOn?.slice(0, 10) ?? ""} /></div>
+              <div><Label htmlFor="sf-con">Contract ends on</Label><Input id="sf-con" name="contractEndsOn" type="date" defaultValue={v.contractEndsOn?.slice(0, 10) ?? ""} /></div>
+            </div>
+            <p className="mt-2 text-xs text-ink-muted">The date of birth sets the retirement date (the retirement age is on the Staff page). Fill in &ldquo;Retirement extended to&rdquo; only when the church agrees a later date. Reminders go out before either date.</p>
+          </fieldset>
           <fieldset className="rounded-xl border border-line p-4">
             <legend className="px-1 text-sm font-semibold">Emergency contact</legend>
             <div className="grid gap-4 sm:grid-cols-3">

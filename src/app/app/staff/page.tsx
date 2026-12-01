@@ -8,6 +8,9 @@ import { StaffClient } from "@/components/app/payroll/staff-client";
 import { LeaveClient } from "@/components/app/payroll/leave-client";
 import { AttendanceClient } from "@/components/app/payroll/attendance-client";
 import { TabLink } from "@/components/app/payroll/ui";
+import { StaffComingUp } from "@/components/app/payroll/staff-coming-up";
+import { staffComingUp } from "@/lib/staff-alerts";
+import { ensureSettings } from "@/lib/payroll/engine";
 
 export const metadata = { title: "Staff" };
 
@@ -32,13 +35,24 @@ export default async function StaffPage({ searchParams }: { searchParams: Promis
 
   let body: React.ReactNode = null;
   if (tab === "staff") {
-    const [first, counts, departments, team] = await Promise.all([
+    const settings = await ensureSettings(db, session.churchId);
+    const [first, counts, departments, team, coming, missingDob] = await Promise.all([
       queryStaff(session.churchId, "", {}, 1),
       staffCounts(session.churchId),
       db.department.findMany({ where: { churchId: session.churchId }, select: { id: true, name: true }, orderBy: { name: "asc" } }),
       db.user.findMany({ where: { churchId: session.churchId, staffPortalOnly: false }, select: { id: true, name: true }, orderBy: { name: "asc" } }),
+      staffComingUp(session.churchId, settings, now),
+      db.staffMember.count({ where: { churchId: session.churchId, status: { not: "left" }, dateOfBirth: null, retireOn: null } }),
     ]);
-    body = <StaffClient initial={first} counts={counts} departments={departments} team={team} canEdit={editable} />;
+    body = <>
+      <StaffComingUp
+        items={coming.map((i) => ({ ...i, date: i.date.toISOString() }))}
+        settings={{ retireAge: settings.retireAge, retireNoticeMonths: settings.retireNoticeMonths, contractNoticeDays: settings.contractNoticeDays, on: settings.staffAlertsOn }}
+        canEdit={editable}
+        missingDob={missingDob}
+      />
+      <StaffClient initial={first} counts={counts} departments={departments} team={team} canEdit={editable} />
+    </>;
   } else if (tab === "leave") {
     const y = Number(sp.y) >= 2000 && Number(sp.y) <= 2100 ? Number(sp.y) : now.getUTCFullYear();
     const m = Number(sp.m) >= 1 && Number(sp.m) <= 12 ? Number(sp.m) : now.getUTCMonth() + 1;
