@@ -1,5 +1,8 @@
 import type { Metadata } from "next";
 import { Hero } from "@/components/marketing/hero";
+import { ChristmasLiveSection } from "@/components/marketing/christmas-live";
+import { isChristmasSeason } from "@/lib/promotions";
+import { liveInstallerReady } from "@/lib/live-release";
 import { pageMeta } from "@/lib/seo/meta";
 import { JsonLd, faqLd, organizationLd, softwareLd, websiteLd } from "@/lib/seo/json-ld";
 import { TrustBar } from "@/components/marketing/trust-bar";
@@ -44,6 +47,7 @@ export default async function HomePage() {
     <>
       <JsonLd data={[organizationLd(), websiteLd(), softwareLd(HOME_DESCRIPTION), faqLd(starterPrice, freeMembers)]} />
       <Hero subhead={content.heroSubhead} freeMembers={freeMembers} stats={stats} />
+      {platformConfig.promotions.launch.on && <ChristmasLiveSection christmas={isChristmasSeason()} downloadReady={await liveInstallerReady().catch(() => false)} />}
       <Marquee />
       <TrustBar stats={stats} />
       <SundayStory tiers={tiers} />

@@ -19,7 +19,7 @@ const LINKS = [
 const DARK_HERO_PATHS = new Set(["/", "/features", "/solutions", "/devices", "/live", "/pricing", "/about", "/contact", "/help", "/docs", "/privacy", "/terms", "/refund-policy"]);
 
 /** "live": WorshipHQ Live is launched, so it gets its place in the menu. */
-export function SiteNav({ live = false }: { live?: boolean }) {
+export function SiteNav({ live = false, banner }: { live?: boolean; /** A slim announcement shown above the menu (WorshipHQ Live, Christmas). */ banner?: React.ReactNode }) {
   const links = live ? [...LINKS.slice(0, 3), { label: "Live", href: "/live" }, ...LINKS.slice(3)] : LINKS;
   const [scrolled, setScrolled] = useState(false);
   const [open, setOpen] = useState(false);
@@ -43,6 +43,7 @@ export function SiteNav({ live = false }: { live?: boolean }) {
           : "border-b border-transparent bg-transparent",
       )}
     >
+      {banner}
       <nav className="mx-auto flex h-16 max-w-6xl items-center justify-between px-5">
         <Logo href="/" size="sm" className={cn(overDark && "brightness-0 invert")} />
 

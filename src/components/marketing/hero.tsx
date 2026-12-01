@@ -397,7 +397,7 @@ export function Hero({
       </div>
 
       {/* ── The business behind the product, on every slide ── */}
-      <div className="absolute right-6 top-20 z-20 hidden items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.24em] text-parchment/75 sm:flex lg:right-10">
+      <div className="absolute right-6 top-28 z-20 hidden items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.24em] text-parchment/75 sm:flex lg:right-10">
         <span className="h-px w-6 bg-brass/60" aria-hidden />
         A product of
         {/* eslint-disable-next-line @next/next/no-img-element */}
