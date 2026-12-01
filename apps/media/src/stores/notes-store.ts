@@ -197,11 +197,10 @@ export function notesAsText(n: ServiceNotes): string {
 
 /** Listens for what is heard and for verses shown, on every page. */
 export function startNotes(): () => void {
-  const onHeard = (e: Event) => useNotesStore.getState().heard(String((e as CustomEvent).detail));
-  window.addEventListener("whq-heard", onHeard);
+  // Notes are typed only: what the Voice assistant hears is not written into them (voice notes are coming later).
   const off = usePassageStore.subscribe((s, before) => {
     const { recordingId, note } = useNotesStore.getState();
     if (recordingId && s.passage && s.passage.label !== before.passage?.label) note(recordingId, "verse", s.passage.label);
   });
-  return () => { window.removeEventListener("whq-heard", onHeard); off(); };
+  return () => { off(); };
 }
