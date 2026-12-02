@@ -242,20 +242,34 @@ export async function sendMinistrySms(ministryId: string, message: string): Prom
   const a = await actor();
   if ("error" in a) return { ok: false, error: a.error! };
   const s = a.session;
-  const m = await db.ministry.findFirst({ where: { id: str(ministryId, 40), churchId: s.churchId }, select: { id: true, name: true } });
+  const m = await db.ministry.findFirst({ where: { id: str(ministryId, 40), churchId: s.churchId }, select: { id: true, name: true, church: { select: { name: true } } } });
   if (!m) return { ok: false, error: "That ministry was not found." };
-  const text = String(message ?? "").trim();
+  let text = String(message ?? "").trim();
   if (!text) return { ok: false, error: "Type a message first." };
   if (text.length > 800) return { ok: false, error: "That message is too long." };
   if (!(await churchHasFeature(s.churchId, "sms"))) return { ok: false, error: "SMS is part of a higher plan." };
 
-  const links = await db.ministryMember.findMany({ where: { churchId: s.churchId, ministryId: m.id }, select: { person: { select: { phone: true } } } });
-  const phones = [...new Set(links.map((l) => l.person.phone).filter((p): p is string => !!p && p.trim().length >= 7))];
+  // The same personalisation as the main broadcast: {church} is the church name; {name} is each member's own name.
+  text = text.replace(/\{church\}/g, m.church?.name ?? "our church");
+
+  const links = await db.ministryMember.findMany({ where: { churchId: s.churchId, ministryId: m.id }, select: { person: { select: { firstName: true, lastName: true, phone: true } } } });
+  const byPhone = new Map<string, string>();
+  for (const l of links) {
+    const phone = l.person.phone?.trim();
+    if (!phone || phone.length < 7 || byPhone.has(phone)) continue;
+    byPhone.set(phone, `${l.person.firstName} ${l.person.lastName}`.trim());
+  }
+  const phones = [...byPhone.keys()];
+  const names = [...byPhone.values()];
   const noPhone = links.length - phones.length;
   if (phones.length === 0) return { ok: false, error: "None of this ministry's members have a phone number saved." };
 
+  const personalise = text.includes("{name}");
   const { sendChurchSms } = await import("@/lib/sms/credits");
-  const res = await sendChurchSms(s.churchId, phones, text, { note: `Ministry: ${m.name}` });
+  const res = await sendChurchSms(s.churchId, phones, text, {
+    note: `Ministry: ${m.name}`,
+    ...(personalise ? { textFor: (i: number) => text.replace(/\{name\}/g, names[i] || "there") } : {}),
+  });
   await audit(s, "create", "ministry", `Sent an SMS to ${phones.length} ministry member${phones.length === 1 ? "" : "s"}`, m.id);
   if (!res.ok) {
     if (res.insufficient) return { ok: false, error: `Not enough SMS credits to text ${phones.length} ${phones.length === 1 ? "person" : "people"}. You have ${res.balance}.` };

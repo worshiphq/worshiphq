@@ -60,8 +60,17 @@ function MessagingTab({ ministry, canManage }: { ministry: Ministry; canManage: 
         <p className="mt-4 text-sm text-ink-muted">You can view this ministry but not send messages.</p>
       ) : (
         <>
-          <Textarea className="mt-4 min-h-28" value={message} onChange={(e) => setMessage(e.target.value)} placeholder="Dear member, our meeting is this Tuesday at 6pm. God bless you." maxLength={800} />
-          <div className="mt-1 text-right text-xs text-ink-faint">{message.length}/800</div>
+          <Textarea className="mt-4 min-h-28" value={message} onChange={(e) => setMessage(e.target.value)} placeholder="Dear {name}, our {church} meeting is this Tuesday at 6pm. God bless you." maxLength={800} />
+          <div className="mt-1 flex flex-wrap items-center justify-between gap-2 text-xs text-ink-faint">
+            <span className="flex flex-wrap items-center gap-1.5">
+              Insert:
+              {(["{name}", "{church}"] as const).map((tag) => (
+                <button key={tag} type="button" onClick={() => setMessage((v) => `${v}${tag}`)} className="rounded-md border border-line bg-surface-2 px-1.5 py-0.5 font-mono text-ink-muted hover:bg-surface">{tag}</button>
+              ))}
+              <span className="text-ink-faint">({"{name}"} = each member&rsquo;s name, {"{church}"} = your church)</span>
+            </span>
+            <span>{message.length}/800</span>
+          </div>
           <Button type="button" className="mt-2" disabled={sending || !message.trim()} onClick={send}>
             {sending ? <><Loader2 className="animate-spin" /> Sending…</> : <><Send /> Send to the ministry</>}
           </Button>
