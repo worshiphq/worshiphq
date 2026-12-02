@@ -1,0 +1,193 @@
+import { create } from "zustand";
+
+/**
+ * Records sound from a microphone (or the sound desk feed) to a .wav file the church can keep.
+ * The capture lives here, not in the page, so recording carries on while the operator moves
+ * around the app (Bible, Songs…) during the sermon. One recording at a time.
+ */
+export interface Recording {
+  id: string;
+  name: string;
+  blob: Blob;      // a finished WAV
+  url: string;     // object URL, for playing it back here
+  seconds: number;
+  bytes: number;
+  at: number;      // when it was made (epoch ms)
+  saved?: string;  // the file it was saved to, once saved
+}
+
+type Status = "idle" | "recording" | "paused";
+
+interface RecorderState {
+  status: Status;
+  seconds: number;        // length of the recording in progress
+  level: number;          // 0–100, how loud the sound is right now
+  deviceId: string;       // "default" or a microphone's id
+  micName: string;        // the microphone actually in use
+  error: string | null;
+  recordings: Recording[];
+  setDevice: (id: string) => void;
+  start: () => Promise<void>;
+  pause: () => void;
+  resume: () => void;
+  stop: () => void;       // finishes the recording and keeps it in the list
+  discard: () => void;    // throws the recording in progress away
+  remove: (id: string) => void;
+  rename: (id: string, name: string) => void;
+  save: (id: string) => Promise<boolean>;
+}
+
+// Module-level capture, so it survives page changes and React re-renders.
+let ctx: AudioContext | null = null;
+let stream: MediaStream | null = null;
+let node: ScriptProcessorNode | null = null;
+let source: MediaStreamAudioSourceNode | null = null;
+let chunks: Float32Array[] = [];
+let captured = 0;         // samples collected so far
+let rate = 48000;         // the microphone's sample rate
+let paused = false;
+let lastShown = 0;        // throttles how often the timer/level update the UI
+
+/** 16-bit PCM WAV from mono float samples. Plays in any media player and imports into any software. */
+function wav(samples: Float32Array, sampleRate: number): Uint8Array {
+  const buf = new ArrayBuffer(44 + samples.length * 2);
+  const v = new DataView(buf);
+  const w = (o: number, s: string) => { for (let i = 0; i < s.length; i++) v.setUint8(o + i, s.charCodeAt(i)); };
+  w(0, "RIFF"); v.setUint32(4, 36 + samples.length * 2, true); w(8, "WAVE");
+  w(12, "fmt "); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+  v.setUint32(24, sampleRate, true); v.setUint32(28, sampleRate * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true);
+  w(36, "data"); v.setUint32(40, samples.length * 2, true);
+  for (let i = 0; i < samples.length; i++) {
+    const x = Math.max(-1, Math.min(1, samples[i]));
+    v.setInt16(44 + i * 2, x < 0 ? x * 0x8000 : x * 0x7fff, true);
+  }
+  return new Uint8Array(buf);
+}
+
+function teardown() {
+  try { node?.disconnect(); } catch { /* ignore */ }
+  try { source?.disconnect(); } catch { /* ignore */ }
+  try { stream?.getTracks().forEach((t) => t.stop()); } catch { /* ignore */ }
+  try { ctx?.close(); } catch { /* ignore */ }
+  node = null; source = null; stream = null; ctx = null;
+  chunks = []; captured = 0; paused = false;
+}
+
+function friendlyName(at: number): string {
+  const d = new Date(at);
+  const two = (n: number) => String(n).padStart(2, "0");
+  return `Recording ${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())} ${two(d.getHours())}.${two(d.getMinutes())}`;
+}
+
+export const useRecorderStore = create<RecorderState>((set, get) => ({
+  status: "idle",
+  seconds: 0,
+  level: 0,
+  deviceId: (() => { try { return localStorage.getItem("whq-recorder-device") || "default"; } catch { return "default"; } })(),
+  micName: "",
+  error: null,
+  recordings: [],
+
+  setDevice: (id) => { try { localStorage.setItem("whq-recorder-device", id); } catch { /* ignore */ } set({ deviceId: id }); },
+
+  start: async () => {
+    if (get().status !== "idle") return;
+    set({ error: null });
+    const chosen = get().deviceId;
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({
+        audio: {
+          deviceId: chosen && chosen !== "default" ? { exact: chosen } : undefined,
+          channelCount: 1, echoCancellation: false, noiseSuppression: false, autoGainControl: false,
+        },
+      });
+    } catch (e) {
+      const name = (e as DOMException)?.name;
+      set({ error: name === "NotAllowedError"
+        ? "Windows isn't letting WorshipHQ use the microphone. Open Settings › Privacy › Microphone in Windows and turn on access for apps."
+        : "Couldn't open the microphone. Check it is plugged in, and that no other program is using it." });
+      teardown();
+      return;
+    }
+    ctx = new AudioContext();
+    rate = ctx.sampleRate;
+    source = ctx.createMediaStreamSource(stream);
+    node = ctx.createScriptProcessor(4096, 1, 1);
+    chunks = []; captured = 0; paused = false; lastShown = 0;
+    node.onaudioprocess = (ev) => {
+      const input = ev.inputBuffer.getChannelData(0);
+      let peak = 0;
+      for (let i = 0; i < input.length; i++) { const a = Math.abs(input[i]); if (a > peak) peak = a; }
+      if (!paused) { chunks.push(new Float32Array(input)); captured += input.length; }
+      const now = performance.now();
+      if (now - lastShown > 100) {
+        lastShown = now;
+        set({ seconds: captured / rate, level: paused ? 0 : Math.min(100, Math.round(peak * 140)) });
+      }
+    };
+    source.connect(node);
+    node.connect(ctx.destination); // keeps onaudioprocess firing; the node writes no output, so nothing is played back
+    set({ status: "recording", seconds: 0, level: 0, micName: stream.getAudioTracks()[0]?.label || "Microphone" });
+  },
+
+  pause: () => { if (get().status !== "recording") return; paused = true; set({ status: "paused", level: 0 }); },
+  resume: () => { if (get().status !== "paused") return; paused = false; set({ status: "recording" }); },
+
+  stop: () => {
+    if (get().status === "idle") return;
+    const all = new Float32Array(captured);
+    let o = 0;
+    for (const c of chunks) { all.set(c, o); o += c.length; }
+    const seconds = captured / rate;
+    teardown();
+    set({ status: "idle", seconds: 0, level: 0, micName: "" });
+    if (seconds < 0.3) return; // a tap, not a recording
+    const bytes = wav(all, rate);
+    const blob = new Blob([bytes.buffer as ArrayBuffer], { type: "audio/wav" });
+    const at = Date.now();
+    const rec: Recording = { id: crypto.randomUUID(), name: friendlyName(at), blob, url: URL.createObjectURL(blob), seconds, bytes: blob.size, at };
+    set((s) => ({ recordings: [rec, ...s.recordings] }));
+  },
+
+  discard: () => { if (get().status === "idle") return; teardown(); set({ status: "idle", seconds: 0, level: 0, micName: "" }); },
+
+  remove: (id) => set((s) => {
+    const r = s.recordings.find((x) => x.id === id);
+    if (r) try { URL.revokeObjectURL(r.url); } catch { /* ignore */ }
+    return { recordings: s.recordings.filter((x) => x.id !== id) };
+  }),
+
+  rename: (id, name) => set((s) => ({ recordings: s.recordings.map((r) => (r.id === id ? { ...r, name } : r)) })),
+
+  save: async (id) => {
+    const rec = get().recordings.find((r) => r.id === id);
+    if (!rec) return false;
+    const safe = rec.name.replace(/[\\/:*?"<>|]+/g, " ").trim() || "Recording";
+    try {
+      const { save } = await import("@tauri-apps/plugin-dialog");
+      const path = await save({ title: "Save the recording", defaultPath: `${safe}.wav`, filters: [{ name: "WAV audio", extensions: ["wav"] }] });
+      if (!path) return false;
+      const bytes = new Uint8Array(await rec.blob.arrayBuffer());
+      const enc = btoa(unescape(encodeURIComponent(path))).replace(/\+/g, "-").replace(/\//g, "_");
+      const { invoke } = await import("@tauri-apps/api/core");
+      await invoke("save_bytes_file", bytes as unknown as Record<string, unknown>, { headers: { "x-path": enc } });
+      set((s) => ({ recordings: s.recordings.map((r) => (r.id === id ? { ...r, saved: path } : r)) }));
+      return true;
+    } catch {
+      return false;
+    }
+  },
+}));
+
+export function formatClock(s: number): string {
+  if (!isFinite(s) || s < 0) s = 0;
+  const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), sec = Math.floor(s % 60);
+  const two = (n: number) => String(n).padStart(2, "0");
+  return h ? `${h}:${two(m)}:${two(sec)}` : `${m}:${two(sec)}`;
+}
+
+export function formatBytes(n: number): string {
+  if (n < 1024) return `${n} B`;
+  if (n < 1024 * 1024) return `${Math.round(n / 1024)} KB`;
+  return `${(n / 1024 / 1024).toFixed(1)} MB`;
+}

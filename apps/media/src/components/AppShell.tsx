@@ -14,9 +14,10 @@ import { NotesPill } from "./NotesView";
 import { useProjectionStore } from "../stores/projection-store";
 import { accountActive, useAccountStore } from "../lib/account";
 import { useVoiceStore } from "../stores/voice-store";
+import { useRecorderStore } from "../stores/recorder-store";
 import { useAudioStore } from "../stores/audio-store";
 
-export type Workspace = "service" | "live" | "bible" | "songs" | "media" | "screens" | "voice" | "looks" | "settings" | "notes";
+export type Workspace = "service" | "live" | "bible" | "songs" | "media" | "screens" | "voice" | "looks" | "settings" | "notes" | "recorder";
 
 const isDesktopApp = () => typeof window !== "undefined" && !!(window as any).__TAURI_INTERNALS__;
 
@@ -201,7 +202,7 @@ const NAV: { heading: string; items: NavItem[] }[] = [
     items: [
       { id: "live", label: "Live", Icon: Cast, ready: true },
       { id: "voice", label: "Voice assistant", Icon: Mic, ready: true },
-      { id: "recorder", label: "Sound recorder", Icon: AudioLines, ready: false },
+      { id: "recorder", label: "Sound recorder", Icon: AudioLines, ready: true },
     ],
   },
   {
@@ -228,6 +229,7 @@ export function AppSidebar({ workspace, onChange }: { workspace: Workspace; onCh
   const subscribed = accountActive(account);
   const voiceOn = useVoiceStore((v) => v.status === "listening");
   const taking = useNotesStore((s) => !!s.recordingId);
+  const soundRec = useRecorderStore((s) => s.status);
 
   // The schedule and the menu share the sidebar; drag the divider to give the schedule more (or less) room.
   const asideRef = useRef<HTMLDivElement>(null);
@@ -295,6 +297,7 @@ export function AppSidebar({ workspace, onChange }: { workspace: Workspace; onCh
                   {id === "live" && isLive && !isBlack && <span className="live-dot size-2 rounded-full bg-danger" title="Something is on screen" />}
                   {id === "notes" && taking && <span className="live-dot size-2 rounded-full bg-danger" title="Taking notes" />}
                   {id === "voice" && voiceOn && <span className="live-dot size-2 rounded-full bg-success" title="Listening" />}
+                  {id === "recorder" && soundRec !== "idle" && <span className={`live-dot size-2 rounded-full ${soundRec === "paused" ? "bg-gold" : "bg-danger"}`} title={soundRec === "paused" ? "Recording paused" : "Recording"} />}
                   {!ready && <span className="rounded bg-surface-4 px-1.5 py-0.5 text-[11px] font-medium text-ink-faint">Soon</span>}
                 </button>
               );

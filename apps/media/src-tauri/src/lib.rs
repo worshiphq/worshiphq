@@ -604,6 +604,20 @@ async fn whisper_transcribe(app: tauri::AppHandle, request: tauri::ipc::Request<
     whisper::transcribe(&bible_dir(&app), &model, wav, live)
 }
 
+/// Saves raw bytes (sent as the request body) to a file. The destination path is base64url in the
+/// `x-path` header, so Windows paths with spaces or non-ASCII church names survive the header.
+#[tauri::command]
+async fn save_bytes_file(request: tauri::ipc::Request<'_>) -> Result<(), String> {
+    use base64::Engine;
+    let tauri::ipc::InvokeBody::Raw(bytes) = request.body() else {
+        return Err("Expected file bytes".into());
+    };
+    let enc = request.headers().get("x-path").and_then(|v| v.to_str().ok()).ok_or("No path given")?;
+    let path = base64::engine::general_purpose::URL_SAFE.decode(enc).map_err(|e| e.to_string())?;
+    let path = String::from_utf8(path).map_err(|e| e.to_string())?;
+    std::fs::write(&path, bytes).map_err(|e| e.to_string())
+}
+
 #[tauri::command]
 fn list_easyworship_bibles() -> Vec<String> {
     ewb::list_easyworship_bibles()
@@ -980,6 +994,7 @@ pub fn run() {
             stock_download,
             stock_progress,
             whisper_transcribe,
+            save_bytes_file,
             import_easyworship_bible,
             voice_start,
             voice_stop,

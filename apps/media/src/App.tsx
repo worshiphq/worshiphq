@@ -17,6 +17,7 @@ import { ScriptureView } from "./components/ScriptureView";
 import { SongsView } from "./components/SongsView";
 import { MediaView } from "./components/MediaView";
 import { VoiceView } from "./components/VoiceView";
+import { RecorderView } from "./components/RecorderView";
 import { SettingsView, type SettingsTab } from "./components/SettingsView";
 import { VoiceBanner } from "./components/VoiceBanner";
 import { LicenseGate } from "./components/LicenseGate";
@@ -288,6 +289,8 @@ export default function App() {
               <MediaView />
             ) : workspace === "notes" ? (
               <NotesView />
+            ) : workspace === "recorder" ? (
+              <RecorderView />
             ) : workspace === "voice" ? (
               <VoiceView onOpenBible={() => setWorkspace("bible")} />
             ) : workspace === "service" ? (
