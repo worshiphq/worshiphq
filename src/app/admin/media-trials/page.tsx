@@ -6,6 +6,7 @@ import { LIVE_CHURCH } from "@/lib/live-church";
 import { LiveProfilesAdmin } from "@/components/admin/live-profiles-admin";
 import { listProfiles } from "@/lib/live-profiles";
 import { AdminShell } from "@/components/admin/admin-shell";
+import { LiveUpdateEmail } from "@/components/admin/live-update-email";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "WorshipHQ Live" };
@@ -110,6 +111,15 @@ export default async function LiveAdminPage({ searchParams }: { searchParams: Pr
   const pcName = new Map(devices.map((d) => [d.deviceId, d.name]));
   const shownTrials = q ? rows.filter((r) => (r.churchId && churchName.get(r.churchId)?.toLowerCase().includes(q.toLowerCase()))) : rows;
 
+  // "Update is available" email: churches whose Live app is behind the latest published version.
+  const { updateAudience } = await import("@/lib/live-update-email");
+  const audience = await updateAudience();
+  const defaultSubject = audience.latest ? `WorshipHQ Live ${audience.latest} is here — update in a click` : "A WorshipHQ Live update";
+  const defaultBody = audience.latest
+    ? `Hi {{name}},\n\nA new version of WorshipHQ Live (${audience.latest}) is ready for {{church}}.${audience.notes ? `\n\nWhat's new:\n${audience.notes}` : ""}\n\nTo update, open WorshipHQ Live and choose Help › Check for updates — or just leave it open and it updates itself within a few hours.\n\nBlessings,\nThe WorshipHQ team`
+    : "";
+  const updateSample = audience.recipients.slice(0, 5).map((r) => ({ church: r.church, version: r.version }));
+
   return (
     <AdminShell email={sa.email} isOwner={sa.role === "owner"}>
       <div className="mx-auto max-w-4xl text-white">
@@ -154,6 +164,23 @@ export default async function LiveAdminPage({ searchParams }: { searchParams: Pr
             </div>
           )}
           <p className="mt-2 text-xs text-white/40">A computer shows its version the next time it looks for updates (when the app opens, then every 6 hours).</p>
+        </section>
+
+        <section className="mt-6 rounded-2xl border border-white/10 bg-white/[0.03] p-6">
+          <h2 className="font-semibold">Tell churches an update is ready</h2>
+          <p className="mt-1 text-sm text-white/50">Email an &ldquo;update is available&rdquo; message to the churches whose WorshipHQ Live is behind the latest published version. (Downloads are anonymous, so this reaches the churches signed in to Live, not every downloader.)</p>
+          <div className="mt-4">
+            <LiveUpdateEmail
+              latest={audience.latest}
+              total={audience.recipients.length}
+              noEmail={audience.noEmail}
+              upToDate={audience.upToDate}
+              unknown={audience.unknown}
+              defaultSubject={defaultSubject}
+              defaultBody={defaultBody}
+              sample={updateSample}
+            />
+          </div>
         </section>
 
         <section className="mt-6 rounded-2xl border border-white/10 bg-white/[0.03] p-6">
