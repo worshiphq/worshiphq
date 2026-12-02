@@ -4,6 +4,7 @@ mod stamp;
 mod ewb;
 mod ews_schedule;
 mod ews2009;
+mod overlay;
 mod extras;
 mod media;
 mod paradox;
@@ -79,6 +80,7 @@ fn list_displays(app: tauri::AppHandle) -> Vec<DisplayInfo> {
 fn go_live(app: tauri::AppHandle, output: State<OutputState>, slide_json: String) -> Result<(), String> {
     *output.slide.lock().unwrap() = Some(slide_json.clone());
     *output.black.lock().unwrap() = false;
+    overlay::push_slide(&slide_json);
     if let Some(projection) = app.get_webview_window("projection") {
         projection
             .emit("slide-update", &slide_json)
@@ -93,6 +95,7 @@ fn go_live(app: tauri::AppHandle, output: State<OutputState>, slide_json: String
 #[tauri::command]
 fn go_black(app: tauri::AppHandle, output: State<OutputState>) -> Result<(), String> {
     *output.black.lock().unwrap() = true;
+    overlay::hide();
     if let Some(projection) = app.get_webview_window("projection") {
         projection
             .emit("go-black", ())
@@ -108,6 +111,7 @@ fn go_black(app: tauri::AppHandle, output: State<OutputState>) -> Result<(), Str
 fn go_clear(app: tauri::AppHandle, output: State<OutputState>) -> Result<(), String> {
     *output.slide.lock().unwrap() = None;
     *output.black.lock().unwrap() = false;
+    overlay::clear();
     if let Some(projection) = app.get_webview_window("projection") {
         projection
             .emit("go-clear", ())
@@ -618,6 +622,28 @@ async fn save_bytes_file(request: tauri::ipc::Request<'_>) -> Result<(), String>
     std::fs::write(&path, bytes).map_err(|e| e.to_string())
 }
 
+/// Turns on the livestream overlay server (once) and returns its port. Pushes whatever is live now
+/// so a freshly opened Browser Source catches up at once.
+#[tauri::command]
+fn overlay_url(output: State<OutputState>) -> Result<u16, String> {
+    let port = overlay::ensure_started()?;
+    if *output.black.lock().unwrap() {
+        overlay::hide();
+    } else if let Some(slide) = output.slide.lock().unwrap().clone() {
+        overlay::push_slide(&slide);
+    } else {
+        overlay::clear();
+    }
+    Ok(port)
+}
+
+/// The overlay's look (position, size, colour, toggles…), as a JSON object from the app's Settings.
+#[tauri::command]
+fn set_overlay_style(style: String) {
+    let v = serde_json::from_str(&style).unwrap_or(serde_json::Value::Null);
+    overlay::set_style(v);
+}
+
 #[tauri::command]
 fn list_easyworship_bibles() -> Vec<String> {
     ewb::list_easyworship_bibles()
@@ -995,6 +1021,8 @@ pub fn run() {
             stock_progress,
             whisper_transcribe,
             save_bytes_file,
+            overlay_url,
+            set_overlay_style,
             import_easyworship_bible,
             voice_start,
             voice_stop,

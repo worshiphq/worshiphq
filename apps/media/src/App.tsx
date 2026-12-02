@@ -22,6 +22,7 @@ import { SettingsView, type SettingsTab } from "./components/SettingsView";
 import { VoiceBanner } from "./components/VoiceBanner";
 import { LicenseGate } from "./components/LicenseGate";
 import { useProjectionStore } from "./stores/projection-store";
+import { useStreamStore } from "./stores/stream-store";
 import { useVoiceStore } from "./stores/voice-store";
 import { useThemeStore } from "./stores/theme-store";
 import { Launcher } from "./components/Launcher";
@@ -242,6 +243,8 @@ export default function App() {
       off.push(await listen<string>("remote-action", (e) => runRemoteAction(e.payload)));
       // MIDI makes Windows ask for permission: only for people who have linked a MIDI button.
       if (Object.keys(readMidiMap()).length) startMidi();
+      // Bring the livestream overlay back on launch if the church has used it before, so OBS keeps working.
+      if (useStreamStore.getState().everStarted) useStreamStore.getState().start();
       off.push(await listen("projection-closed", () => useProjectionStore.getState().markProjectionClosed()));
       off.push(await listen("stage-closed", () => useProjectionStore.getState().markStageClosed()));
       // A schedule double-clicked in Windows: while the app is open, and the one it was started with.

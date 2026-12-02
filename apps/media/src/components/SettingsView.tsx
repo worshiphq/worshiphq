@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { BookOpen, CloudUpload, Info, Keyboard, Mic, Palette, Smartphone, TvMinimal, Volume2 } from "lucide-react";
+import { BookOpen, CloudUpload, Info, Keyboard, Mic, Palette, Smartphone, TvMinimal, Volume2, Radio, Copy, Check } from "lucide-react";
+import { StreamSettings } from "./StreamSettings";
 import { BackupView } from "./BackupView";
 import { AboutView } from "./AboutView";
 import { LooksView } from "./LooksView";
@@ -11,11 +12,12 @@ import { usePhoneRemote } from "../lib/phone-remote";
 import { useBibleStore } from "../stores/bible-store";
 import { isDesktopApp } from "../lib/media-src";
 
-export type SettingsTab = "looks" | "screens" | "audio" | "bibles" | "shortcuts" | "backup" | "about";
+export type SettingsTab = "looks" | "screens" | "stream" | "audio" | "bibles" | "shortcuts" | "backup" | "about";
 
 const TABS: { id: SettingsTab; label: string; Icon: typeof Palette }[] = [
   { id: "looks", label: "Look & fonts", Icon: Palette },
   { id: "screens", label: "Screens & stage display", Icon: TvMinimal },
+  { id: "stream", label: "Livestream (OBS / vMix)", Icon: Radio },
   { id: "audio", label: "Audio & microphone", Icon: Mic },
   { id: "bibles", label: "Bible versions", Icon: BookOpen },
   { id: "shortcuts", label: "Keyboard shortcuts", Icon: Keyboard },
@@ -43,6 +45,7 @@ export function SettingsView({ tab, onTab, onOpenMedia }: { tab: SettingsTab; on
       <div className="min-h-0 flex-1 overflow-hidden">
         {tab === "looks" && <LooksView />}
         {tab === "screens" && <ScreensView onOpenMedia={onOpenMedia} />}
+        {tab === "stream" && <StreamSettings />}
         {tab === "audio" && <AudioSettings />}
         {tab === "bibles" && <BibleSettings />}
         {tab === "shortcuts" && <Shortcuts />}
