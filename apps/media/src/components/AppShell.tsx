@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { latestSlides } from "../lib/latest";
 import { useShowStore } from "../stores/show-store";
 import logoMark from "../assets/worshiphq-mark.png";
@@ -229,10 +229,47 @@ export function AppSidebar({ workspace, onChange }: { workspace: Workspace; onCh
   const voiceOn = useVoiceStore((v) => v.status === "listening");
   const taking = useNotesStore((s) => !!s.recordingId);
 
+  // The schedule and the menu share the sidebar; drag the divider to give the schedule more (or less) room.
+  const asideRef = useRef<HTMLDivElement>(null);
+  const [schedFrac, setSchedFrac] = useState<number>(() => {
+    try { const v = parseFloat(localStorage.getItem("whq-sidebar-split") ?? ""); return v >= 0.2 && v <= 0.8 ? v : 0.5; } catch { return 0.5; }
+  });
+  const dragging = useRef(false);
+  useEffect(() => {
+    const move = (e: MouseEvent) => {
+      if (!dragging.current || !asideRef.current) return;
+      const r = asideRef.current.getBoundingClientRect();
+      const frac = Math.min(0.8, Math.max(0.2, (e.clientY - r.top) / r.height));
+      setSchedFrac(frac);
+    };
+    const up = () => {
+      if (!dragging.current) return;
+      dragging.current = false;
+      document.body.style.userSelect = "";
+      try { localStorage.setItem("whq-sidebar-split", String(schedFrac)); } catch { /* ignore */ }
+    };
+    window.addEventListener("mousemove", move);
+    window.addEventListener("mouseup", up);
+    return () => { window.removeEventListener("mousemove", move); window.removeEventListener("mouseup", up); };
+  }, [schedFrac]);
+
   return (
-    <aside className="flex w-16 shrink-0 flex-col border-r border-line bg-surface-2 lg:w-64 xl:w-72">
-      <ScheduleBox onOpen={onChange} />
-      <nav className="shrink-0 overflow-y-auto px-3 pb-2 pt-1" aria-label="Main menu">
+    <aside ref={asideRef} className="flex w-16 shrink-0 flex-col overflow-hidden border-r border-line bg-surface-2 lg:w-64 xl:w-72">
+      <div className="flex min-h-0 flex-col" style={{ flex: `1 1 ${schedFrac * 100}%` }}>
+        <ScheduleBox onOpen={onChange} />
+      </div>
+      {/* Drag to resize (hidden on the narrow icon-only sidebar). */}
+      <div
+        onMouseDown={() => { dragging.current = true; document.body.style.userSelect = "none"; }}
+        onDoubleClick={() => { setSchedFrac(0.5); try { localStorage.setItem("whq-sidebar-split", "0.5"); } catch { /* ignore */ } }}
+        title="Drag to resize · double-click to split evenly"
+        className="group hidden h-2 shrink-0 cursor-row-resize items-center justify-center border-y border-line bg-surface-3 hover:bg-primary-soft lg:flex"
+        role="separator"
+        aria-label="Resize schedule"
+      >
+        <span className="h-0.5 w-8 rounded-full bg-line-bright group-hover:bg-primary-bright" />
+      </div>
+      <nav className="min-h-0 flex-1 overflow-y-auto px-3 pb-2 pt-1" style={{ flex: `1 1 ${(1 - schedFrac) * 100}%` }} aria-label="Main menu">
         {NAV.map((group) => (
           <div key={group.heading} className="mb-1.5">
             <div className="hidden px-3 pb-0.5 pt-1 text-[11px] font-semibold uppercase tracking-wide text-ink-faint lg:block">{group.heading}</div>
@@ -333,6 +370,17 @@ function ScheduleBox({ onOpen }: { onOpen: (w: Workspace) => void }) {
     setActiveItem(i);
     const it = serviceItems[i];
     if (it?.slides?.length) useShowStore.getState().setPreview(it.title, latestSlides(it.slides, it.data?.songId), 0, it.data?.songId);
+    // Open the item on its own page so you can move around it: a verse opens the Bible there, a song opens Songs.
+    if (!it) return;
+    if (it.type === "scripture" && it.data && typeof it.data.book === "number") {
+      onOpen("bible");
+      window.dispatchEvent(new CustomEvent("whq-open-scripture", { detail: { book: it.data.book, chapter: it.data.chapter, verseStart: it.data.verseStart, verseEnd: it.data.verseEnd } }));
+    } else if (it.type === "song" && it.data?.songId) {
+      onOpen("songs");
+      window.dispatchEvent(new CustomEvent("whq-open-song", { detail: { songId: it.data.songId } }));
+    } else if (it.type === "media") {
+      onOpen("media");
+    }
   };
   const show = (i: number) => {
     const it = serviceItems[i];
@@ -349,7 +397,7 @@ function ScheduleBox({ onOpen }: { onOpen: (w: Workspace) => void }) {
   const iconBtn = "grid size-7 place-items-center rounded-md text-ink-muted hover:bg-surface-4 hover:text-ink";
 
   return (
-    <section className="flex min-h-[180px] flex-1 flex-col border-b border-line p-2 lg:p-3" aria-label="Schedule">
+    <section className="flex min-h-0 flex-1 flex-col p-2 lg:p-3" aria-label="Schedule">
       <div className="mb-1 hidden items-center justify-between lg:flex">
         <input value={serviceName} onChange={(e) => setServiceDetails({ serviceName: e.target.value })} aria-label="Service title" title="The service this schedule is for: click to change it"
           placeholder="Service title" className="min-w-0 flex-1 truncate rounded bg-transparent px-1 text-[13px] font-bold text-ink hover:bg-surface-4 focus:bg-surface-4" />

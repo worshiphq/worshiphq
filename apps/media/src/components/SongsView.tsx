@@ -17,7 +17,7 @@ import { partColor } from "../lib/part-colors";
 import { ImportDialog } from "./ImportDialog";
 
 export function SongsView() {
-  const { songs, filteredSongs, searchQuery, loadSongs, search, addSong, updateSong, deleteSong } = useSongStore();
+  const { songs, filteredSongs, searchQuery, lyricsQuery, loadSongs, search, searchLyrics, addSong, updateSong, deleteSong } = useSongStore();
   const [importOpen, setImportOpen] = useState<false | "all" | "ewp">(false);
 
   const { addToService, goLive, serviceItems, projectionOpen, openProjection, currentSlide, isLive, isBlack } = useProjectionStore();
@@ -76,6 +76,17 @@ export function SongsView() {
     window.addEventListener("whq-menu", on);
     return () => window.removeEventListener("whq-menu", on);
   });
+
+  // Opened from the schedule (click a song there): select it here so you can move around it.
+  useEffect(() => {
+    const on = (e: Event) => {
+      const id = (e as CustomEvent).detail?.songId as string | undefined;
+      if (id && songs.some((x) => x.id === id)) { setSelectedId(id); search(""); }
+    };
+    window.addEventListener("whq-open-song", on);
+    return () => window.removeEventListener("whq-open-song", on);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [songs]);
 
   function addSongToService(s: Song) {
     addToService(songToServiceItem(s));
@@ -142,17 +153,32 @@ export function SongsView() {
             <Download className="size-4" /> <span className="hidden xl:inline">Import</span>
           </button>
         </div>
-        <div className="relative mb-2">
+        <div className="relative mb-1.5">
           <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-ink-faint" />
           <input
             value={searchQuery}
             onChange={(e) => search(e.target.value)}
-            placeholder="Search titles and words"
-            aria-label="Search songs"
+            placeholder="Search by title"
+            aria-label="Search song titles"
             className="h-9 w-full rounded-lg border border-line-bright pl-9 pr-8 text-[14px] text-ink outline-none focus:border-primary"
           />
           {searchQuery && (
-            <button onClick={() => search("")} aria-label="Clear search" className="absolute right-2 top-1/2 -translate-y-1/2 text-ink-faint hover:text-ink">
+            <button onClick={() => search("")} aria-label="Clear title search" className="absolute right-2 top-1/2 -translate-y-1/2 text-ink-faint hover:text-ink">
+              <X className="size-4" />
+            </button>
+          )}
+        </div>
+        <div className="relative mb-2">
+          <FileText className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-ink-faint" />
+          <input
+            value={lyricsQuery}
+            onChange={(e) => searchLyrics(e.target.value)}
+            placeholder="Search the words (lyrics)"
+            aria-label="Search song words"
+            className="h-9 w-full rounded-lg border border-line-bright pl-9 pr-8 text-[14px] text-ink outline-none focus:border-primary"
+          />
+          {lyricsQuery && (
+            <button onClick={() => searchLyrics("")} aria-label="Clear words search" className="absolute right-2 top-1/2 -translate-y-1/2 text-ink-faint hover:text-ink">
               <X className="size-4" />
             </button>
           )}

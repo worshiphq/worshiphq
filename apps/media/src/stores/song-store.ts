@@ -44,12 +44,16 @@ function newOnes(have: Song[], incoming: Song[]): Song[] {
 interface SongState {
   songs: Song[];
   activeSong: Song | null;
+  /** The title search box (EasyWorship-style: titles only). */
   searchQuery: string;
+  /** The words/details search box underneath (lyrics, author, tags). */
+  lyricsQuery: string;
   filteredSongs: Song[];
 
   loadSongs: () => void;
   setActiveSong: (song: Song | null) => void;
   search: (query: string) => void;
+  searchLyrics: (query: string) => void;
   addSong: (song: Song) => void;
   /** Adds many songs at once, skipping ones already in the library (same title and much the same words; a different song of the same title is kept). Returns how many were added. */
   addSongs: (songs: Song[]) => number;
@@ -178,16 +182,18 @@ const DEMO_SONGS: Song[] = [
   },
 ];
 
-function filterSongs(songs: Song[], query: string): Song[] {
-  const q = query.toLowerCase().trim();
-  if (!q) return songs;
-  return songs.filter(
-    (s) =>
-      s.title.toLowerCase().includes(q) ||
-      (s.author?.toLowerCase().includes(q) ?? false) ||
-      s.tags.some((t) => t.includes(q)) ||
-      s.sections.some((sec) => sec.lyrics.toLowerCase().includes(q)),
+/** Title box matches titles only; the words box matches lyrics, author and tags. Both must match. */
+function filterSongs(songs: Song[], titleQuery: string, lyricsQuery = ""): Song[] {
+  const t = titleQuery.toLowerCase().trim();
+  const w = lyricsQuery.toLowerCase().trim();
+  let out = songs;
+  if (t) out = out.filter((s) => s.title.toLowerCase().includes(t));
+  if (w) out = out.filter((s) =>
+    (s.author?.toLowerCase().includes(w) ?? false) ||
+    s.tags.some((tag) => tag.toLowerCase().includes(w)) ||
+    s.sections.some((sec) => sec.lyrics.replace(/<[^>]+>/g, " ").toLowerCase().includes(w)),
   );
+  return out;
 }
 
 const sortSongs = (songs: Song[]) => [...songs].sort((a, b) => a.title.localeCompare(b.title));
@@ -196,36 +202,29 @@ export const useSongStore = create<SongState>()(persist((set, get) => ({
   songs: STARTER_SONGS, // starter hymns on a fresh install
   activeSong: null,
   searchQuery: "",
+  lyricsQuery: "",
   filteredSongs: sortSongs(STARTER_SONGS),
 
   loadSongs: () => {
-    const { songs, searchQuery } = get();
-    set({ filteredSongs: filterSongs(sortSongs(songs), searchQuery) });
+    const { songs, searchQuery, lyricsQuery } = get();
+    set({ filteredSongs: filterSongs(sortSongs(songs), searchQuery, lyricsQuery) });
   },
 
   setActiveSong: (song) => set({ activeSong: song }),
 
   search: (query) => {
     set({ searchQuery: query });
-    const q = query.toLowerCase();
-    if (!q) {
-      set({ filteredSongs: get().songs });
-      return;
-    }
-    set({
-      filteredSongs: get().songs.filter(
-        (s) =>
-          s.title.toLowerCase().includes(q) ||
-          (s.author?.toLowerCase().includes(q) ?? false) ||
-          s.tags.some((t) => t.includes(q)) ||
-          s.sections.some((sec) => sec.lyrics.toLowerCase().includes(q)),
-      ),
-    });
+    set({ filteredSongs: filterSongs(get().songs, query, get().lyricsQuery) });
+  },
+
+  searchLyrics: (query) => {
+    set({ lyricsQuery: query });
+    set({ filteredSongs: filterSongs(get().songs, get().searchQuery, query) });
   },
 
   addSongs: (incoming) => {
     const fresh = newOnes(get().songs, incoming);
-    if (fresh.length) set((state) => { const songs = sortSongs([...state.songs, ...fresh]); return { songs, filteredSongs: filterSongs(songs, state.searchQuery) }; });
+    if (fresh.length) set((state) => { const songs = sortSongs([...state.songs, ...fresh]); return { songs, filteredSongs: filterSongs(songs, state.searchQuery, state.lyricsQuery) }; });
     return fresh.length;
   },
 
@@ -234,19 +233,19 @@ export const useSongStore = create<SongState>()(persist((set, get) => ({
   addSong: (song) =>
     set((state) => {
       const songs = sortSongs([...state.songs, song]);
-      return { songs, filteredSongs: filterSongs(songs, state.searchQuery) };
+      return { songs, filteredSongs: filterSongs(songs, state.searchQuery, state.lyricsQuery) };
     }),
 
   updateSong: (id, updates) =>
     set((state) => {
       const songs = sortSongs(state.songs.map((s) => (s.id === id ? { ...s, ...updates } : s)));
-      return { songs, filteredSongs: filterSongs(songs, state.searchQuery), activeSong: state.activeSong?.id === id ? { ...state.activeSong, ...updates } : state.activeSong };
+      return { songs, filteredSongs: filterSongs(songs, state.searchQuery, state.lyricsQuery), activeSong: state.activeSong?.id === id ? { ...state.activeSong, ...updates } : state.activeSong };
     }),
 
   deleteSong: (id) =>
     set((state) => {
       const songs = state.songs.filter((s) => s.id !== id);
-      return { songs, filteredSongs: filterSongs(songs, state.searchQuery), activeSong: state.activeSong?.id === id ? null : state.activeSong };
+      return { songs, filteredSongs: filterSongs(songs, state.searchQuery, state.lyricsQuery), activeSong: state.activeSong?.id === id ? null : state.activeSong };
     }),
 
   addSection: (songId, section) =>

@@ -1,6 +1,6 @@
 import type { ServiceItem, Slide } from "../types";
-import { rtfToText } from "./song-import";
-import { songToServiceItem } from "./song-slides";
+import { makeSong, rtfToText } from "./song-import";
+import { buildSongSlides, songToServiceItem } from "./song-slides";
 import { DEFAULT_TEMPLATES, applyTemplate } from "./slide-templates";
 import { parseReference } from "./scripture-ref";
 import { buildPassage } from "./show-passage";
@@ -88,11 +88,16 @@ export async function convertEasyWorshipSchedule(s: EwsSchedule): Promise<EwsRes
       if (slides.length) items.push({ id: crypto.randomUUID(), type: "scripture", title, order: 0, slides });
       continue;
     }
-    // A song: the copy in the Songs library when there is one (same name), else EasyWorship's own words.
+    // A song: the copy in the Songs library when there is one (same name), else EasyWorship's own words,
+    // split into slides the usual way (Verse 1, Chorus…) from the EasyWorship text.
     const song = songs.find((x) => norm(x.title) === norm(title));
     if (song) { items.push(songToServiceItem(song)); continue; }
-    const slides = textSlides(it, "song", copies);
-    if (slides.length) items.push({ id: crypto.randomUUID(), type: "song", title, subtitle: it.author || undefined, order: 0, slides });
+    const songText = it.slides.map(words).filter((t) => t.trim()).join("\n\n");
+    if (songText.trim()) {
+      const built = makeSong(title, it.author || "", songText);
+      const slides = buildSongSlides(built);
+      if (slides.length) items.push({ id: crypto.randomUUID(), type: "song", title, subtitle: it.author || undefined, order: 0, slides });
+    }
   }
   return { items, missing };
 }

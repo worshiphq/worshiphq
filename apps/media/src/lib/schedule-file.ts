@@ -76,9 +76,9 @@ export async function openSchedule(): Promise<void> {
   const picked = await open({
     title: "Open a schedule", multiple: false,
     filters: [
-      { name: "Schedules (WorshipHQ or EasyWorship)", extensions: ["whqs", "whqschedule", "ewsx", "json"] },
+      { name: "Schedules (WorshipHQ or EasyWorship)", extensions: ["whqs", "whqschedule", "ewsx", "ews", "json"] },
       { name: "WorshipHQ schedule", extensions: ["whqs", "whqschedule"] },
-      { name: "EasyWorship 6/7 schedule", extensions: ["ewsx"] },
+      { name: "EasyWorship schedule", extensions: ["ewsx", "ews"] },
     ],
   });
   if (!picked) return;
@@ -92,11 +92,7 @@ export async function openSchedule(): Promise<void> {
 export async function openScheduleFile(path: string, askFirst = true): Promise<void> {
   if (!isDesktop()) return;
   if (askFirst && !(await keepOrSave("opening another"))) return;
-  if (/\.ewsx$/i.test(path)) { await openEasyWorship(path); return; }
-  if (/\.ews$/i.test(path)) {
-    tell("That is an EasyWorship 2009 schedule. WorshipHQ Live opens EasyWorship 6 and 7 schedules (.ewsx).");
-    return;
-  }
+  if (/\.ewsx?$/i.test(path)) { await openEasyWorship(path); return; }
   const picked = path;
   const { invoke } = await import("@tauri-apps/api/core");
   try {

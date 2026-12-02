@@ -182,7 +182,24 @@ fn unpack(file: &Path, dest: &Path) -> Result<HashMap<String, PathBuf>, String> 
     Ok(out)
 }
 
+/// Reads an EasyWorship schedule: 6/7 (.ewsx, a zip) or 2009 (.ews, a flat file). Decided by what's in the file,
+/// not the name, so a renamed file still works.
 pub fn read_schedule(file: &str, temp: &Path) -> Result<EwsSchedule, String> {
+    let head = std::fs::File::open(file)
+        .and_then(|mut f| {
+            let mut buf = [0u8; 4];
+            use std::io::Read as _;
+            f.read_exact(&mut buf).map(|_| buf)
+        })
+        .map_err(|e| format!("Couldn't open the schedule: {e}"))?;
+    // EasyWorship 2009 files start with "Easy"; .ewsx zips start with "PK".
+    if &head[..2] != b"PK" {
+        return crate::ews2009::read(file, temp);
+    }
+    read_ewsx(file, temp)
+}
+
+fn read_ewsx(file: &str, temp: &Path) -> Result<EwsSchedule, String> {
     let path = Path::new(file);
     let dest = temp.join(format!("whq-ews-{}", uuid::Uuid::new_v4()));
     std::fs::create_dir_all(&dest).map_err(|e| e.to_string())?;

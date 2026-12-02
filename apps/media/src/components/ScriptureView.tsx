@@ -58,6 +58,17 @@ export function ScriptureView({ onOpenLooks }: { onOpenLooks: () => void }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [packs.length]);
 
+  // Opened from the schedule (click a verse there): jump to that passage here.
+  useEffect(() => {
+    const on = (e: Event) => {
+      const d = (e as CustomEvent).detail as { book: number; chapter: number; verseStart?: number; verseEnd?: number };
+      if (d && typeof d.book === "number") openReference(d.book, d.chapter, d.verseStart, d.verseEnd);
+    };
+    window.addEventListener("whq-open-scripture", on);
+    return () => window.removeEventListener("whq-open-scripture", on);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   useEffect(() => {
     if (versesLoading || !pendingSelection) return;
     const first = verses[0];
@@ -75,7 +86,11 @@ export function ScriptureView({ onOpenLooks }: { onOpenLooks: () => void }) {
   }, [toast]);
 
   const pack = packs.find((p) => p.id === activePack);
-  const ownNames = pack?.book_names?.length === 66 && pack.book_names.every(Boolean) ? pack.book_names : undefined;
+  const rawNames = pack?.book_names?.length === 66 && pack.book_names.every(Boolean) ? pack.book_names : undefined;
+  // English book names regardless of the version (easier for English users with a Twi/other main Bible). Optional.
+  const [englishNames, setEnglishNamesRaw] = useState<boolean>(() => { try { return localStorage.getItem("whq-english-book-names") === "1"; } catch { return false; } });
+  const setEnglishNames = (v: boolean) => { setEnglishNamesRaw(v); try { localStorage.setItem("whq-english-book-names", v ? "1" : "0"); } catch { /* ignore */ } };
+  const ownNames = englishNames ? undefined : rawNames;
   const bookName = (b: number) => ownNames?.[b] ?? BIBLE_BOOKS[b];
   const [bookFilter, setBookFilter] = useState("");
   const [verseFilter, setVerseFilter] = useState("");
@@ -258,6 +273,12 @@ export function ScriptureView({ onOpenLooks }: { onOpenLooks: () => void }) {
             {packs.filter((p) => p.id !== activePack).map((p) => <option key={p.id} value={p.id}>{p.abbreviation} · {p.name}</option>)}
           </select>
         </label>
+        {rawNames && (
+          <label className="flex cursor-pointer items-center gap-2 text-[13px] text-ink-muted" title="Show English book names even when the chosen Bible is in another language (easier to find books). The verses still show in the chosen version.">
+            <input type="checkbox" checked={englishNames} onChange={(e) => setEnglishNames(e.target.checked)} className="size-4 accent-[var(--color-primary)]" />
+            English book names
+          </label>
+        )}
       </div>
 
       <div className="grid min-h-0 flex-1 grid-cols-1 gap-3 max-xl:overflow-y-auto xl:grid-cols-[minmax(0,1fr)_340px]">
