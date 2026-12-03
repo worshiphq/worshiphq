@@ -18,6 +18,9 @@ export interface Recording {
 
 type Status = "idle" | "recording" | "paused";
 
+/** Formats a recording can be saved as. WAV is lossless; MP3 is ~10× smaller for sharing/email. */
+export type ExportFormat = "wav" | "mp3";
+
 interface RecorderState {
   status: Status;
   seconds: number;        // length of the recording in progress
@@ -34,7 +37,8 @@ interface RecorderState {
   discard: () => void;    // throws the recording in progress away
   remove: (id: string) => void;
   rename: (id: string, name: string) => void;
-  save: (id: string) => Promise<boolean>;
+  save: (id: string) => Promise<boolean>;                         // saves as WAV (kept for callers)
+  saveAs: (id: string, format: ExportFormat) => Promise<boolean>; // saves as WAV or MP3
 }
 
 // Module-level capture, so it survives page changes and React re-renders.
@@ -62,6 +66,51 @@ function wav(samples: Float32Array, sampleRate: number): Uint8Array {
     v.setInt16(44 + i * 2, x < 0 ? x * 0x8000 : x * 0x7fff, true);
   }
   return new Uint8Array(buf);
+}
+
+/** Read the 16-bit PCM samples and sample rate back out of one of our own mono WAV blobs. */
+async function pcmFromWav(blob: Blob): Promise<{ samples: Int16Array; rate: number }> {
+  const buf = new DataView(await blob.arrayBuffer());
+  const sampleRate = buf.getUint32(24, true) || rate;
+  // Find the "data" chunk rather than trusting a fixed 44-byte header.
+  let off = 12;
+  let dataOff = 44, dataLen = buf.byteLength - 44;
+  while (off + 8 <= buf.byteLength) {
+    const id = String.fromCharCode(buf.getUint8(off), buf.getUint8(off + 1), buf.getUint8(off + 2), buf.getUint8(off + 3));
+    const len = buf.getUint32(off + 4, true);
+    if (id === "data") { dataOff = off + 8; dataLen = len; break; }
+    off += 8 + len + (len & 1);
+  }
+  const n = Math.floor(Math.min(dataLen, buf.byteLength - dataOff) / 2);
+  const samples = new Int16Array(n);
+  for (let i = 0; i < n; i++) samples[i] = buf.getInt16(dataOff + i * 2, true);
+  return { samples, rate: sampleRate };
+}
+
+/** Encode mono 16-bit PCM to MP3 (128 kbps). lamejs is loaded only when the operator actually exports MP3. */
+async function encodeMp3(samples: Int16Array, sampleRate: number): Promise<Uint8Array> {
+  const { Mp3Encoder } = await import("@breezystack/lamejs");
+  const enc = new Mp3Encoder(1, sampleRate, 128);
+  const block = 1152;
+  const parts: Uint8Array[] = [];
+  for (let i = 0; i < samples.length; i += block) {
+    const out = enc.encodeBuffer(samples.subarray(i, i + block));
+    if (out.length) parts.push(new Uint8Array(out));
+  }
+  const end = enc.flush();
+  if (end.length) parts.push(new Uint8Array(end));
+  const total = parts.reduce((s, p) => s + p.length, 0);
+  const mp3 = new Uint8Array(total);
+  let o = 0;
+  for (const p of parts) { mp3.set(p, o); o += p.length; }
+  return mp3;
+}
+
+/** Write bytes to a path the operator chooses, via the Rust save_bytes_file command. */
+async function writeFile(path: string, bytes: Uint8Array): Promise<void> {
+  const enc = btoa(unescape(encodeURIComponent(path))).replace(/\+/g, "-").replace(/\//g, "_");
+  const { invoke } = await import("@tauri-apps/api/core");
+  await invoke("save_bytes_file", bytes as unknown as Record<string, unknown>, { headers: { "x-path": enc } });
 }
 
 function teardown() {
@@ -159,18 +208,25 @@ export const useRecorderStore = create<RecorderState>((set, get) => ({
 
   rename: (id, name) => set((s) => ({ recordings: s.recordings.map((r) => (r.id === id ? { ...r, name } : r)) })),
 
-  save: async (id) => {
+  save: (id) => get().saveAs(id, "wav"),
+
+  saveAs: async (id, format) => {
     const rec = get().recordings.find((r) => r.id === id);
     if (!rec) return false;
     const safe = rec.name.replace(/[\\/:*?"<>|]+/g, " ").trim() || "Recording";
     try {
       const { save } = await import("@tauri-apps/plugin-dialog");
-      const path = await save({ title: "Save the recording", defaultPath: `${safe}.wav`, filters: [{ name: "WAV audio", extensions: ["wav"] }] });
+      const label = format === "mp3" ? "MP3 audio" : "WAV audio";
+      const path = await save({ title: "Save the recording", defaultPath: `${safe}.${format}`, filters: [{ name: label, extensions: [format] }] });
       if (!path) return false;
-      const bytes = new Uint8Array(await rec.blob.arrayBuffer());
-      const enc = btoa(unescape(encodeURIComponent(path))).replace(/\+/g, "-").replace(/\//g, "_");
-      const { invoke } = await import("@tauri-apps/api/core");
-      await invoke("save_bytes_file", bytes as unknown as Record<string, unknown>, { headers: { "x-path": enc } });
+      let bytes: Uint8Array;
+      if (format === "mp3") {
+        const { samples, rate: sr } = await pcmFromWav(rec.blob);
+        bytes = await encodeMp3(samples, sr);
+      } else {
+        bytes = new Uint8Array(await rec.blob.arrayBuffer());
+      }
+      await writeFile(path, bytes);
       set((s) => ({ recordings: s.recordings.map((r) => (r.id === id ? { ...r, saved: path } : r)) }));
       return true;
     } catch {

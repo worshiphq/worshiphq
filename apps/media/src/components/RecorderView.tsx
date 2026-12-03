@@ -1,6 +1,6 @@
-import { useEffect, useState } from "react";
-import { AudioLines, Circle, Pause, Play, Square, Download, Trash2, Check, Pencil } from "lucide-react";
-import { useRecorderStore, formatClock, formatBytes } from "../stores/recorder-store";
+import { useEffect, useRef, useState } from "react";
+import { AudioLines, Circle, Pause, Play, Square, Download, Trash2, Check, Pencil, ChevronDown, Loader2 } from "lucide-react";
+import { useRecorderStore, formatClock, formatBytes, type ExportFormat } from "../stores/recorder-store";
 
 export function RecorderView() {
   const r = useRecorderStore();
@@ -118,11 +118,27 @@ export function RecorderView() {
 
 function RecordingRow({ id }: { id: string }) {
   const rec = useRecorderStore((s) => s.recordings.find((x) => x.id === id));
-  const { save, remove, rename } = useRecorderStore();
+  const { saveAs, remove, rename } = useRecorderStore();
   const [editing, setEditing] = useState(false);
   const [name, setName] = useState(rec?.name ?? "");
-  const [saving, setSaving] = useState(false);
+  const [saving, setSaving] = useState<ExportFormat | null>(null);
+  const [menu, setMenu] = useState(false);
+  const menuRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!menu) return;
+    const onDown = (e: MouseEvent) => { if (menuRef.current && !menuRef.current.contains(e.target as Node)) setMenu(false); };
+    document.addEventListener("mousedown", onDown);
+    return () => document.removeEventListener("mousedown", onDown);
+  }, [menu]);
+
   if (!rec) return null;
+
+  async function run(format: ExportFormat) {
+    setMenu(false);
+    setSaving(format);
+    try { await saveAs(id, format); } finally { setSaving(null); }
+  }
 
   return (
     <div className="flex flex-wrap items-center gap-3 rounded-lg border border-line bg-surface-1 p-3">
@@ -149,14 +165,30 @@ function RecordingRow({ id }: { id: string }) {
       </div>
       <audio controls src={rec.url} className="h-9 w-[220px] max-w-full" />
       <div className="flex items-center gap-1">
-        <button
-          onClick={async () => { setSaving(true); await save(id); setSaving(false); }}
-          disabled={saving}
-          className="flex h-9 items-center gap-1.5 rounded-lg bg-primary px-3 text-[13px] font-bold text-white hover:bg-primary-bright disabled:opacity-60"
-          title="Save this recording to a file"
-        >
-          {rec.saved ? <Check className="size-4" /> : <Download className="size-4" />} {rec.saved ? "Save again" : "Save"}
-        </button>
+        <div ref={menuRef} className="relative">
+          <button
+            onClick={() => setMenu((m) => !m)}
+            disabled={saving !== null}
+            className="flex h-9 items-center gap-1.5 rounded-lg bg-primary px-3 text-[13px] font-bold text-white hover:bg-primary-bright disabled:opacity-60"
+            title="Save this recording to a file"
+          >
+            {saving ? <Loader2 className="size-4 animate-spin" /> : rec.saved ? <Check className="size-4" /> : <Download className="size-4" />}
+            {saving === "mp3" ? "Encoding…" : saving === "wav" ? "Saving…" : rec.saved ? "Save again" : "Save"}
+            {saving === null && <ChevronDown className="size-3.5 opacity-80" />}
+          </button>
+          {menu && (
+            <div className="absolute right-0 z-10 mt-1 w-56 overflow-hidden rounded-lg border border-line-bright bg-surface-2 shadow-lg">
+              <button onClick={() => run("wav")} className="flex w-full items-start gap-2 px-3 py-2 text-left hover:bg-surface-4">
+                <Download className="mt-0.5 size-4 shrink-0 text-ink-muted" />
+                <span><span className="block text-[13px] font-semibold text-ink">WAV</span><span className="block text-[11px] text-ink-faint">Full quality · larger file</span></span>
+              </button>
+              <button onClick={() => run("mp3")} className="flex w-full items-start gap-2 border-t border-line px-3 py-2 text-left hover:bg-surface-4">
+                <Download className="mt-0.5 size-4 shrink-0 text-ink-muted" />
+                <span><span className="block text-[13px] font-semibold text-ink">MP3</span><span className="block text-[11px] text-ink-faint">~10× smaller · good for sharing &amp; email</span></span>
+              </button>
+            </div>
+          )}
+        </div>
         <button
           onClick={() => { if (confirm("Delete this recording?")) remove(id); }}
           className="grid size-9 place-items-center rounded-lg text-ink-muted hover:bg-surface-4 hover:text-danger"
