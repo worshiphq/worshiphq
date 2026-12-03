@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState } from "react";
-import { AudioLines, Circle, Pause, Play, Square, Download, Trash2, Check, Pencil, ChevronDown, Loader2 } from "lucide-react";
+import { AudioLines, Circle, Pause, Play, Square, Download, Trash2, Check, Pencil, ChevronDown, Loader2, SlidersHorizontal } from "lucide-react";
 import { useRecorderStore, formatClock, formatBytes, type ExportFormat } from "../stores/recorder-store";
+import { RecorderEditor } from "./RecorderEditor";
 
 export function RecorderView() {
   const r = useRecorderStore();
   const [devices, setDevices] = useState<MediaDeviceInfo[]>([]);
+  const [editId, setEditId] = useState<string | null>(null);
   const recording = r.status === "recording";
   const paused = r.status === "paused";
   const live = recording || paused;
@@ -106,17 +108,19 @@ export function RecorderView() {
           <section className="rounded-xl border border-line bg-surface-2 p-4 shadow-sm">
             <h2 className="mb-2 px-1 text-[13px] font-semibold uppercase tracking-wide text-ink-faint">This session's recordings</h2>
             <div className="grid gap-2">
-              {r.recordings.map((rec) => <RecordingRow key={rec.id} id={rec.id} />)}
+              {r.recordings.map((rec) => <RecordingRow key={rec.id} id={rec.id} onEdit={() => setEditId(rec.id)} />)}
             </div>
             <p className="mt-2 px-1 text-[12px] text-ink-faint">Recordings are kept until you close WorshipHQ. Save the ones you want to keep.</p>
           </section>
         )}
       </div>
+
+      {editId && <RecorderEditor id={editId} onClose={() => setEditId(null)} />}
     </div>
   );
 }
 
-function RecordingRow({ id }: { id: string }) {
+function RecordingRow({ id, onEdit }: { id: string; onEdit: () => void }) {
   const rec = useRecorderStore((s) => s.recordings.find((x) => x.id === id));
   const { saveAs, remove, rename } = useRecorderStore();
   const [editing, setEditing] = useState(false);
@@ -165,6 +169,13 @@ function RecordingRow({ id }: { id: string }) {
       </div>
       <audio controls src={rec.url} className="h-9 w-[220px] max-w-full" />
       <div className="flex items-center gap-1">
+        <button
+          onClick={onEdit}
+          className="flex h-9 items-center gap-1.5 rounded-lg bg-surface-4 px-3 text-[13px] font-semibold text-ink hover:bg-surface-5"
+          title="Trim, fade and clean up this recording"
+        >
+          <SlidersHorizontal className="size-4" /> Edit
+        </button>
         <div ref={menuRef} className="relative">
           <button
             onClick={() => setMenu((m) => !m)}

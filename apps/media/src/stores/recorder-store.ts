@@ -39,6 +39,8 @@ interface RecorderState {
   rename: (id: string, name: string) => void;
   save: (id: string) => Promise<boolean>;                         // saves as WAV (kept for callers)
   saveAs: (id: string, format: ExportFormat) => Promise<boolean>; // saves as WAV or MP3
+  decode: (id: string) => Promise<{ data: Float32Array; rate: number } | null>; // PCM for the editor
+  replace: (id: string, samples: Float32Array, rate: number) => void;           // swap in an edited version
 }
 
 // Module-level capture, so it survives page changes and React re-renders.
@@ -85,6 +87,14 @@ async function pcmFromWav(blob: Blob): Promise<{ samples: Int16Array; rate: numb
   const samples = new Int16Array(n);
   for (let i = 0; i < n; i++) samples[i] = buf.getInt16(dataOff + i * 2, true);
   return { samples, rate: sampleRate };
+}
+
+/** Read a WAV blob back into float samples (-1..1) for editing. */
+async function decodeFloat(blob: Blob): Promise<{ data: Float32Array; rate: number }> {
+  const { samples, rate: sr } = await pcmFromWav(blob);
+  const data = new Float32Array(samples.length);
+  for (let i = 0; i < samples.length; i++) data[i] = samples[i] / 0x8000;
+  return { data, rate: sr };
 }
 
 /** Encode mono 16-bit PCM to MP3 (128 kbps). lamejs is loaded only when the operator actually exports MP3. */
@@ -232,6 +242,24 @@ export const useRecorderStore = create<RecorderState>((set, get) => ({
     } catch {
       return false;
     }
+  },
+
+  decode: async (id) => {
+    const rec = get().recordings.find((r) => r.id === id);
+    if (!rec) return null;
+    try { return await decodeFloat(rec.blob); } catch { return null; }
+  },
+
+  replace: (id, samples, sr) => {
+    const bytes = wav(samples, sr);
+    const blob = new Blob([bytes.buffer as ArrayBuffer], { type: "audio/wav" });
+    set((s) => ({
+      recordings: s.recordings.map((r) => {
+        if (r.id !== id) return r;
+        try { URL.revokeObjectURL(r.url); } catch { /* ignore */ }
+        return { ...r, blob, url: URL.createObjectURL(blob), seconds: samples.length / sr, bytes: blob.size, saved: undefined };
+      }),
+    }));
   },
 }));
 
