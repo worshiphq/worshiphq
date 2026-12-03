@@ -11,6 +11,7 @@ import type { Channel } from "@prisma/client";
 interface Recipient {
   id: string | null;
   name: string;
+  firstName: string;
   contact: string;
 }
 
@@ -41,9 +42,10 @@ async function resolveBroadcastRecipients(churchId: string, target: string, cont
       .map((p) => ({
         id: p.id,
         name: `${p.firstName} ${p.lastName}`.trim(),
+        firstName: p.firstName,
         contact: channel === "Email" ? p.email : p.phone,
       }))
-      .filter((r): r is { id: string; name: string; contact: string } => !!r.contact);
+      .filter((r): r is { id: string; name: string; firstName: string; contact: string } => !!r.contact);
 
   const PERSON_SELECT = { id: true, firstName: true, lastName: true, phone: true, email: true } as const;
 
@@ -53,7 +55,7 @@ async function resolveBroadcastRecipients(churchId: string, target: string, cont
       .split(/[\s,;]+/)
       .map((s) => s.trim())
       .filter(Boolean)
-      .map((contact) => ({ id: null, name: "", contact }));
+      .map((contact) => ({ id: null, name: "", firstName: "", contact }));
     segmentLabel = `${recipientObjs.length} custom recipient(s)`;
   } else if (target === "leaders") {
     // Church leadership team: anyone with a leadership title.
@@ -214,8 +216,10 @@ export async function sendBroadcast(formData: FormData) {
   // {name} means each recipient gets their own text. SMS still goes out as ONE send (a few at a time), so a
   // whole church is texted well inside the time a request is allowed.
   const outMessage = groupLabel && channel === "SMS" ? `${groupLabel}: ${message}` : message;
-  const personalize = outMessage.includes("{name}");
-  const renderFor = (recipientName: string) => outMessage.replace(/\{name\}/g, recipientName || "there");
+  const { hasNameTag, fillNameTags } = await import("@/lib/sms/personalise");
+  // {name}/{first_name} = first name (the default), {full_name} = full name.
+  const personalize = hasNameTag(outMessage);
+  const renderFor = (r: { firstName: string; name: string }) => fillNameTags(outMessage, { firstName: r.firstName, fullName: r.name });
 
   // The history row is written BEFORE sending, so even a send that is cut off part way still shows up.
   const comm = await db.communication.create({
@@ -239,7 +243,7 @@ export async function sendBroadcast(formData: FormData) {
       const { sendMemberEmails } = await import("@/lib/sms/member-email");
       const out = await sendMemberEmails({
         churchId: session.churchId, churchName, label: name,
-        items: recipientObjs.map((r) => ({ to: r.contact, subject: `${name} · ${churchName}`, text: personalize ? renderFor(r.name) : outMessage, ...(me?.email ? { replyTo: me.email } : {}) })),
+        items: recipientObjs.map((r) => ({ to: r.contact, subject: `${name} · ${churchName}`, text: personalize ? renderFor(r) : outMessage, ...(me?.email ? { replyTo: me.email } : {}) })),
       });
       statusByIndex = out.ok;
       sent = out.sent;
@@ -249,7 +253,7 @@ export async function sendBroadcast(formData: FormData) {
       const result = await sendChurchSms(session.churchId, recipients, outMessage, {
         note: name,
         communicationId: comm.id,
-        ...(personalize ? { textFor: (i: number) => renderFor(recipientObjs[i]?.name ?? "") } : {}),
+        ...(personalize ? { textFor: (i: number) => renderFor(recipientObjs[i] ?? { firstName: "", name: "" }) } : {}),
       });
       outOfCredits = !!result.insufficient && result.sent === 0;
       sent = result.sent;

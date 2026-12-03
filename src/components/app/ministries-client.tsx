@@ -179,7 +179,7 @@ function ImportTab({ ministryId, onDone }: { ministryId: string; onDone: () => v
   const { toast } = useFeedback();
   const [file, setFile] = useState<File | null>(null);
   const [busy, setBusy] = useState(false);
-  const [result, setResult] = useState<{ imported: number; skipped: number; total: number; sample: string[] } | null>(null);
+  const [result, setResult] = useState<{ imported: number; updated: number; skipped: number; total: number; sample: string[] } | null>(null);
 
   const run = async () => {
     if (!file) return;
@@ -191,8 +191,8 @@ function ImportTab({ ministryId, onDone }: { ministryId: string; onDone: () => v
     const r = await importMinistryMembers(fd).catch(() => ({ ok: false as const, error: "That import did not go through." }));
     setBusy(false);
     if (!r.ok) { toast(r.error, "error"); return; }
-    setResult({ imported: r.imported, skipped: r.skipped, total: r.total, sample: r.sample });
-    toast(`${r.imported} added${r.skipped ? `, ${r.skipped} skipped` : ""}`, "success");
+    setResult({ imported: r.imported, updated: r.updated, skipped: r.skipped, total: r.total, sample: r.sample });
+    toast(`${r.imported} added${r.updated ? `, ${r.updated} updated` : ""}`, "success");
     setFile(null);
     onDone();
   };
@@ -206,7 +206,8 @@ function ImportTab({ ministryId, onDone }: { ministryId: string; onDone: () => v
           <li><b>Phone number</b></li>
           <li><b>Date of birth</b> - dates like <b>20/12/2000</b> are read day first (day/month/year)</li>
         </ul>
-        <p className="mt-2">Everyone is added to your church records, tagged <b>ministry-only</b>, and linked to this ministry.</p>
+        <p className="mt-2">It works out which column is which from the data, so it still finds the phone numbers even if a column has no heading. Re-uploading the same file <b>fills in people already here</b> (for example a missing phone) instead of adding them twice.</p>
+        <p className="mt-1">Everyone is added to your church records, tagged <b>ministry-only</b>, and linked to this ministry.</p>
       </div>
 
       <label className="flex cursor-pointer flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed border-line px-4 py-8 text-center hover:border-primary/50">
@@ -220,7 +221,7 @@ function ImportTab({ ministryId, onDone }: { ministryId: string; onDone: () => v
 
       {result && (
         <div className="rounded-xl border border-success/30 bg-success/10 p-3 text-sm">
-          <p className="font-semibold text-ink">{result.imported} added{result.skipped > 0 ? `, ${result.skipped} skipped` : ""} (of {result.total} rows).</p>
+          <p className="font-semibold text-ink">{result.imported} added{result.updated > 0 ? `, ${result.updated} already here and filled in` : ""}{result.skipped > 0 ? `, ${result.skipped} skipped` : ""} (of {result.total} rows).</p>
           {result.sample.length > 0 && <p className="mt-1 text-ink-muted">For example: {result.sample.join(", ")}.</p>}
         </div>
       )}

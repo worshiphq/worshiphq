@@ -159,21 +159,54 @@ export async function listMinistryMembers(ministryId: string): Promise<MinistryM
   return rows.map((r) => ({ personId: r.person.id, name: `${r.person.firstName} ${r.person.lastName}`.trim(), memberId: r.person.memberId, phone: r.person.phone, ministryOnly: r.ministryOnly }));
 }
 
-export type MinistryImportResult = { ok: true; imported: number; skipped: number; total: number; sample: string[] } | { ok: false; error: string };
+export type MinistryImportResult = { ok: true; imported: number; updated: number; skipped: number; total: number; sample: string[] } | { ok: false; error: string };
 
 /** Work out which column is the name, phone and date of birth, from the headings. Falls back to position (name, phone, dob). */
-function mapColumns(headers: string[]): { name: number; first: number; last: number; phone: number; dob: number } {
+function looksPhone(v: string): boolean {
+  const d = v.replace(/\D/g, "");
+  return d.length >= 7 && d.length <= 15 && /^[+(\d][\d\s()+.-]*$/.test(v.trim());
+}
+
+/**
+ * Work out which column is the name, phone and date of birth. Headings are tried first; then, for anything still
+ * unknown, the actual values decide - a column that is mostly phone numbers is the phone even with a blank heading,
+ * a column that is mostly dates is the date of birth, and a column that is mostly words is the name.
+ */
+function mapColumns(headers: string[], rows: string[][]): { name: number; first: number; last: number; phone: number; dob: number } {
   const col = { name: -1, first: -1, last: -1, phone: -1, dob: -1 };
   headers.forEach((h, i) => {
-    const t = h.toLowerCase();
+    const t = (h ?? "").toLowerCase();
+    if (/^column \d+$/.test(t.trim())) return; // a blank heading our reader filled in - ignore, let the data decide
     if (col.first < 0 && /first/.test(t)) col.first = i;
     else if (col.last < 0 && /last|surname|family/.test(t)) col.last = i;
-    else if (col.phone < 0 && /phone|mobile|tel|contact|number|msisdn/.test(t)) col.phone = i;
+    else if (col.phone < 0 && /phone|mobile|tel|contact|number|msisdn|momo/.test(t)) col.phone = i;
     else if (col.dob < 0 && /d\.?o\.?b|birth|born/.test(t)) col.dob = i;
     else if (col.name < 0 && /name|member|full/.test(t)) col.name = i;
   });
-  // Nothing recognised: assume the order the owner described - name, phone, date of birth.
-  if (col.name < 0 && col.first < 0 && col.phone < 0 && col.dob < 0) { col.name = 0; col.phone = 1; col.dob = 2; }
+
+  const ncols = Math.max(headers.length, rows[0]?.length ?? 0);
+  const sample = rows.slice(0, 60);
+  const used = () => new Set([col.name, col.first, col.last, col.phone, col.dob].filter((x) => x >= 0));
+  const valsOf = (i: number) => sample.map((r) => (r[i] ?? "").trim()).filter(Boolean);
+  const share = (vals: string[], pred: (v: string) => boolean) => (vals.length ? vals.filter(pred).length / vals.length : 0);
+  const bestColumn = (pred: (v: string) => boolean, min = 0.6) => {
+    let best = -1, score = min;
+    for (let i = 0; i < ncols; i++) {
+      if (used().has(i)) continue;
+      const v = valsOf(i);
+      if (v.length < 2) continue;
+      const sc = share(v, pred);
+      if (sc > score) { score = sc; best = i; }
+    }
+    return best;
+  };
+
+  if (col.phone < 0) { const i = bestColumn(looksPhone); if (i >= 0) col.phone = i; }
+  if (col.dob < 0) { const i = bestColumn((v) => parseDateLoose(v) != null); if (i >= 0) col.dob = i; }
+  if (col.name < 0 && col.first < 0) {
+    const i = bestColumn((v) => /[a-zA-Z]{2,}/.test(v) && !looksPhone(v) && parseDateLoose(v) == null);
+    col.name = i >= 0 ? i : 0; // last resort: the first column
+  }
   return col;
 }
 
@@ -192,14 +225,27 @@ export async function importMinistryMembers(formData: FormData): Promise<Ministr
   const table = await readTable(formData.get("file") as File);
   if ("error" in table) return { ok: false, error: table.error };
   if (table.rows.length === 0) return { ok: false, error: "No rows to import under the headings." };
-  const col = mapColumns(table.headers);
+  const col = mapColumns(table.headers, table.rows);
 
   const church = await db.church.findUnique({ where: { id: s.churchId }, select: { name: true, memberPrefix: true, memberSeq: true } });
   const prefix = church?.memberPrefix || churchInitials(church?.name ?? "Church");
   let seq = church?.memberSeq ?? 0;
   let room = (await memberRoom(s.churchId)).left;
 
-  let imported = 0, skipped = 0;
+  // Who is already in this ministry, so a re-upload fills them in instead of adding them a second time.
+  const existing = await db.ministryMember.findMany({ where: { churchId: s.churchId, ministryId: m.id }, select: { person: { select: { id: true, firstName: true, lastName: true, phone: true, dateOfBirth: true } } } });
+  const phoneKey = (p: string | null | undefined) => (p ? (normalisePhone(p) || p).replace(/\D/g, "") : "");
+  const nameKey = (f: string, l: string) => `${f} ${l}`.trim().toLowerCase().replace(/\s+/g, " ");
+  const byPhone = new Map<string, { id: string; phone: string | null; dob: Date | null }>();
+  const byName = new Map<string, { id: string; phone: string | null; dob: Date | null }>();
+  for (const e of existing) {
+    const rec = { id: e.person.id, phone: e.person.phone, dob: e.person.dateOfBirth };
+    const pk = phoneKey(e.person.phone);
+    if (pk) byPhone.set(pk, rec);
+    byName.set(nameKey(e.person.firstName, e.person.lastName), rec);
+  }
+
+  let imported = 0, updated = 0, skipped = 0;
   const sample: string[] = [];
   for (const row of table.rows.slice(0, 5000)) {
     const cell = (i: number) => (i >= 0 ? (row[i] ?? "").trim() : "");
@@ -207,18 +253,37 @@ export async function importMinistryMembers(formData: FormData): Promise<Ministr
     if (col.first >= 0 || col.last >= 0) { firstName = cell(col.first); lastName = cell(col.last); }
     if (!firstName && col.name >= 0) { const n = splitFullName(cell(col.name)); firstName = n.firstName; lastName = n.lastName; }
     if (!firstName) { skipped++; continue; }
-    if (room <= 0) { skipped++; continue; }
 
     const phoneRaw = cell(col.phone);
     const phone = phoneRaw ? (normalisePhone(phoneRaw) || phoneRaw.slice(0, 30)) : null;
     const dob = parseDateLoose(cell(col.dob));
     const birthday = dob ? `${String(dob.getUTCMonth() + 1).padStart(2, "0")}-${String(dob.getUTCDate()).padStart(2, "0")}` : null;
 
+    // Already in this ministry? Match by phone, else by name - and fill in anything missing (e.g. the phone).
+    const match = (phone && byPhone.get(phoneKey(phone))) || byName.get(nameKey(firstName, lastName));
+    if (match) {
+      const fill: { phone?: string; dateOfBirth?: Date; birthday?: string } = {};
+      if (phone && !match.phone) fill.phone = phone;
+      if (dob && !match.dob) { fill.dateOfBirth = dob; if (birthday) fill.birthday = birthday; }
+      if (Object.keys(fill).length) {
+        await db.person.update({ where: { id: match.id }, data: fill }).catch(() => {});
+        if (fill.phone) match.phone = fill.phone;
+        if (fill.dateOfBirth) match.dob = fill.dateOfBirth;
+        updated++;
+      } else skipped++;
+      continue;
+    }
+
+    if (room <= 0) { skipped++; continue; }
     seq++;
     const memberId = `${prefix}-${String(seq).padStart(4, "0")}`;
     try {
       const person = await db.person.create({ data: { churchId: s.churchId, memberId, firstName, lastName: lastName || firstName, phone, status: "active", dateOfBirth: dob, birthday } });
       await db.ministryMember.create({ data: { churchId: s.churchId, ministryId: m.id, personId: person.id, ministryOnly: true } });
+      const rec = { id: person.id, phone, dob };
+      const pk = phoneKey(phone);
+      if (pk) byPhone.set(pk, rec);
+      byName.set(nameKey(firstName, lastName), rec);
       imported++;
       room--;
       if (sample.length < 5) sample.push(`${firstName} ${lastName}`.trim());
@@ -227,12 +292,12 @@ export async function importMinistryMembers(formData: FormData): Promise<Ministr
       skipped++;
     }
   }
-  if (imported > 0) {
-    await db.church.update({ where: { id: s.churchId }, data: { memberSeq: seq, memberPrefix: prefix } });
-    await audit(s, "create", "ministry", `Imported ${imported} member${imported === 1 ? "" : "s"} into a ministry from a file`, m.id);
+  if (imported > 0) await db.church.update({ where: { id: s.churchId }, data: { memberSeq: seq, memberPrefix: prefix } });
+  if (imported > 0 || updated > 0) {
+    await audit(s, "create", "ministry", `Imported a file into a ministry: ${imported} added, ${updated} updated`, m.id);
     revalidatePath("/app/ministries");
   }
-  return { ok: true, imported, skipped, total: table.rows.length, sample };
+  return { ok: true, imported, updated, skipped, total: table.rows.length, sample };
 }
 
 export type MinistrySmsResult = { ok: true; sent: number; recipients: number; noPhone: number; cost: number; balance: number } | { ok: false; error: string };
@@ -249,26 +314,28 @@ export async function sendMinistrySms(ministryId: string, message: string): Prom
   if (text.length > 800) return { ok: false, error: "That message is too long." };
   if (!(await churchHasFeature(s.churchId, "sms"))) return { ok: false, error: "SMS is part of a higher plan." };
 
-  // The same personalisation as the main broadcast: {church} is the church name; {name} is each member's own name.
-  text = text.replace(/\{church\}/g, m.church?.name ?? "our church");
+  // Personalisation, same as the main broadcast: {church} = the church name; {name}/{first_name} = the member's first
+  // name (the default); {full_name} = their full name.
+  text = text.replace(/\{\s*church\s*\}/gi, m.church?.name ?? "our church");
 
   const links = await db.ministryMember.findMany({ where: { churchId: s.churchId, ministryId: m.id }, select: { person: { select: { firstName: true, lastName: true, phone: true } } } });
-  const byPhone = new Map<string, string>();
+  const byPhone = new Map<string, { first: string; full: string }>();
   for (const l of links) {
     const phone = l.person.phone?.trim();
     if (!phone || phone.length < 7 || byPhone.has(phone)) continue;
-    byPhone.set(phone, `${l.person.firstName} ${l.person.lastName}`.trim());
+    byPhone.set(phone, { first: l.person.firstName, full: `${l.person.firstName} ${l.person.lastName}`.trim() });
   }
   const phones = [...byPhone.keys()];
-  const names = [...byPhone.values()];
+  const who = [...byPhone.values()];
   const noPhone = links.length - phones.length;
   if (phones.length === 0) return { ok: false, error: "None of this ministry's members have a phone number saved." };
 
-  const personalise = text.includes("{name}");
+  const { hasNameTag, fillNameTags } = await import("@/lib/sms/personalise");
+  const personalise = hasNameTag(text);
   const { sendChurchSms } = await import("@/lib/sms/credits");
   const res = await sendChurchSms(s.churchId, phones, text, {
     note: `Ministry: ${m.name}`,
-    ...(personalise ? { textFor: (i: number) => text.replace(/\{name\}/g, names[i] || "there") } : {}),
+    ...(personalise ? { textFor: (i: number) => fillNameTags(text, { firstName: who[i]?.first, fullName: who[i]?.full }) } : {}),
   });
   await audit(s, "create", "ministry", `Sent an SMS to ${phones.length} ministry member${phones.length === 1 ? "" : "s"}`, m.id);
   if (!res.ok) {

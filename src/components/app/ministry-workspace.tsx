@@ -64,10 +64,10 @@ function MessagingTab({ ministry, canManage }: { ministry: Ministry; canManage: 
           <div className="mt-1 flex flex-wrap items-center justify-between gap-2 text-xs text-ink-faint">
             <span className="flex flex-wrap items-center gap-1.5">
               Insert:
-              {(["{name}", "{church}"] as const).map((tag) => (
+              {(["{name}", "{full_name}", "{church}"] as const).map((tag) => (
                 <button key={tag} type="button" onClick={() => setMessage((v) => `${v}${tag}`)} className="rounded-md border border-line bg-surface-2 px-1.5 py-0.5 font-mono text-ink-muted hover:bg-surface">{tag}</button>
               ))}
-              <span className="text-ink-faint">({"{name}"} = each member&rsquo;s name, {"{church}"} = your church)</span>
+              <span className="text-ink-faint">({"{name}"} = first name, {"{full_name}"} = full name, {"{church}"} = your church)</span>
             </span>
             <span>{message.length}/800</span>
           </div>
