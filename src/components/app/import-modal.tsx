@@ -8,6 +8,39 @@ import { analyseImportFile, importMembersChunk, type AnalysedFile } from "@/app/
 import { FIELD_OPTIONS, type FieldKey } from "@/lib/import/smart";
 import { cn } from "@/lib/utils";
 
+/** A column for the downloadable template. */
+export type TemplateField = { id: string; label: string; type: string; options?: string[] };
+
+/** CSV-safe: wrap in quotes if it holds a comma, quote or newline. */
+function csvCell(v: string): string {
+  return /[",\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v;
+}
+
+const SAMPLE_BY_ID: Record<string, string> = {
+  firstName: "Kwame", lastName: "Mensah", otherNames: "Kofi", title: "Mr", email: "kwame@email.com",
+  phone: "0240000000", workPhone: "0300000000", homePhone: "0320000000", gender: "Male",
+  dateOfBirth: "15/05/1990", weddingDate: "02/06/2015", dateOfMembership: "02/01/2015",
+  maritalStatus: "Married", occupation: "Teacher", employer: "Ghana Education Service",
+  previousChurch: "Grace Chapel", placeOfBirth: "Kumasi", nationality: "Ghanaian", country: "Ghana",
+  region: "Ashanti", district: "Kumasi Metro", town: "Asokwa", homeTown: "Mampong", nationalId: "GHA-000000000-0",
+  houseAddress: "House No. 12, Asokwa", postalAddress: "P.O. Box 123, Kumasi", baptized: "Yes",
+  emergencyName: "Ama Mensah", emergencyPhone: "0240000001", emergencyRelation: "Spouse",
+  guardianName: "Yaw Mensah", guardianPhone: "0240000002", school: "Prempeh College", grade: "JHS 2",
+  specialInterest: "Music", occupationStatus: "Employed",
+};
+
+/** A believable example value for a form field, used only in the downloadable template. */
+function sampleFor(f: TemplateField): string {
+  if (SAMPLE_BY_ID[f.id]) return SAMPLE_BY_ID[f.id];
+  if (f.type === "select" || f.type === "radio") return f.options?.[0] ?? "Choice";
+  if (f.type === "date") return "15/05/1990";
+  if (f.type === "tel" || /phone|mobile|contact/i.test(f.label)) return "0240000000";
+  if (f.type === "email" || /email/i.test(f.label)) return "name@email.com";
+  if (f.type === "number") return "1";
+  if (f.type === "checkbox") return "Yes";
+  return "Example";
+}
+
 type Step = "pick" | "match" | "review" | "running" | "done";
 type Analysis = Extract<AnalysedFile, { ok: true }>;
 type Tally = { created: number; filled: number; duplicates: number; skipped: number; errors: string[] };
@@ -19,7 +52,7 @@ const GROUPS = [...new Set(FIELD_OPTIONS.map((f) => f.group))];
  * Bring members in from another system. Upload any CSV or Excel file: we guess what each column is, you check it,
  * we do a practice run that shows exactly what would happen, and only then import (in slices, so a big church is fine).
  */
-export function ImportModal({ onImported }: { onImported?: () => void }) {
+export function ImportModal({ onImported, formFields }: { onImported?: () => void; formFields?: TemplateField[] }) {
   const [open, setOpen] = useState(false);
   const [step, setStep] = useState<Step>("pick");
   const [file, setFile] = useState<File | null>(null);
@@ -86,9 +119,19 @@ export function ImportModal({ onImported }: { onImported?: () => void }) {
   }
 
   function downloadTemplate() {
-    const headers = ["First Name", "Last Name", "Phone", "Email", "Gender", "Date of Birth", "Marital Status", "Department", "Group", "Date Joined", "Baptised"];
-    const sample = ["Kwame", "Mensah", "0240000000", "kwame@email.com", "Male", "15/05/1990", "Married", "Choir; Ushers", "Asokwa Zone", "02/01/2015", "Yes"];
-    const blob = new Blob([[headers.join(","), sample.join(",")].join("\n")], { type: "text/csv" });
+    // The template follows the church's own join form, so the columns match what they already collect.
+    // Photos and section headers are left out; if the form could not be read, fall back to the common columns.
+    const cols = (formFields ?? []).filter((f) => f.type !== "step" && f.type !== "image" && f.type !== "textarea");
+    let headers: string[];
+    let sample: string[];
+    if (cols.length >= 2) {
+      headers = cols.map((f) => f.label);
+      sample = cols.map((f) => sampleFor(f));
+    } else {
+      headers = ["First Name", "Last Name", "Phone", "Email", "Gender", "Date of Birth", "Marital Status", "Department", "Group", "Date Joined", "Baptised"];
+      sample = ["Kwame", "Mensah", "0240000000", "kwame@email.com", "Male", "15/05/1990", "Married", "Choir; Ushers", "Asokwa Zone", "02/01/2015", "Yes"];
+    }
+    const blob = new Blob([[headers.map(csvCell).join(","), sample.map(csvCell).join(",")].join("\n")], { type: "text/csv" });
     const a = document.createElement("a");
     a.href = URL.createObjectURL(blob); a.download = "worshiphq-members-template.csv"; a.click();
     URL.revokeObjectURL(a.href);

@@ -228,7 +228,7 @@ export function PeopleClient({
   return (
     <div>
       <PageHeader title="People" description="Your whole congregation - members, families, teens and children.">
-        {canWrite && isAdultTab && <ImportModal />}
+        {canWrite && isAdultTab && <ImportModal formFields={formFields} />}
         <a href={`/api/export/people?format=csv&ageGroup=${ageTab}`}>
           <Button size="sm" variant="secondary"><Download className="size-4" /> CSV</Button>
         </a>
