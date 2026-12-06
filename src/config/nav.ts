@@ -104,6 +104,7 @@ export const nav: NavSection[] = [
       { key: "giving", label: "Pledges", href: "/app/pledges", icon: Target },
       { key: "harvest", label: "Harvest", href: "/app/harvest", icon: Wheat },
       { key: "accounting", label: "Expenses", href: "/app/expenses", icon: Receipt },
+      { key: "accounting", label: "Money out", href: "/app/money-out", icon: Receipt, section: "expenses" },
       { key: "accounting", label: "Levies", href: "/app/levies", icon: Landmark },
       { key: "accounting", label: "Budgets", href: "/app/budgets", icon: PiggyBank },
       { key: "giving", label: "Welfare", href: "/app/welfare", icon: HandHelping },

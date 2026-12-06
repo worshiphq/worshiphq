@@ -100,6 +100,10 @@ const STARTER_ADDS = [
   "sms", "reminders", "member-ids", "qr-codes",
   "form-builder", "import-export", "auto-receipts", "follow-ups",
   "baptisms", "poster-maker", "birthday-automations", "custom-messages",
+  // A simple "Money out" log (writes the same Expense rows as full Expenses, with the vendor/approval/
+  // budget/fund weight stripped). Full "expenses" is Pro+; this is the Starter-sized door onto it, and it
+  // disappears on upgrade because the records are already in full Expenses.
+  "expenses-lite",
 ];
 
 /** Pro adds - run your ministries: teams, giving campaigns, content, welfare, facilities, the church's accounts,
@@ -194,7 +198,7 @@ export const FEATURE_LABELS: Record<string, string> = {
   "engagement-scoring": "Engagement scoring", "advanced-reports": "Advanced reports",
   welfare: "Welfare", counseling: "Counseling", "auto-inactive": "Auto-inactive members", "weekly-briefing": "Monday briefing",
   bookings: "Facility bookings", accounting: "Accounting", budgets: "Budgets",
-  expenses: "Expenses", "fund-accounting": "Fund accounting", assets: "Assets",
+  expenses: "Expenses", "expenses-lite": "Money out (simple expenses)", "fund-accounting": "Fund accounting", assets: "Assets",
   "api-access": "API access", "audit-log": "Audit log",
   "sms-audit": "SMS send records",
   fingerprint: "USB fingerprint scanner check-in",
@@ -213,7 +217,7 @@ export const FEATURE_LABELS: Record<string, string> = {
  * Features added after plans were first saved in the editor. A saved plan that has never seen one of these follows the
  * built-in tier for it, so a new feature never silently lands on no plan at all. Add a feature here when it is added to a tier.
  */
-export const FEATURES_ADDED_LATER = ["ministries", "member-score", "custom-dues", "custom-labels", "baptisms", "linked-churches", "biometric-devices", "poster-maker", "white-label-posters", "sms-audit", "birthday-automations", "custom-messages", "member-categories", "service-times", "online-payments", "levies", "service-income", "payroll", "vehicles", "maintenance"];
+export const FEATURES_ADDED_LATER = ["expenses-lite", "ministries", "member-score", "custom-dues", "custom-labels", "baptisms", "linked-churches", "biometric-devices", "poster-maker", "white-label-posters", "sms-audit", "birthday-automations", "custom-messages", "member-categories", "service-times", "online-payments", "levies", "service-income", "payroll", "vehicles", "maintenance"];
 
 /** Permission section keys whose plan feature has a different name. */
 const SECTION_FEATURE_MAP: Record<string, string> = {
@@ -257,6 +261,7 @@ const ROUTE_FEATURE_MAP: Record<string, string> = {
   "/app/accounting": "accounting",
   "/app/budgets": "budgets",
   "/app/expenses": "expenses",
+  "/app/money-out": "expenses-lite",
   "/app/assets": "assets",
   "/app/vehicles": "vehicles",
   "/app/maintenance": "maintenance",
@@ -276,6 +281,29 @@ const ROUTE_FEATURE_MAP: Record<string, string> = {
 
 export function getRouteFeature(href: string): string | null {
   return ROUTE_FEATURE_MAP[href] ?? null;
+}
+
+/**
+ * Whether the church is on the "simple spending" tier: it has the lite Money-out log but not full Expenses.
+ * This is exactly the Starter tier by default. On Free it is false (no spending log at all); on Pro+ it is
+ * false because they have the full Expenses page instead.
+ */
+export function usesLiteSpending(plan: PlanId, table: PlanTable = DEFAULT_PLAN_TABLE): boolean {
+  return planHasFeature(plan, "expenses-lite", table) && !planHasFeature(plan, "expenses", table);
+}
+
+/**
+ * Nav items that must be hidden outright (not just shown locked), because "Money out" and "Expenses" are two
+ * doors onto the same ledger and a church should only ever see one of them:
+ *  - Money out: only on the lite tier.
+ *  - Expenses: hidden on the lite tier (replaced by Money out), shown everywhere else (locked teaser on Free,
+ *    the real page on Pro+).
+ */
+export function navItemHidden(href: string, plan: PlanId, table: PlanTable = DEFAULT_PLAN_TABLE): boolean {
+  const lite = usesLiteSpending(plan, table);
+  if (href === "/app/money-out") return !lite;
+  if (href === "/app/expenses") return lite;
+  return false;
 }
 
 /* ── All lookups accept an optional table so DB-edited plans flow through.

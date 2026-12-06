@@ -12,6 +12,7 @@ export const USAGE_LABELS: Record<string, string> = {
   "service-income": "Service income",
   welfare: "Welfare and dues",
   expenses: "Expenses",
+  "money-out": "Money out",
   accounting: "Accounts",
   budgets: "Budgets",
   assets: "Assets",

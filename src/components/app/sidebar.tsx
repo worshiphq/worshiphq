@@ -7,7 +7,7 @@ import { PanelLeftClose, PanelLeft, Lock } from "lucide-react";
 import { ChurchLogo } from "@/components/app/church-logo";
 import { nav, navSection } from "@/config/nav";
 import { hasSection } from "@/lib/permissions";
-import { routeAllowedByPlan, getRouteFeature, planHasFeature, type PlanId, type PlanTable } from "@/lib/plan-gate";
+import { routeAllowedByPlan, getRouteFeature, planHasFeature, navItemHidden, type PlanId, type PlanTable } from "@/lib/plan-gate";
 import { TrialTag } from "@/components/app/trial-tag";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
@@ -50,7 +50,7 @@ export function Sidebar({ sections, exactSections, churchName, churchLogo, plan 
 
       <nav className="flex-1 space-y-5 overflow-y-auto px-3 py-5">
         {nav.map((section, i) => {
-          const items = section.items.filter((it) => hasSection({ sections, exactSections }, navSection(it)));
+          const items = section.items.filter((it) => hasSection({ sections, exactSections }, navSection(it)) && !navItemHidden(it.href, plan, planTable));
           if (!items.length) return null;
           return (
             <div key={i}>

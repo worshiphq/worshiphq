@@ -12,7 +12,7 @@ import { ChurchLogo } from "@/components/app/church-logo";
 import { nav, navSection } from "@/config/nav";
 import { hasSection, type Session } from "@/lib/permissions";
 import { TrialTag } from "@/components/app/trial-tag";
-import { routeAllowedByPlan, type PlanId, type PlanTable } from "@/lib/plan-gate";
+import { routeAllowedByPlan, navItemHidden, type PlanId, type PlanTable } from "@/lib/plan-gate";
 import { cn } from "@/lib/utils";
 import { themeFromAccent } from "@/lib/color";
 import { exitImpersonation } from "@/app/actions/admin";
@@ -107,7 +107,7 @@ function AppShellInner({
               </div>
               <nav className="flex-1 space-y-5 overflow-y-auto p-3">
                 {nav.map((section, i) => {
-                  const items = section.items.filter((it) => hasSection(session, navSection(it)));
+                  const items = section.items.filter((it) => hasSection(session, navSection(it)) && !navItemHidden(it.href, plan, planTable));
                   if (!items.length) return null;
                   return (
                     <div key={i}>
