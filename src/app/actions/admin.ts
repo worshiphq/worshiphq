@@ -1364,3 +1364,14 @@ export async function giftPlan(churchId: string, plan: string, months: number): 
   revalidatePath("/admin/renewals");
   return { ok: true, forever: false, until: until.toISOString() };
 }
+
+/** Approve (or withdraw) automatic carrier failover: when on, a church's texts reroute to the backup carrier if its
+ *  own carrier is out of funds or down. Off by default, so rerouting never happens without an admin's approval. */
+export async function setSmsFailover(on: boolean): Promise<{ ok: true; on: boolean }> {
+  await requireSuperAdmin();
+  await logAdminAction("setSmsFailover", { on: !!on });
+  const { setFailoverOn } = await import("@/lib/sms/failover");
+  await setFailoverOn(!!on);
+  revalidatePath("/admin/sms");
+  return { ok: true, on: !!on };
+}

@@ -2,13 +2,24 @@
 
 import { useState, useTransition } from "react";
 import { Loader2 } from "lucide-react";
-import { setAllChurchesSmsCarrier } from "@/app/actions/admin";
+import { setAllChurchesSmsCarrier, setSmsFailover } from "@/app/actions/admin";
 
 /** Moves every church to one carrier at once, for the day Hubtel or Nalo becomes the only one. */
-export function SmsCarrierSwitch({ hubtel, nalo, naloReady }: { hubtel: number; nalo: number; naloReady: boolean }) {
+export function SmsCarrierSwitch({ hubtel, nalo, naloReady, failoverOn }: { hubtel: number; nalo: number; naloReady: boolean; failoverOn: boolean }) {
   const [pending, start] = useTransition();
   const [working, setWorking] = useState<"hubtel" | "nalo" | null>(null);
   const [note, setNote] = useState<string | null>(null);
+  const [failover, setFailover] = useState(failoverOn);
+  const [savingFailover, startFailover] = useTransition();
+
+  const toggleFailover = () => {
+    const next = !failover;
+    if (next && !confirm("Turn ON automatic backup? When a church's carrier is out of funds or down, its texts will reroute to the other carrier automatically (churches with their own approved sender name wait instead, to keep it). Turn this off again once the carrier is topped up.")) return;
+    startFailover(async () => {
+      const r = await setSmsFailover(next);
+      if (r.ok) setFailover(r.on);
+    });
+  };
 
   const moveAll = (carrier: "hubtel" | "nalo") => {
     const name = carrier === "nalo" ? "Nalo" : "Hubtel";
@@ -40,6 +51,25 @@ export function SmsCarrierSwitch({ hubtel, nalo, naloReady }: { hubtel: number; 
           {working === "hubtel" ? "Moving churches..." : "Move all churches to Hubtel"}
         </button>
         {note && <span className="text-xs text-slate-300">{note}</span>}
+      </div>
+
+      <div className="mt-4 border-t border-white/10 pt-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h3 className="text-sm font-semibold text-slate-100">Automatic backup carrier</h3>
+            <p className="mt-0.5 text-xs text-slate-400">
+              {failover
+                ? "ON - if a carrier is out of funds or unreachable, church texts reroute to the other carrier automatically."
+                : "OFF - if a carrier runs dry, texts are held and you're emailed. Approve rerouting here during an outage."}
+              {" "}Churches with their own approved sender name always wait for their own carrier (to keep the name).
+            </p>
+          </div>
+          <button type="button" disabled={savingFailover || !naloReady} onClick={toggleFailover}
+            className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold disabled:opacity-50 ${failover ? "bg-emerald-500/20 text-emerald-200 hover:bg-emerald-500/30" : "bg-white/10 text-slate-200 hover:bg-white/15"}`}>
+            {savingFailover && <Loader2 className="size-3.5 animate-spin" aria-hidden />}
+            {failover ? "Backup is ON - turn off" : "Turn backup on"}
+          </button>
+        </div>
       </div>
     </section>
   );

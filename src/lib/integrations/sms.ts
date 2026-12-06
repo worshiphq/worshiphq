@@ -239,6 +239,16 @@ async function sendViaProvider(provider: SmsProvider, recipients: string[], mess
  * the platform sender, so `opts.platformHeading` (the church name line) is added there so members still know who
  * it is from. `opts.heading` brands the primary carrier's messages as before (pass null for none).
  */
+/**
+ * A whole-batch failure that means the carrier itself is down - out of funds ("Payment required on account"),
+ * unreachable, or refusing our account (auth) - as opposed to a bad phone number. Worth sending through the other
+ * carrier. Invalid numbers never reach a carrier, so a carrier error on a full batch is almost always carrier-level.
+ */
+function carrierDown(error?: string): boolean {
+  if (!error) return false;
+  return /payment required|status 12|out of credit|reseller account is out|insufficient|could not reach|failed to fetch|timed out|timeout|econnre|socket hang|unavailable|bad gateway|internal server|unauthor|forbidden|invalid (api|login|key)|login details|could not be validated|account.*invalid/i.test(error);
+}
+
 export async function sendSms(
   to: string | string[],
   rawMessage: string,
@@ -397,11 +407,28 @@ export async function sendSms(
   }
 
   const sentCount = perValidOk.filter(Boolean).length;
-  // Sign-in codes travel this way, so a problem at one carrier must never lock people out: try the other before giving
-  // up. The retry names its carrier, so it can never bounce back here.
-  const backup = opts?.carrier === undefined && !opts?.logged && recipients.every(isGhanaNumber) ? otherCarrier(routing.primary) : null;
-  if (sentCount === 0 && backup) {
-    console.error(`[SMS] WorshipHQ's own text failed on ${routing.primary}, retrying on ${backup}: ${firstError ?? "no error given"}`);
+  // When the WHOLE batch fails, try the other carrier before giving up, so one carrier running dry ("Payment required
+  // on account") or going unreachable never stops SMS. WorshipHQ's own texts (sign-in codes) retry on any failure; a
+  // church's send retries only when the carrier itself is clearly down, not on a bad number. The retry names its
+  // carrier, so it can never bounce back here. On the backup a church's own (Hubtel-approved) sender name does not
+  // apply, so the text goes out under the platform sender with the church name line.
+  const ownText = opts?.carrier === undefined && !opts?.logged;
+  const keepsBrand = !!opts?.senderId;
+  const allFailed = sentCount === 0 && recipients.every(isGhanaNumber);
+  // WorshipHQ's own texts (sign-in codes) always try the other carrier on any failure, so nobody is ever locked out.
+  const ownBackup = ownText && allFailed;
+  // A church's send reroutes only when the carrier is DOWN (out of funds / unreachable / auth) AND SuperAdmin has
+  // approved failover (off by default), and never for a church with its own approved sender name (it would be lost on
+  // the backup). Otherwise the send holds and the owner is alerted so they can top up or switch the backup on.
+  let churchFailover = false;
+  if (allFailed && !ownText && carrierDown(firstError)) {
+    const { getFailoverOn, alertCarrierDown } = await import("@/lib/sms/failover");
+    churchFailover = !keepsBrand && (await getFailoverOn());
+    if (!churchFailover) void alertCarrierDown(firstError ?? "a carrier refused the message");
+  }
+  const backup = ownBackup || churchFailover ? otherCarrier(routing.primary) : null;
+  if (backup) {
+    console.error(`[SMS] all ${recipients.length} failed on ${routing.primary}, retrying on ${backup}: ${firstError ?? "no error given"}`);
     return sendSms(to, rawMessage, { ...opts, carrier: backup });
   }
   return {

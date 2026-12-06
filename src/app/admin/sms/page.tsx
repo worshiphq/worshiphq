@@ -16,6 +16,7 @@ import { AdminSmsLogRows } from "@/components/admin/sms-log-rows";
 import { SmsCarrierSwitch } from "@/components/admin/sms-carrier-switch";
 import { db } from "@/lib/db";
 import { naloConfigured } from "@/lib/sms/routing";
+import { getFailoverOn } from "@/lib/sms/failover";
 
 export const metadata = { title: "SMS records" };
 export const dynamic = "force-dynamic";
@@ -82,7 +83,7 @@ export default async function AdminSmsPage({
         </p>
       </div>
 
-      <SmsCarrierSwitch hubtel={totalChurches - onNalo} nalo={onNalo} naloReady={naloConfigured()} />
+      <SmsCarrierSwitch hubtel={totalChurches - onNalo} nalo={onNalo} naloReady={naloConfigured()} failoverOn={await getFailoverOn()} />
 
       <div className="mb-5 grid gap-3 sm:grid-cols-3 lg:grid-cols-6">
         {stats.map((s) => (
