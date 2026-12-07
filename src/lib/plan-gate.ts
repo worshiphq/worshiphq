@@ -118,6 +118,8 @@ const PRO_ADDS = [
   "levies", "service-income",
   // Report a fault, assign it, fix it, and record what it cost.
   "maintenance",
+  // A 0-100 score per member (attendance, coming early, tithes, thanksgiving, appreciation notes) so pastors can appreciate people.
+  "member-score",
 ];
 
 /** Max adds - run the whole church: wall-mounted face / palm / fingerprint terminals (`biometric-devices`),
@@ -133,8 +135,6 @@ const MAX_ADDS = [
   "custom-labels",
   // More dues besides welfare (Building levy, Youth dues...), each with its own rate, payers and balance.
   "custom-dues",
-  // A 0-100 score per member (attendance, coming early, tithes, thanksgiving, appreciation notes) so pastors can appreciate people.
-  "member-score",
   // A church runs a sub-congregation/ministry under one church (SuperAdmin-approved per church).
   "ministries",
 ];
