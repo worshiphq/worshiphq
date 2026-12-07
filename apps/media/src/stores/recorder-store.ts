@@ -1,25 +1,36 @@
 import { create } from "zustand";
+import { mediaUrl, isDesktopApp } from "../lib/media-src";
 
 /**
  * Records sound from a microphone (or the sound desk feed) to a .wav file the church can keep.
  * The capture lives here, not in the page, so recording carries on while the operator moves
  * around the app (Bible, Songs…) during the sermon. One recording at a time.
+ *
+ * In the desktop app the audio is streamed straight to a file on disk a second or two at a time,
+ * so nothing is ever held whole in memory and a recording can't be lost if the app or computer
+ * stops unexpectedly — a half-finished file is finalised and recovered on the next launch.
  */
 export interface Recording {
   id: string;
   name: string;
-  blob: Blob;      // a finished WAV
-  url: string;     // object URL, for playing it back here
+  /** In the browser only: the finished WAV in memory. On the desktop the file on disk is the source. */
+  blob?: Blob;
+  url: string;     // for playing it back here (a file URL on the desktop, an object URL in the browser)
+  path?: string;   // the .wav on disk (desktop) — the safety net
   seconds: number;
   bytes: number;
   at: number;      // when it was made (epoch ms)
-  saved?: string;  // the file it was saved to, once saved
+  saved?: string;  // the file it was exported to, once the operator saves a copy
+  recovered?: boolean; // it was rescued from a previous unexpected shutdown
 }
 
 type Status = "idle" | "recording" | "paused";
 
 /** Formats a recording can be saved as. WAV is lossless; MP3 is ~10× smaller for sharing/email. */
 export type ExportFormat = "wav" | "mp3";
+
+/** Recordings longer than this can't be loaded whole into memory to edit or make an MP3 (~1.2 GB WAV ≈ 3.5 h). */
+const IN_MEMORY_LIMIT = 1_200_000_000;
 
 interface RecorderState {
   status: Status;
@@ -33,14 +44,16 @@ interface RecorderState {
   start: () => Promise<void>;
   pause: () => void;
   resume: () => void;
-  stop: () => void;       // finishes the recording and keeps it in the list
-  discard: () => void;    // throws the recording in progress away
+  stop: () => Promise<void>;  // finishes the recording and keeps it in the list
+  discard: () => void;        // throws the recording in progress away
   remove: (id: string) => void;
   rename: (id: string, name: string) => void;
   save: (id: string) => Promise<boolean>;                         // saves as WAV (kept for callers)
   saveAs: (id: string, format: ExportFormat) => Promise<boolean>; // saves as WAV or MP3
   decode: (id: string) => Promise<{ data: Float32Array; rate: number } | null>; // PCM for the editor
-  replace: (id: string, samples: Float32Array, rate: number) => void;           // swap in an edited version
+  replace: (id: string, samples: Float32Array, rate: number) => Promise<void>;  // swap in an edited version
+  /** Rescue any recording left unfinished by a previous crash. Call once at startup. */
+  recoverCrashed: () => Promise<void>;
 }
 
 // Module-level capture, so it survives page changes and React re-renders.
@@ -48,11 +61,57 @@ let ctx: AudioContext | null = null;
 let stream: MediaStream | null = null;
 let node: ScriptProcessorNode | null = null;
 let source: MediaStreamAudioSourceNode | null = null;
-let chunks: Float32Array[] = [];
+let chunks: Float32Array[] = []; // browser fallback: the whole recording in memory
 let captured = 0;         // samples collected so far
 let rate = 48000;         // the microphone's sample rate
 let paused = false;
 let lastShown = 0;        // throttles how often the timer/level update the UI
+
+// Desktop streaming-to-disk buffers.
+let toDisk = false;       // this recording is being written to disk as it goes
+let pend: Int16Array[] = [];  // samples captured but not yet flushed to disk
+let pendLen = 0;          // samples in `pend`
+let flushing = false;     // a flush is in flight (don't start another)
+let writeError = false;   // a disk write failed
+
+const invoke = async (cmd: string, args?: Record<string, unknown>) => {
+  const { invoke: inv } = await import("@tauri-apps/api/core");
+  return inv(cmd, args);
+};
+
+/** Mono float samples (-1..1) → 16-bit little-endian PCM. */
+function toInt16(f: Float32Array): Int16Array {
+  const out = new Int16Array(f.length);
+  for (let i = 0; i < f.length; i++) {
+    const x = Math.max(-1, Math.min(1, f[i]));
+    out[i] = x < 0 ? x * 0x8000 : x * 0x7fff;
+  }
+  return out;
+}
+
+/** Send the samples gathered so far to the file on disk. Batches ~1s at a time to keep IPC light. */
+async function flushToDisk(force = false): Promise<void> {
+  if (!toDisk || flushing) return;
+  if (pendLen === 0) return;
+  if (!force && pendLen < rate) return;
+  const batch = pend;
+  const n = pendLen;
+  pend = [];
+  pendLen = 0;
+  flushing = true;
+  try {
+    const merged = new Int16Array(n);
+    let o = 0;
+    for (const b of batch) { merged.set(b, o); o += b.length; }
+    const bytes = new Uint8Array(merged.buffer, 0, merged.byteLength);
+    const { invoke: inv } = await import("@tauri-apps/api/core");
+    await inv("recorder_write", bytes as unknown as Record<string, unknown>);
+  } catch {
+    writeError = true;
+  } finally {
+    flushing = false;
+  }
+}
 
 /** 16-bit PCM WAV from mono float samples. Plays in any media player and imports into any software. */
 function wav(samples: Float32Array, sampleRate: number): Uint8Array {
@@ -119,8 +178,8 @@ async function encodeMp3(samples: Int16Array, sampleRate: number): Promise<Uint8
 /** Write bytes to a path the operator chooses, via the Rust save_bytes_file command. */
 async function writeFile(path: string, bytes: Uint8Array): Promise<void> {
   const enc = btoa(unescape(encodeURIComponent(path))).replace(/\+/g, "-").replace(/\//g, "_");
-  const { invoke } = await import("@tauri-apps/api/core");
-  await invoke("save_bytes_file", bytes as unknown as Record<string, unknown>, { headers: { "x-path": enc } });
+  const { invoke: inv } = await import("@tauri-apps/api/core");
+  await inv("save_bytes_file", bytes as unknown as Record<string, unknown>, { headers: { "x-path": enc } });
 }
 
 function teardown() {
@@ -130,6 +189,7 @@ function teardown() {
   try { ctx?.close(); } catch { /* ignore */ }
   node = null; source = null; stream = null; ctx = null;
   chunks = []; captured = 0; paused = false;
+  pend = []; pendLen = 0; flushing = false;
 }
 
 function friendlyName(at: number): string {
@@ -173,11 +233,33 @@ export const useRecorderStore = create<RecorderState>((set, get) => ({
     source = ctx.createMediaStreamSource(stream);
     node = ctx.createScriptProcessor(4096, 1, 1);
     chunks = []; captured = 0; paused = false; lastShown = 0;
+    pend = []; pendLen = 0; flushing = false; writeError = false;
+
+    // In the desktop app, open a file on disk and stream straight to it. If that fails, fall back to memory.
+    toDisk = false;
+    if (isDesktopApp()) {
+      try {
+        await invoke("recorder_start", { sampleRate: Math.round(rate) });
+        toDisk = true;
+      } catch {
+        toDisk = false;
+      }
+    }
+
     node.onaudioprocess = (ev) => {
       const input = ev.inputBuffer.getChannelData(0);
       let peak = 0;
       for (let i = 0; i < input.length; i++) { const a = Math.abs(input[i]); if (a > peak) peak = a; }
-      if (!paused) { chunks.push(new Float32Array(input)); captured += input.length; }
+      if (!paused) {
+        captured += input.length;
+        if (toDisk) {
+          pend.push(toInt16(input));
+          pendLen += input.length;
+          void flushToDisk();
+        } else {
+          chunks.push(new Float32Array(input));
+        }
+      }
       const now = performance.now();
       if (now - lastShown > 100) {
         lastShown = now;
@@ -192,29 +274,68 @@ export const useRecorderStore = create<RecorderState>((set, get) => ({
   pause: () => { if (get().status !== "recording") return; paused = true; set({ status: "paused", level: 0 }); },
   resume: () => { if (get().status !== "paused") return; paused = false; set({ status: "recording" }); },
 
-  stop: () => {
+  stop: async () => {
     if (get().status === "idle") return;
+    const wasToDisk = toDisk;
+    const seconds = captured / rate;
+    const sr = rate;
+
+    if (wasToDisk) {
+      paused = true; // stop gathering new audio while we finish
+      await flushToDisk(true);
+      // Let any in-flight flush finish, then flush whatever arrived during it.
+      let guard = 0;
+      while (flushing && guard++ < 300) { await new Promise((r) => setTimeout(r, 10)); }
+      await flushToDisk(true);
+      teardown();
+      set({ status: "idle", seconds: 0, level: 0, micName: "" });
+      if (seconds < 0.3) { try { await invoke("recorder_cancel"); } catch { /* ignore */ } return; }
+      try {
+        const fin = await invoke("recorder_finish") as { path: string; seconds: number; bytes: number };
+        const at = Date.now();
+        const rec: Recording = {
+          id: crypto.randomUUID(), name: friendlyName(at),
+          url: mediaUrl(fin.path), path: fin.path,
+          seconds: fin.seconds || seconds, bytes: fin.bytes, at,
+        };
+        set((s) => ({ recordings: [rec, ...s.recordings] }));
+        if (writeError) set({ error: "Some of the recording couldn't be written to disk, so a little may be missing." });
+      } catch (e) {
+        set({ error: `The recording couldn't be finished: ${e}` });
+      }
+      return;
+    }
+
+    // Browser fallback: build the WAV from memory.
     const all = new Float32Array(captured);
     let o = 0;
     for (const c of chunks) { all.set(c, o); o += c.length; }
-    const seconds = captured / rate;
     teardown();
     set({ status: "idle", seconds: 0, level: 0, micName: "" });
     if (seconds < 0.3) return; // a tap, not a recording
-    const bytes = wav(all, rate);
+    const bytes = wav(all, sr);
     const blob = new Blob([bytes.buffer as ArrayBuffer], { type: "audio/wav" });
     const at = Date.now();
     const rec: Recording = { id: crypto.randomUUID(), name: friendlyName(at), blob, url: URL.createObjectURL(blob), seconds, bytes: blob.size, at };
     set((s) => ({ recordings: [rec, ...s.recordings] }));
   },
 
-  discard: () => { if (get().status === "idle") return; teardown(); set({ status: "idle", seconds: 0, level: 0, micName: "" }); },
+  discard: () => {
+    if (get().status === "idle") return;
+    const wasToDisk = toDisk;
+    teardown();
+    set({ status: "idle", seconds: 0, level: 0, micName: "" });
+    if (wasToDisk) invoke("recorder_cancel").catch(() => {});
+  },
 
-  remove: (id) => set((s) => {
-    const r = s.recordings.find((x) => x.id === id);
-    if (r) try { URL.revokeObjectURL(r.url); } catch { /* ignore */ }
-    return { recordings: s.recordings.filter((x) => x.id !== id) };
-  }),
+  remove: (id) => {
+    const r = get().recordings.find((x) => x.id === id);
+    if (r) {
+      if (r.path) invoke("recorder_delete", { path: r.path }).catch(() => {});
+      else try { URL.revokeObjectURL(r.url); } catch { /* ignore */ }
+    }
+    set((s) => ({ recordings: s.recordings.filter((x) => x.id !== id) }));
+  },
 
   rename: (id, name) => set((s) => ({ recordings: s.recordings.map((r) => (r.id === id ? { ...r, name } : r)) })),
 
@@ -229,14 +350,31 @@ export const useRecorderStore = create<RecorderState>((set, get) => ({
       const label = format === "mp3" ? "MP3 audio" : "WAV audio";
       const path = await save({ title: "Save the recording", defaultPath: `${safe}.${format}`, filters: [{ name: label, extensions: [format] }] });
       if (!path) return false;
-      let bytes: Uint8Array;
-      if (format === "mp3") {
-        const { samples, rate: sr } = await pcmFromWav(rec.blob);
-        bytes = await encodeMp3(samples, sr);
+
+      if (rec.path) {
+        if (format === "wav") {
+          await invoke("recorder_copy", { from: rec.path, to: path });
+        } else {
+          if (rec.bytes > IN_MEMORY_LIMIT) {
+            set({ error: "This recording is too long to turn into an MP3 here. Save it as WAV instead." });
+            return false;
+          }
+          const raw = await invoke("recorder_read", { path: rec.path }) as number[];
+          const { samples, rate: sr } = await pcmFromWav(new Blob([Uint8Array.from(raw)]));
+          await writeFile(path, await encodeMp3(samples, sr));
+        }
+      } else if (rec.blob) {
+        let bytes: Uint8Array;
+        if (format === "mp3") {
+          const { samples, rate: sr } = await pcmFromWav(rec.blob);
+          bytes = await encodeMp3(samples, sr);
+        } else {
+          bytes = new Uint8Array(await rec.blob.arrayBuffer());
+        }
+        await writeFile(path, bytes);
       } else {
-        bytes = new Uint8Array(await rec.blob.arrayBuffer());
+        return false;
       }
-      await writeFile(path, bytes);
       set((s) => ({ recordings: s.recordings.map((r) => (r.id === id ? { ...r, saved: path } : r)) }));
       return true;
     } catch {
@@ -247,19 +385,57 @@ export const useRecorderStore = create<RecorderState>((set, get) => ({
   decode: async (id) => {
     const rec = get().recordings.find((r) => r.id === id);
     if (!rec) return null;
-    try { return await decodeFloat(rec.blob); } catch { return null; }
+    try {
+      if (rec.path) {
+        if (rec.bytes > IN_MEMORY_LIMIT) return null; // too long to load whole for editing
+        const raw = await invoke("recorder_read", { path: rec.path }) as number[];
+        return await decodeFloat(new Blob([Uint8Array.from(raw)]));
+      }
+      if (rec.blob) return await decodeFloat(rec.blob);
+      return null;
+    } catch { return null; }
   },
 
-  replace: (id, samples, sr) => {
+  replace: async (id, samples, sr) => {
     const bytes = wav(samples, sr);
-    const blob = new Blob([bytes.buffer as ArrayBuffer], { type: "audio/wav" });
-    set((s) => ({
-      recordings: s.recordings.map((r) => {
-        if (r.id !== id) return r;
-        try { URL.revokeObjectURL(r.url); } catch { /* ignore */ }
-        return { ...r, blob, url: URL.createObjectURL(blob), seconds: samples.length / sr, bytes: blob.size, saved: undefined };
-      }),
-    }));
+    const rec = get().recordings.find((r) => r.id === id);
+    if (rec?.path) {
+      try { await writeFile(rec.path, bytes); } catch { /* ignore */ }
+      set((s) => ({
+        recordings: s.recordings.map((r) => (r.id === id
+          ? { ...r, url: `${mediaUrl(r.path!)}?v=${Date.now()}`, seconds: samples.length / sr, bytes: bytes.length, saved: undefined }
+          : r)),
+      }));
+    } else {
+      const blob = new Blob([bytes.buffer as ArrayBuffer], { type: "audio/wav" });
+      set((s) => ({
+        recordings: s.recordings.map((r) => {
+          if (r.id !== id) return r;
+          try { URL.revokeObjectURL(r.url); } catch { /* ignore */ }
+          return { ...r, blob, url: URL.createObjectURL(blob), seconds: samples.length / sr, bytes: blob.size, saved: undefined };
+        }),
+      }));
+    }
+  },
+
+  recoverCrashed: async () => {
+    if (!isDesktopApp()) return;
+    try {
+      const found = await invoke("recorder_recover") as { path: string; seconds: number; bytes: number; recovered: boolean }[];
+      if (!found?.length) return;
+      const at = Date.now();
+      const recs: Recording[] = found.map((f) => ({
+        id: crypto.randomUUID(),
+        name: f.path.replace(/^.*[\\/]/, "").replace(/\.wav$/i, "") || friendlyName(at),
+        url: mediaUrl(f.path),
+        path: f.path,
+        seconds: f.seconds,
+        bytes: f.bytes,
+        at,
+        recovered: true,
+      }));
+      set((s) => ({ recordings: [...recs, ...s.recordings] }));
+    } catch { /* ignore */ }
   },
 }));
 
@@ -273,5 +449,6 @@ export function formatClock(s: number): string {
 export function formatBytes(n: number): string {
   if (n < 1024) return `${n} B`;
   if (n < 1024 * 1024) return `${Math.round(n / 1024)} KB`;
-  return `${(n / 1024 / 1024).toFixed(1)} MB`;
+  if (n < 1024 * 1024 * 1024) return `${(n / 1024 / 1024).toFixed(1)} MB`;
+  return `${(n / 1024 / 1024 / 1024).toFixed(2)} GB`;
 }

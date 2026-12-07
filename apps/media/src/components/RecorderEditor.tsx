@@ -153,12 +153,12 @@ export function RecorderEditor({ id, onClose }: { id: string; onClose: () => voi
   }
   function reset() { if (origRef.current) { bufRef.current = origRef.current.slice(); setSel(null); setHead(0); setDirty(false); setVersion((v) => v + 1); } }
 
-  function apply() {
-    if (bufRef.current) replace(id, bufRef.current, rateRef.current);
+  async function apply() {
+    if (bufRef.current) await replace(id, bufRef.current, rateRef.current);
     stopPlayback(); onClose();
   }
   async function exportAs(fmt: ExportFormat) {
-    if (bufRef.current) replace(id, bufRef.current, rateRef.current);
+    if (bufRef.current) await replace(id, bufRef.current, rateRef.current);
     setBusy(fmt);
     try { await saveAs(id, fmt); } finally { setBusy(null); }
   }

@@ -22,7 +22,8 @@ function firstWords(s: Slide): string {
 export function PreviewLive() {
   const { preview, live, setPreviewIndex, sendPreviewLive, liveGo } = useShowStore();
   const { currentSlide, isLive, isBlack, textCleared } = useProjectionStore();
-  const onScreen = isLive && !isBlack ? currentSlide : null;
+  // Show the Live panel exactly as the screen looks: when the words are cleared, the preview drops them too.
+  const onScreen = isLive && !isBlack ? (textCleared && currentSlide ? { ...currentSlide, hideText: true } : currentSlide) : null;
 
   return (
     <div className="grid h-[clamp(210px,34vh,380px)] shrink-0 grid-cols-2 gap-3 border-b border-line bg-surface px-3 py-2.5">

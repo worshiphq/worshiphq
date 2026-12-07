@@ -25,7 +25,7 @@ const TYPE_ICON: Record<ServiceItem["type"], typeof Music> = {
 
 export function LiveView({ onOpenBible }: { onOpenBible: () => void }) {
   const {
-    serviceItems, activeItemIndex, setActiveItem, currentSlide, isLive, isBlack,
+    serviceItems, activeItemIndex, setActiveItem, currentSlide, isLive, isBlack, textCleared,
     goLive, goClear, removeFromService, reorderService,
   } = useProjectionStore();
   const activeItem: ServiceItem | null = serviceItems[activeItemIndex] ?? null;
@@ -150,12 +150,13 @@ export function LiveView({ onOpenBible }: { onOpenBible: () => void }) {
           title="On screen now"
           aside={
             isBlack ? <span className="font-semibold text-ink">Black</span>
+            : isLive && textCleared ? <span className="font-semibold text-amber-500">Words cleared</span>
             : isLive ? <span className="font-semibold text-danger">● Live</span>
             : "Empty"
           }
         >
           <SlidePreview
-            slide={isBlack ? null : isLive ? currentSlide : null}
+            slide={isBlack ? null : isLive ? (textCleared && currentSlide ? { ...currentSlide, hideText: true } : currentSlide) : null}
             placeholder={isBlack ? "The screen is black." : "Nothing is showing. Click a slide to start."}
             highlight={isLive && !isBlack ? "live" : undefined}
           />

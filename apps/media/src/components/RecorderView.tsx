@@ -110,7 +110,7 @@ export function RecorderView() {
             <div className="grid gap-2">
               {r.recordings.map((rec) => <RecordingRow key={rec.id} id={rec.id} onEdit={() => setEditId(rec.id)} />)}
             </div>
-            <p className="mt-2 px-1 text-[12px] text-ink-faint">Recordings are kept until you close WorshipHQ. Save the ones you want to keep.</p>
+            <p className="mt-2 px-1 text-[12px] text-ink-faint">Recordings are written to this computer as you record, so they're safe even if the app closes. Use Save to keep a copy wherever you like.</p>
           </section>
         )}
       </div>
@@ -164,7 +164,8 @@ function RecordingRow({ id, onEdit }: { id: string; onEdit: () => void }) {
         )}
         <div className="mt-0.5 text-[12px] text-ink-faint">
           {formatClock(rec.seconds)} · {formatBytes(rec.bytes)} · WAV
-          {rec.saved && <span className="ml-1 text-success">· saved</span>}
+          {rec.recovered && <span className="ml-1 font-semibold text-gold">· recovered</span>}
+          {rec.saved && <span className="ml-1 text-success">· saved a copy</span>}
         </div>
       </div>
       <audio controls src={rec.url} className="h-9 w-[220px] max-w-full" />

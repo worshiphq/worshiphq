@@ -9,6 +9,7 @@ mod extras;
 mod media;
 mod paradox;
 mod phone;
+mod recorder;
 mod voice;
 mod whisper;
 mod stock;
@@ -387,6 +388,58 @@ fn media_status(app: tauri::AppHandle, json: String) {
     if let Some(main) = app.get_webview_window("main") {
         let _ = main.emit("media-status", json);
     }
+}
+
+// ── Sound recorder (streams to disk so a recording can never be lost) ──
+
+#[tauri::command]
+fn recorder_start(app: tauri::AppHandle, state: State<recorder::RecorderState>, sample_rate: u32) -> Result<(), String> {
+    let session = recorder::start(&bible_dir(&app), sample_rate)?;
+    *state.session.lock().unwrap() = Some(session);
+    Ok(())
+}
+
+#[tauri::command]
+async fn recorder_write(state: State<'_, recorder::RecorderState>, request: tauri::ipc::Request<'_>) -> Result<(), String> {
+    let tauri::ipc::InvokeBody::Raw(bytes) = request.body() else {
+        return Err("Expected audio bytes".into());
+    };
+    let mut guard = state.session.lock().unwrap();
+    let session = guard.as_mut().ok_or("No recording in progress")?;
+    recorder::write(session, bytes)
+}
+
+#[tauri::command]
+fn recorder_finish(app: tauri::AppHandle, state: State<recorder::RecorderState>) -> Result<recorder::Recording, String> {
+    let session = state.session.lock().unwrap().take().ok_or("No recording in progress")?;
+    recorder::finish(&app, session)
+}
+
+#[tauri::command]
+fn recorder_cancel(state: State<recorder::RecorderState>) {
+    if let Some(session) = state.session.lock().unwrap().take() {
+        recorder::cancel(session);
+    }
+}
+
+#[tauri::command]
+fn recorder_recover(app: tauri::AppHandle) -> Vec<recorder::Recording> {
+    recorder::recover(&app, &bible_dir(&app))
+}
+
+#[tauri::command]
+fn recorder_read(path: String) -> Result<Vec<u8>, String> {
+    std::fs::read(&path).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn recorder_delete(path: String) -> Result<(), String> {
+    recorder::delete(&path)
+}
+
+#[tauri::command]
+fn recorder_copy(from: String, to: String) -> Result<(), String> {
+    recorder::copy(&from, &to)
 }
 
 /// Ticker, props or screen tuning for the projector (one channel for all the extra layers).
@@ -924,6 +977,7 @@ pub fn run() {
         .plugin(tauri_plugin_process::init())
         .manage(OutputState::default())
         .manage(voice::VoiceState::default())
+        .manage(recorder::RecorderState::default())
         .on_window_event(|window, event| {
             if window.label() == "main" {
                 if let tauri::WindowEvent::Moved(_) | tauri::WindowEvent::Resized(_) | tauri::WindowEvent::Focused(true) = event {
@@ -1031,6 +1085,14 @@ pub fn run() {
             send_extra,
             video_ended,
             media_status,
+            recorder_start,
+            recorder_write,
+            recorder_finish,
+            recorder_cancel,
+            recorder_recover,
+            recorder_read,
+            recorder_delete,
+            recorder_copy,
             get_extras,
             bible_search_all,
             open_obs_window,

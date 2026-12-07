@@ -29,6 +29,7 @@ import { Launcher } from "./components/Launcher";
 import type { Slide } from "./types";
 import { NotesView } from "./components/NotesView";
 import { startNotes } from "./stores/notes-store";
+import { useRecorderStore } from "./stores/recorder-store";
 import { startPhoneRemote } from "./lib/phone-remote";
 import { startMediaUsage } from "./lib/media-usage";
 import { WholeSchedule } from "./components/WholeSchedule";
@@ -114,6 +115,8 @@ export default function App() {
   useEffect(() => startNotes(), []);
   useEffect(() => startPhoneRemote(), []);
   useEffect(() => startMediaUsage(), []);
+  // Rescue any recording left unfinished by a previous unexpected shutdown.
+  useEffect(() => { useRecorderStore.getState().recoverCrashed(); }, []);
   const [whole, setWhole] = useState(false);
   useEffect(() => { const on = () => setWhole(true); window.addEventListener("whq-whole-schedule", on); return () => window.removeEventListener("whq-whole-schedule", on); }, []);
 
