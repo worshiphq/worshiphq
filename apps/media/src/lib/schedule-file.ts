@@ -115,7 +115,13 @@ async function openEasyWorship(path: string): Promise<void> {
   const { convertEasyWorshipSchedule } = await import("./easyworship-schedule");
   try {
     const ews = await invoke<import("./easyworship-schedule").EwsSchedule>("read_easyworship_schedule", { path });
-    const { items, missing } = await convertEasyWorshipSchedule(ews);
+    // Pictures and videos already in Media are reused; the person is asked before any new ones are copied in.
+    const askImport = (n: number) => ask(
+      `This schedule uses ${n} picture${n === 1 ? "" : "s"} or video${n === 1 ? "" : "s"} that aren't in your Media yet. Bring them in too?`,
+      "Bring them in",
+      { title: "Pictures & videos", no: "Leave them out" },
+    );
+    const { items, missing, mediaReused, mediaImported, mediaSkipped } = await convertEasyWorshipSchedule(ews, askImport);
     if (!items.length) { tell("That EasyWorship schedule is empty, or has nothing WorshipHQ Live can show."); return; }
     const p = useProjectionStore.getState();
     p.newService();
@@ -123,9 +129,15 @@ async function openEasyWorship(path: string): Promise<void> {
     p.setServiceDetails({ serviceName: ews.name || p.serviceName });
     useProjectionStore.setState({ scheduleFile: null });
     const left = ews.items.length - items.length;
+    const media = [
+      mediaImported ? `${mediaImported} brought in` : "",
+      mediaReused ? `${mediaReused} already in your Media` : "",
+      mediaSkipped ? `${mediaSkipped} left out` : "",
+    ].filter(Boolean).join(", ");
     tell(
       `“${ews.name}” is in your schedule: ${items.length} item${items.length === 1 ? "" : "s"} from EasyWorship.`
       + (left > 0 ? ` ${left} item${left === 1 ? " was" : "s were"} left out (nothing WorshipHQ Live can show).` : "")
+      + (media ? ` Pictures & videos: ${media}.` : "")
       + (missing.length ? ` Not found in the schedule or on this computer: ${missing.slice(0, 6).join(", ")}${missing.length > 6 ? "…" : ""}.` : "")
       + " Press Save to keep it as a WorshipHQ schedule.",
     );

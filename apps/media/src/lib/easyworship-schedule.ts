@@ -36,26 +36,71 @@ function textSlides(item: EwsItem, type: "song" | "scripture" | "custom", bg: Ma
   return out;
 }
 
-/** Copies the pictures and videos the schedule uses into Pictures & videos (once each). Path in the schedule → our copy. */
-async function bringMedia(files: EwsFile[]): Promise<Map<string, string>> {
-  const paths = [...new Set(files.filter((f) => f.path && f.kind !== "powerpoint").map((f) => f.path!))];
-  const map = new Map<string, string>();
-  if (!paths.length) return map;
-  const added = await useMediaStore.getState().importPaths(paths, "easyworship");
-  // importPaths keeps the order of the files it could use.
-  const usable = paths.filter((p) => /\.(jpe?g|png|gif|webp|bmp|mp4|m4v|webm|mov|ogv|mp3|wav|m4a|aac|ogg|oga|flac|wma)$/i.test(p));
-  usable.forEach((p, i) => { if (added[i]) map.set(p, added[i].path); });
-  return map;
+const USABLE_MEDIA = /\.(jpe?g|png|gif|webp|bmp|mp4|m4v|webm|mov|ogv|mp3|wav|m4a|aac|ogg|oga|flac|wma)$/i;
+const bareName = (p: string) => (p.split(/[\\/]/).pop() ?? p).replace(/\.[^.]+$/, "").toLowerCase();
+
+interface MediaPlan {
+  /** Schedule file path → the copy already in Media (reused, not copied again). */
+  reuse: Map<string, string>;
+  /** Schedule file paths not yet in Media — only brought in if the person allows it. */
+  toImport: string[];
 }
 
-export interface EwsResult { items: ServiceItem[]; missing: string[] }
+/** Works out which of the schedule's pictures and videos are already in Media and which are new. */
+function planMedia(files: EwsFile[]): MediaPlan {
+  const paths = [...new Set(files.filter((f) => f.path && f.kind !== "powerpoint" && USABLE_MEDIA.test(f.path!)).map((f) => f.path!))];
+  const byName = new Map(useMediaStore.getState().items.map((i) => [i.name.toLowerCase(), i]));
+  const reuse = new Map<string, string>();
+  const toImport: string[] = [];
+  for (const p of paths) {
+    const hit = byName.get(bareName(p));
+    if (hit) reuse.set(p, hit.path);
+    else toImport.push(p);
+  }
+  return { reuse, toImport };
+}
 
-/** Turns an EasyWorship schedule into WorshipHQ schedule items, in the same order. */
-export async function convertEasyWorshipSchedule(s: EwsSchedule): Promise<EwsResult> {
+/** Builds "schedule path → our copy": reuses what is already in Media, and copies in the new ones only when allowed. */
+async function bringMedia(plan: MediaPlan, importNew: boolean): Promise<{ map: Map<string, string>; reused: number; imported: number }> {
+  const map = new Map(plan.reuse);
+  let imported = 0;
+  if (importNew && plan.toImport.length) {
+    const added = await useMediaStore.getState().importPaths(plan.toImport, "easyworship");
+    const addedByName = new Map(added.map((a) => [a.name.toLowerCase(), a.path]));
+    for (const p of plan.toImport) {
+      const got = addedByName.get(bareName(p));
+      if (got) { map.set(p, got); imported++; }
+    }
+  }
+  return { map, reused: plan.reuse.size, imported };
+}
+
+export interface EwsResult {
+  items: ServiceItem[];
+  missing: string[];
+  /** How many pictures/videos were already in Media and reused. */
+  mediaReused: number;
+  /** How many new pictures/videos were brought in. */
+  mediaImported: number;
+  /** How many new pictures/videos were left out (the person chose not to bring them in). */
+  mediaSkipped: number;
+}
+
+/**
+ * Turns an EasyWorship schedule into WorshipHQ schedule items, in the same order.
+ * Pictures and videos already in Media are reused; new ones are only brought in when `askImport` says so.
+ */
+export async function convertEasyWorshipSchedule(
+  s: EwsSchedule,
+  askImport?: (newCount: number) => Promise<boolean>,
+): Promise<EwsResult> {
   const missing: string[] = [];
   const all = s.items.flatMap((i) => i.slides.flatMap((sl) => [...sl.media, ...(sl.background ? [sl.background] : [])]));
   for (const f of all) if (!f.path && f.name && !missing.includes(f.name)) missing.push(f.name);
-  const copies = await bringMedia(all);
+  const plan = planMedia(all);
+  const importNew = plan.toImport.length && askImport ? await askImport(plan.toImport.length) : true;
+  const { map: copies, reused, imported } = await bringMedia(plan, importNew);
+  const mediaSkipped = importNew ? 0 : plan.toImport.length;
   const media = () => useMediaStore.getState().items;
   const songs = useSongStore.getState().songs;
   const items: ServiceItem[] = [];
@@ -99,5 +144,5 @@ export async function convertEasyWorshipSchedule(s: EwsSchedule): Promise<EwsRes
       if (slides.length) items.push({ id: crypto.randomUUID(), type: "song", title, subtitle: it.author || undefined, order: 0, slides });
     }
   }
-  return { items, missing };
+  return { items, missing, mediaReused: reused, mediaImported: imported, mediaSkipped };
 }

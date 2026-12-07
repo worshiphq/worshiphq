@@ -216,7 +216,9 @@ fn read_ewsx(file: &str, temp: &Path) -> Result<EwsSchedule, String> {
     }
 
     let mut items = vec![];
-    for p in query(&rd.db, "select * from presentation order by order_index, rowid", None) {
+    // `select *` does not include the implicit rowid column, but presentation/slide rows are
+    // referenced by rowid (slide.presentation_id → presentation.rowid), so select it explicitly.
+    for p in query(&rd.db, "select rowid, * from presentation order by order_index, rowid", None) {
         let Some(pid) = int(&p, "rowid") else { continue };
         let mut item = EwsItem {
             title: text(&p, "title").trim().to_string(),
@@ -226,7 +228,7 @@ fn read_ewsx(file: &str, temp: &Path) -> Result<EwsSchedule, String> {
             slides: vec![],
             powerpoint: None,
         };
-        for s in query(&rd.db, "select * from slide where presentation_id = ?1 order by order_index, rowid", Some(pid)) {
+        for s in query(&rd.db, "select rowid, * from slide where presentation_id = ?1 order by order_index, rowid", Some(pid)) {
             let Some(sid) = int(&s, "rowid") else { continue };
             let mut slide = EwsSlide { title: text(&s, "title").trim().to_string(), texts: vec![], media: vec![], background: None };
             if rd.has("element") {
