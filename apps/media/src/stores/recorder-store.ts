@@ -52,6 +52,10 @@ interface RecorderState {
   saveAs: (id: string, format: ExportFormat) => Promise<boolean>; // saves as WAV or MP3
   decode: (id: string) => Promise<{ data: Float32Array; rate: number } | null>; // PCM for the editor
   replace: (id: string, samples: Float32Array, rate: number) => Promise<void>;  // swap in an edited version
+  /** Add a brand-new recording from samples (the editor's Split makes the second part this way). */
+  addRecording: (samples: Float32Array, rate: number, name: string) => Promise<void>;
+  /** Save a chosen region of samples to a file the operator picks, without changing any recording. */
+  exportSelection: (samples: Float32Array, rate: number, name: string) => Promise<boolean>;
   /** Rescue any recording left unfinished by a previous crash. Call once at startup. */
   recoverCrashed: () => Promise<void>;
 }
@@ -416,6 +420,44 @@ export const useRecorderStore = create<RecorderState>((set, get) => ({
         }),
       }));
     }
+  },
+
+  addRecording: async (samples, sr, name) => {
+    const bytes = wav(samples, sr);
+    if (isDesktopApp()) {
+      try {
+        const path = await invoke("recorder_save", bytes as unknown as Record<string, unknown>) as string;
+        const at = Date.now();
+        const rec: Recording = { id: crypto.randomUUID(), name, url: mediaUrl(path), path, seconds: samples.length / sr, bytes: bytes.length, at };
+        set((s) => ({ recordings: [rec, ...s.recordings] }));
+        return;
+      } catch { /* fall back to an in-memory blob */ }
+    }
+    const blob = new Blob([bytes.buffer as ArrayBuffer], { type: "audio/wav" });
+    const at = Date.now();
+    const rec: Recording = { id: crypto.randomUUID(), name, blob, url: URL.createObjectURL(blob), seconds: samples.length / sr, bytes: blob.size, at };
+    set((s) => ({ recordings: [rec, ...s.recordings] }));
+  },
+
+  exportSelection: async (samples, sr, name) => {
+    if (samples.length < 2) return false;
+    const safe = name.replace(/[\\/:*?"<>|]+/g, " ").trim() || "Selection";
+    try {
+      const { save } = await import("@tauri-apps/plugin-dialog");
+      const path = await save({
+        title: "Save the selection",
+        defaultPath: `${safe}.wav`,
+        filters: [{ name: "WAV audio", extensions: ["wav"] }, { name: "MP3 audio", extensions: ["mp3"] }],
+      });
+      if (!path) return false;
+      if (/\.mp3$/i.test(path)) {
+        if (samples.length * 2 > IN_MEMORY_LIMIT) return false;
+        await writeFile(path, await encodeMp3(toInt16(samples), sr));
+      } else {
+        await writeFile(path, wav(samples, sr));
+      }
+      return true;
+    } catch { return false; }
   },
 
   recoverCrashed: async () => {

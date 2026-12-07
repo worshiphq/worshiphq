@@ -442,6 +442,15 @@ fn recorder_copy(from: String, to: String) -> Result<(), String> {
     recorder::copy(&from, &to)
 }
 
+/// Save a complete WAV (sent as raw bytes) as a new recording in the recordings folder; returns its path.
+#[tauri::command]
+async fn recorder_save(app: tauri::AppHandle, request: tauri::ipc::Request<'_>) -> Result<String, String> {
+    let tauri::ipc::InvokeBody::Raw(bytes) = request.body() else {
+        return Err("Expected audio bytes".into());
+    };
+    recorder::save_wav(&app, &bible_dir(&app), bytes)
+}
+
 /// Ticker, props or screen tuning for the projector (one channel for all the extra layers).
 #[tauri::command]
 fn send_extra(app: tauri::AppHandle, output: State<OutputState>, kind: String, json: String) -> Result<(), String> {
@@ -1093,6 +1102,7 @@ pub fn run() {
             recorder_read,
             recorder_delete,
             recorder_copy,
+            recorder_save,
             get_extras,
             bible_search_all,
             open_obs_window,

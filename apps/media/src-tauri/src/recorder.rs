@@ -212,3 +212,15 @@ pub fn delete(path: &str) -> Result<(), String> {
 pub fn copy(from: &str, to: &str) -> Result<(), String> {
     fs::copy(from, to).map(|_| ()).map_err(|e| e.to_string())
 }
+
+/// Save an already-built WAV (its bytes) as a brand-new recording in the recordings folder, and
+/// allow the asset protocol to play it. Used when the editor splits one recording into two.
+pub fn save_wav(app: &tauri::AppHandle, app_data: &Path, bytes: &[u8]) -> Result<String, String> {
+    use tauri::Manager;
+    let dir = rec_dir(app_data);
+    fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    let path = friendly_path(&dir, "Recording");
+    fs::write(&path, bytes).map_err(|e| e.to_string())?;
+    let _ = app.asset_protocol_scope().allow_file(&path);
+    Ok(path.to_string_lossy().into_owned())
+}

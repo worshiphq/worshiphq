@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, useCallback } from "react";
-import { X, Play, Pause, Scissors, TrendingUp, TrendingDown, Maximize2, RotateCcw, Check, Loader2 } from "lucide-react";
+import { X, Play, Pause, Scissors, SplitSquareHorizontal, Save, TrendingUp, TrendingDown, Maximize2, RotateCcw, Check, Loader2 } from "lucide-react";
 import { useRecorderStore, formatClock, type ExportFormat } from "../stores/recorder-store";
 
 /**
@@ -68,6 +68,15 @@ export function RecorderEditor({ id, onClose }: { id: string; onClose: () => voi
         ctx.fillRect(x, y0, 1, Math.max(1, y1 - y0));
       }
     }
+    // selection edge handles — grab these to crop in from the start or the end
+    if (sel) {
+      ctx.fillStyle = "#5eead4";
+      for (const f of sel) {
+        const x = f * w;
+        ctx.fillRect(x - 1.5, 0, 3, h);
+        ctx.fillRect(x - 4, mid - 14, 8, 28); // a chunkier grip in the middle
+      }
+    }
     // playhead
     ctx.fillStyle = "#f8fafc";
     ctx.fillRect(head * w - 1, 0, 2, h);
@@ -109,27 +118,60 @@ export function RecorderEditor({ id, onClose }: { id: string; onClose: () => voi
     rafRef.current = requestAnimationFrame(tick);
   }
 
-  // Selection by dragging on the canvas.
+  // Selecting by dragging on the canvas; the two edges of a selection can be grabbed and moved in.
+  const drag = useRef<"new" | "left" | "right" | null>(null);
   const dragFrom = useRef<number | null>(null);
+  const EDGE = 0.012; // how close to an edge counts as grabbing that handle
   function frac(e: React.MouseEvent) {
     const r = canvasRef.current!.getBoundingClientRect();
     return Math.max(0, Math.min(1, (e.clientX - r.left) / r.width));
   }
-  function onDown(e: React.MouseEvent) { stopPlayback(); dragFrom.current = frac(e); setHead(frac(e)); setSel(null); }
-  function onMove(e: React.MouseEvent) {
-    if (dragFrom.current == null) return;
-    const a = dragFrom.current, b = frac(e);
-    if (Math.abs(b - a) > 0.004) setSel([Math.min(a, b), Math.max(a, b)]);
+  function onDown(e: React.MouseEvent) {
+    stopPlayback();
+    const x = frac(e);
+    if (sel && Math.abs(x - sel[0]) <= EDGE) { drag.current = "left"; return; }
+    if (sel && Math.abs(x - sel[1]) <= EDGE) { drag.current = "right"; return; }
+    drag.current = "new"; dragFrom.current = x; setHead(x); setSel(null);
   }
-  function onUp() { dragFrom.current = null; }
+  function onMove(e: React.MouseEvent) {
+    if (!drag.current) return;
+    const x = frac(e);
+    if (drag.current === "new") {
+      const a = dragFrom.current!;
+      if (Math.abs(x - a) > 0.004) setSel([Math.min(a, x), Math.max(a, x)]);
+    } else if (sel) {
+      if (drag.current === "left") setSel([Math.min(x, sel[1] - 0.002), sel[1]]);
+      else setSel([sel[0], Math.max(x, sel[0] + 0.002)]);
+    }
+  }
+  function onUp() { drag.current = null; dragFrom.current = null; }
 
   function commit(next: Float32Array) { bufRef.current = next; setDirty(true); setVersion((v) => v + 1); }
 
-  function trim() {
+  function crop() {
     const data = bufRef.current; if (!data || !sel) return;
     const a = Math.floor(sel[0] * data.length), b = Math.floor(sel[1] * data.length);
     if (b - a < 2) return;
     commit(data.slice(a, b)); setSel(null); setHead(0);
+  }
+  // Split the recording in two at the playhead: this one keeps the first part, the second becomes a new recording.
+  async function splitHere() {
+    const data = bufRef.current, sr = rateRef.current; if (!data) return;
+    const cut = Math.floor(head * data.length);
+    if (cut < 2 || cut > data.length - 2) return;
+    const before = data.slice(0, cut), after = data.slice(cut);
+    await replace(id, before, sr);
+    await useRecorderStore.getState().addRecording(after, sr, `${rec!.name} (2)`);
+    stopPlayback(); onClose();
+  }
+  const [savingSel, setSavingSel] = useState(false);
+  async function saveSelection() {
+    const data = bufRef.current, sr = rateRef.current; if (!data || !sel) return;
+    const a = Math.floor(sel[0] * data.length), b = Math.floor(sel[1] * data.length);
+    if (b - a < 2) return;
+    setSavingSel(true);
+    try { await useRecorderStore.getState().exportSelection(data.slice(a, b), sr, `${rec!.name} clip`); }
+    finally { setSavingSel(false); }
   }
   function fade(dir: "in" | "out") {
     const data = bufRef.current, sr = rateRef.current; if (!data) return;
@@ -188,7 +230,7 @@ export function RecorderEditor({ id, onClose }: { id: string; onClose: () => voi
             </div>
             <div className="mt-1.5 flex justify-between px-1 text-[12px] text-ink-faint">
               <span>{formatClock(head * dur)}</span>
-              <span>{sel ? `Selected ${formatClock(selDur)}` : "Drag on the wave to select a part"}</span>
+              <span>{sel ? `Selected ${formatClock(selDur)} — drag the edges to adjust` : "Drag on the wave to select; or click to set the split point"}</span>
               <span>{formatClock(dur)}</span>
             </div>
 
@@ -197,7 +239,10 @@ export function RecorderEditor({ id, onClose }: { id: string; onClose: () => voi
                 {playing ? <Pause className="size-4" /> : <Play className="size-4" />} {playing ? "Pause" : "Play"}
               </button>
               <div className="mx-1 h-6 w-px bg-line" />
-              <button onClick={trim} disabled={!sel} className="flex h-10 items-center gap-2 rounded-lg bg-surface-4 px-3 text-[14px] font-semibold text-ink hover:bg-surface-5 disabled:opacity-40"><Scissors className="size-4" /> Trim to selection</button>
+              <button onClick={splitHere} disabled={head <= 0.01 || head >= 0.99} title="Cut the recording in two where the playhead is" className="flex h-10 items-center gap-2 rounded-lg bg-surface-4 px-3 text-[14px] font-semibold text-ink hover:bg-surface-5 disabled:opacity-40"><SplitSquareHorizontal className="size-4" /> Split here</button>
+              <button onClick={crop} disabled={!sel} title="Keep only the selected part" className="flex h-10 items-center gap-2 rounded-lg bg-surface-4 px-3 text-[14px] font-semibold text-ink hover:bg-surface-5 disabled:opacity-40"><Scissors className="size-4" /> Crop to selection</button>
+              <button onClick={saveSelection} disabled={!sel || savingSel} title="Save just the selected part to a file" className="flex h-10 items-center gap-2 rounded-lg bg-surface-4 px-3 text-[14px] font-semibold text-ink hover:bg-surface-5 disabled:opacity-40">{savingSel ? <Loader2 className="size-4 animate-spin" /> : <Save className="size-4" />} Save selection…</button>
+              <div className="mx-1 h-6 w-px bg-line" />
               <button onClick={() => fade("in")} className="flex h-10 items-center gap-2 rounded-lg bg-surface-4 px-3 text-[14px] font-semibold text-ink hover:bg-surface-5"><TrendingUp className="size-4" /> Fade in</button>
               <button onClick={() => fade("out")} className="flex h-10 items-center gap-2 rounded-lg bg-surface-4 px-3 text-[14px] font-semibold text-ink hover:bg-surface-5"><TrendingDown className="size-4" /> Fade out</button>
               <button onClick={normalize} className="flex h-10 items-center gap-2 rounded-lg bg-surface-4 px-3 text-[14px] font-semibold text-ink hover:bg-surface-5"><Maximize2 className="size-4" /> Even out volume</button>
