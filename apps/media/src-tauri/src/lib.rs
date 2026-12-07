@@ -381,6 +381,14 @@ fn video_ended(app: tauri::AppHandle) {
     }
 }
 
+/// The projector reports where its video has got to, so the operator's controls can follow it.
+#[tauri::command]
+fn media_status(app: tauri::AppHandle, json: String) {
+    if let Some(main) = app.get_webview_window("main") {
+        let _ = main.emit("media-status", json);
+    }
+}
+
 /// Ticker, props or screen tuning for the projector (one channel for all the extra layers).
 #[tauri::command]
 fn send_extra(app: tauri::AppHandle, output: State<OutputState>, kind: String, json: String) -> Result<(), String> {
@@ -818,6 +826,18 @@ fn bible_delete_pack(app: tauri::AppHandle, pack_id: String) -> Result<(), Strin
     bible::delete_pack(&bible_dir(&app), &pack_id)
 }
 
+/// Installs a Bible downloaded from WorshipHQ. The file bytes are the request body; the pack id is in
+/// the `x-pack-id` header and the format (e.g. `db-gz`) in `x-format`.
+#[tauri::command]
+async fn bible_install_download(app: tauri::AppHandle, request: tauri::ipc::Request<'_>) -> Result<bible::BiblePack, String> {
+    let tauri::ipc::InvokeBody::Raw(bytes) = request.body() else {
+        return Err("Expected file bytes".into());
+    };
+    let pack_id = request.headers().get("x-pack-id").and_then(|v| v.to_str().ok()).ok_or("No Bible id given")?.to_string();
+    let format = request.headers().get("x-format").and_then(|v| v.to_str().ok()).unwrap_or("db");
+    bible::install_download(&bible_dir(&app), &pack_id, format, bytes)
+}
+
 // Legacy commands kept for backward compat
 /// Searches the given Bibles (or every Bible on this computer) for verses close to the words, several at once.
 /// Best matches first, one row per verse (the version that matched best).
@@ -995,6 +1015,7 @@ pub fn run() {
             bible_chapter_count,
             bible_verse_count,
             bible_import_pack,
+            bible_install_download,
             bible_delete_pack,
             get_output_state,
             media_control,
@@ -1009,6 +1030,7 @@ pub fn run() {
             whisper_progress,
             send_extra,
             video_ended,
+            media_status,
             get_extras,
             bible_search_all,
             open_obs_window,

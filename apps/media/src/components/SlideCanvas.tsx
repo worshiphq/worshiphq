@@ -260,6 +260,8 @@ function TextSlide({ slide, style, live, transparent = false }: { slide: Slide; 
       {richText(main)}
     </p>
   );
+  // The reference line can line up on its own (left / centre / right) instead of following the words.
+  const subAlign = style.sub.align && style.sub.align !== "inherit" ? style.sub.align : null;
   const subEl = sub ? (
     <p
       ref={subRef}
@@ -267,6 +269,7 @@ function TextSlide({ slide, style, live, transparent = false }: { slide: Slide; 
         margin: 0,
         marginTop: style.sub.position === "below" ? "0.6em" : 0,
         marginBottom: style.sub.position === "above" ? "0.6em" : 0,
+        ...(subAlign ? { width: "100%", textAlign: subAlign, flexShrink: 0 } : {}),
         fontFamily: style.fontFamily,
         fontWeight: Math.min(style.fontWeight, 700),
         color: style.sub.color,
@@ -320,17 +323,19 @@ function TextSlide({ slide, style, live, transparent = false }: { slide: Slide; 
           overflow: "hidden",
         }}
       >
+        {subAlign && style.sub.position === "above" && subEl}
         <div ref={textRef} style={{ maxWidth: "100%" }}>
           {isLogo ? (
             <div style={{ fontSize: 140, fontWeight: 800, color: "#fff", padding: "40px 80px", borderRadius: 48, background: "rgba(255,255,255,0.1)" }}>WHQ</div>
           ) : (
             <>
-              {style.sub.position === "above" && subEl}
+              {!subAlign && style.sub.position === "above" && subEl}
               {mainEl}
-              {style.sub.position === "below" && subEl}
+              {!subAlign && style.sub.position === "below" && subEl}
             </>
           )}
         </div>
+        {subAlign && style.sub.position === "below" && subEl}
       </div>
     </div>
   );

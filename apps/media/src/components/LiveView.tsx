@@ -2,12 +2,12 @@ import { AnnouncementLoop } from "./AnnouncementLoop";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import {
   ArrowDown, ArrowUp, BookOpen, Check, ChevronLeft, ChevronRight, Image as ImageIcon,
-  ListMusic, MonitorOff, Music, Pause, Play, Plus, RotateCcw, Search, Trash2, X,
+  ListMusic, MonitorOff, Music, Plus, Search, Trash2, X,
 } from "lucide-react";
 import { useProjectionStore } from "../stores/projection-store";
 import { useSongStore } from "../stores/song-store";
 import { songToServiceItem } from "../lib/song-slides";
-import { controlVideo } from "../lib/media-slides";
+import { LiveVideoControls } from "./LiveVideoControls";
 import type { ServiceItem } from "../types";
 import { SlidePreview } from "./SlidePreview";
 import { useContextMenu } from "./ContextMenu";
@@ -167,13 +167,7 @@ export function LiveView({ onOpenBible }: { onOpenBible: () => void }) {
               : " "}
           </p>
 
-          {isLive && !isBlack && currentSlide?.media?.kind === "video" && (
-            <div className="mt-2 grid grid-cols-3 gap-2">
-              <button onClick={() => controlVideo("play")} className="flex h-9 items-center justify-center gap-1 rounded-lg bg-surface-4 text-[13px] font-semibold text-ink hover:bg-surface-5"><Play className="size-4" /> Play</button>
-              <button onClick={() => controlVideo("pause")} className="flex h-9 items-center justify-center gap-1 rounded-lg bg-surface-4 text-[13px] font-semibold text-ink hover:bg-surface-5"><Pause className="size-4" /> Pause</button>
-              <button onClick={() => controlVideo("restart")} className="flex h-9 items-center justify-center gap-1 rounded-lg bg-surface-4 text-[13px] font-semibold text-ink hover:bg-surface-5"><RotateCcw className="size-4" /> Restart</button>
-            </div>
-          )}
+          {isLive && !isBlack && currentSlide?.media?.kind === "video" && <LiveVideoControls />}
 
           <div className="mt-3 grid grid-cols-2 gap-2">
             <button

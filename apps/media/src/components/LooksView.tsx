@@ -236,6 +236,9 @@ export function LooksView() {
               <Field label="Place it">
                 <Segments value={st.sub.position} options={[["below", "Under the words"], ["above", "Above the words"]]} onChange={(v) => updateSub(kind, { position: v as "below" | "above" })} />
               </Field>
+              <Field label="Line it up">
+                <Segments value={st.sub.align ?? "inherit"} options={[["inherit", "Match"], ["left", "Left"], ["center", "Centre"], ["right", "Right"]]} onChange={(v) => updateSub(kind, { align: v as typeof st.sub.align })} />
+              </Field>
             </>
           )}
         </Card>

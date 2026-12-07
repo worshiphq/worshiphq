@@ -121,7 +121,13 @@ useProjectionStore.subscribe((state, prev) => {
 
 // Something went on screen another way (voice assistant, schedule, keyboard): keep the Live list in step.
 useProjectionStore.subscribe((state, prev) => {
-  if (state.currentSlide === prev.currentSlide || !state.currentSlide) return;
+  if (state.currentSlide === prev.currentSlide) return;
+  // The screen was cleared (Clear): empty the Live panel too, so the operator isn't left looking at
+  // slides that are no longer on the screen. (Black keeps the slide, so it comes back — left alone here.)
+  if (!state.currentSlide) {
+    if (!state.isLive) useShowStore.setState({ live: null });
+    return;
+  }
   const slide = state.currentSlide;
   const { live } = useShowStore.getState();
   const at = live?.slides.findIndex((s) => s === slide || (s.content.primaryText === slide.content.primaryText && s.label === slide.label)) ?? -1;

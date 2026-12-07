@@ -280,6 +280,47 @@ pub fn import_pack(app_data: &Path, source_path: &str, pack_id: &str) -> Result<
     read_pack_metadata(&dest)
 }
 
+/// Installs a Bible downloaded from WorshipHQ. `bytes` is the downloaded file — a gzipped SQLite
+/// Bible (`db-gz`) or a plain `.db`. Unzips if needed, checks it really is a Bible, saves it as the
+/// church's own pack, and returns the pack's details.
+pub fn install_download(app_data: &Path, pack_id: &str, format: &str, bytes: &[u8]) -> Result<BiblePack, String> {
+    // Pack id becomes a filename, so keep it to safe characters (the server's ids are cuids).
+    if pack_id.is_empty() || pack_id.len() > 64 || !pack_id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_') {
+        return Err("That Bible has a bad id.".to_string());
+    }
+
+    // Unzip when the server sent a gzipped pack (or the bytes just look gzipped).
+    let is_gz = format.eq_ignore_ascii_case("db-gz") || (bytes.len() > 2 && bytes[0] == 0x1f && bytes[1] == 0x8b);
+    let db_bytes: Vec<u8> = if is_gz {
+        use flate2::read::GzDecoder;
+        use std::io::Read;
+        let mut out = Vec::new();
+        GzDecoder::new(bytes).read_to_end(&mut out).map_err(|e| format!("Couldn't unzip the Bible: {}", e))?;
+        out
+    } else {
+        bytes.to_vec()
+    };
+
+    let dest = pack_db_path(app_data, pack_id);
+    fs::write(&dest, &db_bytes).map_err(|e| format!("Couldn't save the Bible: {}", e))?;
+
+    // Make sure it really is a Bible pack; if not, don't leave a broken file behind.
+    let ok = (|| -> Result<bool, String> {
+        let conn = Connection::open(&dest).map_err(|e| format!("Invalid Bible pack: {}", e))?;
+        conn.query_row(
+            "SELECT COUNT(*) > 0 FROM sqlite_master WHERE type='table' AND name='verses'",
+            [],
+            |row| row.get(0),
+        )
+        .map_err(|e| e.to_string())
+    })();
+    match ok {
+        Ok(true) => read_pack_metadata(&dest),
+        Ok(false) => { let _ = fs::remove_file(&dest); Err("That file isn't a Bible pack.".to_string()) }
+        Err(e) => { let _ = fs::remove_file(&dest); Err(e) }
+    }
+}
+
 pub fn delete_pack(app_data: &Path, pack_id: &str) -> Result<(), String> {
     let path = pack_db_path(app_data, pack_id);
     if path.exists() {

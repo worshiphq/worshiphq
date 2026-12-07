@@ -69,6 +69,8 @@ export function ProjectionWindow({ mirror = false }: { mirror?: boolean } = {}) 
     return () => window.removeEventListener("storage", on);
   }, []);
   const videoRef = useRef<HTMLVideoElement>(null);
+  // The slide on screen now, so the media controls know the video's trimmed start / end.
+  const slideRef = useRef<Slide | null>(null);
 
   // Esc brings the operator's window back (like EasyWorship); double-click fills the screen when there is only one.
   useEffect(() => {
@@ -81,6 +83,28 @@ export function ProjectionWindow({ mirror = false }: { mirror?: boolean } = {}) 
     return () => { window.removeEventListener("keydown", key); window.removeEventListener("dblclick", dbl); };
   }, []);
 
+  // Tell the operator window where the video has got to, so Live and Media can show a live seek bar.
+  useEffect(() => {
+    if (mirror || !(window as any).__TAURI_INTERNALS__) return;
+    let invokeFn: ((cmd: string, args?: Record<string, unknown>) => Promise<unknown>) | null = null;
+    import("@tauri-apps/api/core").then((m) => { invokeFn = m.invoke; }).catch(() => {});
+    const id = window.setInterval(() => {
+      const v = videoRef.current;
+      const s = slideRef.current;
+      if (!invokeFn || !v || s?.media?.kind !== "video") return;
+      const json = JSON.stringify({
+        time: v.currentTime || 0,
+        duration: isFinite(v.duration) ? v.duration : 0,
+        paused: v.paused,
+        muted: v.muted,
+        start: s.media.start ?? 0,
+        end: s.media.end ?? 0,
+      });
+      invokeFn("media_status", { json }).catch(() => {});
+    }, 300);
+    return () => window.clearInterval(id);
+  }, [mirror]);
+
   useEffect(() => {
     let cleanup: (() => void)[] = [];
     let cancelled = false;
@@ -89,6 +113,7 @@ export function ProjectionWindow({ mirror = false }: { mirror?: boolean } = {}) 
       const s = mirror && raw?.media ? { ...raw, media: { ...raw.media, muted: true, next: false } } : raw;
       const t = s?.transition ?? lastTransition.current;
       lastTransition.current = t;
+      slideRef.current = s;
       setSlide(s);
       setIsBlack(false);
       const key = backgroundKey(s);
@@ -112,9 +137,13 @@ export function ProjectionWindow({ mirror = false }: { mirror?: boolean } = {}) 
         const u4 = await listen<string>("media-control", (e) => {
           const v = videoRef.current;
           if (!v) return;
-          if (e.payload === "play") v.play().catch(() => {});
-          else if (e.payload === "pause") v.pause();
-          else if (e.payload === "restart") { v.currentTime = 0; v.play().catch(() => {}); }
+          const a = e.payload;
+          if (a === "play") v.play().catch(() => {});
+          else if (a === "pause") v.pause();
+          else if (a === "restart") { v.currentTime = slideRef.current?.media?.start ?? 0; v.play().catch(() => {}); }
+          else if (a === "mute") v.muted = true;
+          else if (a === "unmute") v.muted = false;
+          else if (a.startsWith("seek:")) { const t = parseFloat(a.slice(5)); if (isFinite(t)) v.currentTime = t; }
         });
         const u5 = await listen<string>("alert-update", (e) => {
           try { const a = JSON.parse(e.payload) as AlertMessage; setAlert(a?.text ? a : null); } catch { /* ignore */ }

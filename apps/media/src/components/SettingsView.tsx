@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { BookOpen, CloudUpload, Info, Keyboard, Mic, Palette, Smartphone, TvMinimal, Volume2, Radio, Copy, Check } from "lucide-react";
+import { BookOpen, CloudUpload, Info, Keyboard, Mic, Palette, Smartphone, TvMinimal, Volume2, Radio, Copy, Check, DownloadCloud, CheckCircle2 } from "lucide-react";
 import { StreamSettings } from "./StreamSettings";
 import { BackupView } from "./BackupView";
 import { AboutView } from "./AboutView";
@@ -10,7 +10,9 @@ import { COMMAND_HELP } from "../lib/voice-commands";
 import { REMOTE_ACTIONS, learnMidi, readMidiMap, saveMidiMap, startMidi } from "../lib/remote";
 import { usePhoneRemote } from "../lib/phone-remote";
 import { useBibleStore } from "../stores/bible-store";
-import { isDesktopApp } from "../lib/media-src";
+import { isDesktopApp, formatBytes } from "../lib/media-src";
+import { useAccountStore, accountActive } from "../lib/account";
+import { apiBase } from "./StockLibrary";
 
 export type SettingsTab = "looks" | "screens" | "stream" | "audio" | "bibles" | "shortcuts" | "backup" | "about";
 
@@ -222,6 +224,7 @@ function BibleSettings() {
   return (
     <div className="h-full overflow-y-auto p-3">
       <div className="mx-auto grid max-w-4xl gap-3">
+        {isDesktopApp() && <BiblesFromWorshipHQ />}
         {isDesktopApp() && (
           <Card title="Your Bibles from EasyWorship" icon={<BookOpen className="size-5 text-primary-bright" />}>
             <p className="text-[14px] text-ink">
@@ -283,6 +286,114 @@ function BibleSettings() {
         </Card>
       </div>
     </div>
+  );
+}
+
+/* Bibles your church may download from WorshipHQ (e.g. extra Twi versions), keyed to your account. */
+interface ServerBible { id: string; abbreviation: string; name: string; language: string; format: string; sizeBytes: number; updatedAt?: string }
+
+function BiblesFromWorshipHQ() {
+  const { packs, loadPacks, setActivePack } = useBibleStore();
+  const account = useAccountStore((s) => s.account);
+  const signedIn = accountActive(account);
+  const [list, setList] = useState<ServerBible[] | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [serverNote, setServerNote] = useState<string | null>(null);
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const [note, setNote] = useState<string | null>(null);
+  const installed = new Set(packs.map((p) => p.id));
+
+  async function refresh() {
+    if (!signedIn || !account) return;
+    setLoading(true); setError(null); setServerNote(null);
+    try {
+      const res = await fetch(`${apiBase()}/api/media/bibles`, { headers: { Authorization: `Bearer ${account.token}` } });
+      const body = await res.json().catch(() => null);
+      if (!res.ok) { setError(body?.error ?? `WorshipHQ didn't answer (${res.status}).`); setList([]); return; }
+      setList(Array.isArray(body?.bibles) ? body.bibles : []);
+      if (body?.note) setServerNote(body.note);
+    } catch {
+      setError("Couldn't reach WorshipHQ. Check this computer's internet and try again.");
+      setList([]);
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  useEffect(() => { if (signedIn) refresh(); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [signedIn]);
+
+  async function download(b: ServerBible) {
+    if (!account) return;
+    setBusyId(b.id); setNote(null); setError(null);
+    try {
+      const res = await fetch(`${apiBase()}/api/media/bibles/${b.id}`, { headers: { Authorization: `Bearer ${account.token}` } });
+      if (!res.ok) {
+        const body = await res.json().catch(() => null);
+        throw new Error(body?.error ?? `Download failed (${res.status}).`);
+      }
+      const format = res.headers.get("X-Bible-Format") || b.format || "db-gz";
+      const bytes = new Uint8Array(await res.arrayBuffer());
+      const { invoke } = await import("@tauri-apps/api/core");
+      await invoke("bible_install_download", bytes as unknown as Record<string, unknown>, { headers: { "x-pack-id": b.id, "x-format": format } });
+      await loadPacks();
+      setActivePack(b.id);
+      setNote(`${b.name} is ready — it's now in the Bible screen and set as your main version.`);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  return (
+    <Card title="Bibles from WorshipHQ" icon={<DownloadCloud className="size-5 text-primary-bright" />}>
+      <p className="text-[14px] text-ink">
+        Extra Bibles WorshipHQ has made available to your church{account?.church?.name ? <> (<b>{account.church.name}</b>)</> : null}. Download one to add it to the Bible screen.
+      </p>
+      {!signedIn && (
+        <p className="mt-2 text-[13px] text-ink-muted">Sign in to your WorshipHQ account to see the Bibles available to your church.</p>
+      )}
+      {signedIn && (
+        <>
+          <div className="mt-3">
+            {loading && <p className="text-[13px] text-ink-muted">Checking with WorshipHQ…</p>}
+            {!loading && list && list.length === 0 && !error && (
+              <p className="text-[13px] text-ink-muted">{serverNote ?? "No extra Bibles are available to your church right now. (The bundled Bibles below are already installed.)"}</p>
+            )}
+            {!loading && list && list.length > 0 && (
+              <div className="divide-y divide-line">
+                {list.map((b) => {
+                  const has = installed.has(b.id);
+                  return (
+                    <div key={b.id} className="flex items-center gap-3 py-3">
+                      <span className="w-20 shrink-0 text-[15px] font-bold text-ink">{b.abbreviation}</span>
+                      <div className="min-w-0 flex-1">
+                        <div className="text-[14px] font-semibold text-ink">{b.name}</div>
+                        <div className="text-[12px] text-ink-muted">{b.language}{b.sizeBytes ? ` · ${formatBytes(b.sizeBytes)}` : ""}</div>
+                      </div>
+                      {has ? (
+                        <span className="flex items-center gap-1.5 rounded-md bg-success/10 px-2 py-1 text-[12px] font-semibold text-success"><CheckCircle2 className="size-4" /> Installed</span>
+                      ) : (
+                        <button onClick={() => download(b)} disabled={!!busyId}
+                          className="flex items-center gap-1.5 rounded-lg bg-primary px-3 py-2 text-[13px] font-bold text-white hover:bg-primary-bright disabled:opacity-60">
+                          <DownloadCloud className="size-4" /> {busyId === b.id ? "Downloading…" : "Download"}
+                        </button>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+          <div className="mt-3 flex items-center gap-3">
+            <button onClick={refresh} disabled={loading} className="h-9 rounded-lg border border-line-bright px-3 text-[13px] font-semibold text-ink hover:bg-surface-4 disabled:opacity-60">Check again</button>
+            {note && <span className="text-[13px] text-success">{note}</span>}
+            {error && <span className="text-[13px] text-danger">{error}</span>}
+          </div>
+        </>
+      )}
+    </Card>
   );
 }
 

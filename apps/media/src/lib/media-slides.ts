@@ -45,8 +45,11 @@ export function mediaToServiceItem(item: MediaItem, o: MediaOptions): ServiceIte
   };
 }
 
-/** Play / pause / restart the video on the projector (desktop app). */
-export async function controlVideo(action: "play" | "pause" | "restart") {
+/**
+ * Control the video on the projector (desktop app): play, pause, restart, mute, unmute,
+ * or jump to a point with `seek:<seconds>`.
+ */
+export async function controlVideo(action: "play" | "pause" | "restart" | "mute" | "unmute" | `seek:${number}`) {
   if (!(window as any).__TAURI_INTERNALS__) return;
   const { invoke } = await import("@tauri-apps/api/core");
   await invoke("media_control", { action }).catch(() => {});

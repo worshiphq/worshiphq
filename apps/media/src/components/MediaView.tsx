@@ -1,12 +1,13 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useShowStore } from "../stores/show-store";
 import {
   Check, Film, Image as ImageIcon, ImagePlus, Loader2, MonitorOff, MonitorPlay, Pause, Play, Plus,
-  RotateCcw, Search, Trash2, Upload, X, Church, Camera, LayoutGrid, Shapes, Sparkles, SlidersHorizontal, Download, Layers,
+  Search, Trash2, Upload, X, Church, Camera, LayoutGrid, Shapes, Sparkles, SlidersHorizontal, Download, Layers,
 } from "lucide-react";
 import { isBackground, useMediaStore, type MediaItem } from "../stores/media-store";
 import { useProjectionStore } from "../stores/projection-store";
-import { buildMediaSlide, controlVideo, defaultMediaOptions, mediaToServiceItem, type MediaOptions } from "../lib/media-slides";
+import { buildMediaSlide, defaultMediaOptions, mediaToServiceItem, type MediaOptions } from "../lib/media-slides";
+import { LiveVideoControls } from "./LiveVideoControls";
 import { formatBytes, isDesktopApp, mediaUrl } from "../lib/media-src";
 import { SlidePreview } from "./SlidePreview";
 import { useContextMenu } from "./ContextMenu";
@@ -558,13 +559,7 @@ export function MediaView() {
               <span className="text-[12px] font-semibold text-danger">● Live</span>
             </div>
             <SlidePreview slide={currentSlide} highlight="live" />
-            {liveMedia.kind === "video" && (
-              <div className="mt-2 grid grid-cols-3 gap-2">
-                <VideoButton onClick={() => controlVideo("play")}><Play className="size-4" /> Play</VideoButton>
-                <VideoButton onClick={() => controlVideo("pause")}><Pause className="size-4" /> Pause</VideoButton>
-                <VideoButton onClick={() => controlVideo("restart")}><RotateCcw className="size-4" /> Restart</VideoButton>
-              </div>
-            )}
+            {liveMedia.kind === "video" && <LiveVideoControls />}
             <button onClick={goClear} className="mt-2 flex h-10 w-full items-center justify-center gap-2 rounded-lg text-[14px] font-semibold text-ink-muted hover:bg-surface-4 hover:text-ink">
               <MonitorOff className="size-4" /> Take it off the screen
             </button>
@@ -625,14 +620,6 @@ function Choice({ label, value, options, onChange }: { label: string; value: str
         ))}
       </div>
     </div>
-  );
-}
-
-function VideoButton({ onClick, children }: { onClick: () => void; children: ReactNode }) {
-  return (
-    <button onClick={onClick} className="flex h-10 items-center justify-center gap-1.5 rounded-lg bg-surface-4 text-[13px] font-semibold text-ink hover:bg-surface-5">
-      {children}
-    </button>
   );
 }
 

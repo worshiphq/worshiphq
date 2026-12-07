@@ -38,6 +38,8 @@ export interface SlideStyle {
     size: number;
     color: string;
     position: "below" | "above";
+    /** Where it sits across the screen. "inherit" = line up with the words above/below it. */
+    align: "inherit" | "left" | "center" | "right";
     uppercase: boolean;
   };
 }
@@ -89,7 +91,7 @@ const base: SlideStyle = {
   outlineColor: "#000000",
   margin: 0.06,
   background: { kind: "gradient", value: GRADIENTS[1].value, dim: 0.35 },
-  sub: { show: true, size: 44, color: "#facc15", position: "below", uppercase: false },
+  sub: { show: true, size: 44, color: "#facc15", position: "below", align: "inherit", uppercase: false },
 };
 
 export const DEFAULT_THEMES: Record<ThemeKind, SlideStyle> = {
@@ -100,13 +102,13 @@ export const DEFAULT_THEMES: Record<ThemeKind, SlideStyle> = {
     fontSize: 84,
     lineHeight: 1.3,
     background: { kind: "gradient", value: "#000000", dim: 0.35 },
-    sub: { show: true, size: 46, color: "#facc15", position: "below", uppercase: false },
+    sub: { show: true, size: 46, color: "#facc15", position: "below", align: "inherit", uppercase: false },
   },
   announcement: {
     ...base,
     fontSize: 110,
     background: { kind: "gradient", value: GRADIENTS[2].value, dim: 0.35 },
-    sub: { show: true, size: 56, color: "#ffffff", position: "below", uppercase: false },
+    sub: { show: true, size: 56, color: "#ffffff", position: "below", align: "inherit", uppercase: false },
   },
 };
 
