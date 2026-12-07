@@ -76,36 +76,165 @@ export async function openSchedule(): Promise<void> {
   const picked = await open({
     title: "Open a schedule", multiple: false,
     filters: [
-      { name: "Schedules (WorshipHQ or EasyWorship)", extensions: ["whqs", "whqschedule", "ewsx", "ews", "json"] },
+      { name: "All services", extensions: ["whqs", "whqschedule", "ewsx", "ews", "osz", "oszl", "project", "pro6plx", "pro6pl", "json", "xml"] },
       { name: "WorshipHQ schedule", extensions: ["whqs", "whqschedule"] },
-      { name: "EasyWorship schedule", extensions: ["ewsx", "ews"] },
+      { name: "EasyWorship", extensions: ["ewsx", "ews"] },
+      { name: "OpenLP", extensions: ["osz", "oszl"] },
+      { name: "FreeShow", extensions: ["project", "json"] },
+      { name: "ProPresenter 6", extensions: ["pro6plx", "pro6pl"] },
+      { name: "OpenSong set / all files", extensions: ["*"] },
     ],
   });
   if (!picked) return;
   await openScheduleFile(String(picked), false);
 }
 
+const fileBase = (path: string) => (path.split(/[\\/]/).pop() ?? path).replace(/\.[^.]+$/, "");
+const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
+
 /**
- * Opens a schedule file: a WorshipHQ schedule, or an EasyWorship 6/7 one (turned into a WorshipHQ schedule).
+ * Opens a service file from any supported software and turns it into a WorshipHQ schedule:
+ * WorshipHQ (.whqs), EasyWorship (.ewsx/.ews), OpenLP (.osz/.oszl), FreeShow (.project),
+ * ProPresenter 6 (.pro6plx/.pro6pl) and OpenSong sets (XML, usually no extension).
  * Also used when a schedule is double-clicked in Windows.
  */
 export async function openScheduleFile(path: string, askFirst = true): Promise<void> {
   if (!isDesktop()) return;
   if (askFirst && !(await keepOrSave("opening another"))) return;
-  if (/\.ewsx?$/i.test(path)) { await openEasyWorship(path); return; }
-  const picked = path;
+  const ext = (/\.([a-z0-9]+)$/i.exec(path)?.[1] ?? "").toLowerCase();
+  if (ext === "ewsx" || ext === "ews") return openEasyWorship(path);
+  if (ext === "osz" || ext === "oszl") return openOpenLp(path);
+  if (ext === "pro6plx" || ext === "pro6pl") return openProPresenter(path);
+  if (ext === "project") return openFreeShow(path);
+  if (ext === "whqs" || ext === "whqschedule") return openWorshipHq(path);
+  // Unknown or ambiguous (.json, .xml, or no extension): decide from what's inside.
+  return openBySniff(path);
+}
+
+/** A WorshipHQ schedule (.whqs): our own JSON. */
+async function openWorshipHq(path: string): Promise<void> {
   const { invoke } = await import("@tauri-apps/api/core");
   try {
-    const [f] = await invoke<{ name: string; text: string }[]>("read_text_files", { paths: [String(picked)] });
+    const [f] = await invoke<{ name: string; text: string }[]>("read_text_files", { paths: [path] });
     const data = JSON.parse(f.text) as ScheduleFile;
     if (!Array.isArray(data.items)) throw new Error("That file isn't a WorshipHQ schedule.");
     const p = useProjectionStore.getState();
     p.newService();
     for (const it of data.items) p.addToService(it);
     p.setServiceDetails({ serviceName: data.name || p.serviceName, serviceDate: data.date || p.serviceDate, startTime: data.startTime || p.startTime });
-    useProjectionStore.getState().markScheduleSaved(String(picked));
+    useProjectionStore.getState().markScheduleSaved(path);
   } catch (e) {
-    tell(`Couldn't open that schedule: ${e instanceof Error ? e.message : e}`);
+    tell(`Couldn't open that schedule: ${errText(e)}`);
+  }
+}
+
+/** Looks at the start of a file and opens it as whatever software it came from. */
+async function openBySniff(path: string): Promise<void> {
+  const { invoke } = await import("@tauri-apps/api/core");
+  let text = "";
+  try { text = (await invoke<{ name: string; text: string }[]>("read_text_files", { paths: [path] }))[0]?.text ?? ""; }
+  catch (e) { tell(`Couldn't open that file: ${errText(e)}`); return; }
+  const head = text.slice(0, 4000);
+  if (/^\s*\[/.test(head) && /"openlp_core"/.test(head)) return openOpenLp(path);
+  if (/<\s*RVPlaylistDocument/i.test(head)) return openProPresenter(path);
+  if (/<\s*set\b/i.test(head) || /<\s*slide_groups\b/i.test(head)) return openOpenSong(path, text);
+  if (/^\s*\{/.test(head) && /"project"/.test(head) && /"shows"/.test(head)) return openFreeShow(path, text);
+  if (/^\s*\{/.test(head) && /"app"\s*:\s*"WorshipHQ/.test(head)) return openWorshipHq(path);
+  // Last try: our own JSON.
+  return openWorshipHq(path);
+}
+
+/** Shared finish for an imported service: build the schedule, ask before new media, show a summary. */
+async function bringImported(imp: import("./schedule-import").ImpSchedule): Promise<void> {
+  const { convertSchedule } = await import("./schedule-import");
+  const askImport = (n: number) => ask(
+    `This service uses ${n} picture${n === 1 ? "" : "s"} or video${n === 1 ? "" : "s"} that aren't in your Media yet. Bring them in too?`,
+    "Bring them in",
+    { title: "Pictures & videos", no: "Leave them out" },
+  );
+  const { items, missing, mediaReused, mediaImported, mediaSkipped } = await convertSchedule(imp, askImport);
+  if (!items.length) { tell(`That ${imp.from} service is empty, or has nothing WorshipHQ Live can show.`); return; }
+  const p = useProjectionStore.getState();
+  p.newService();
+  for (const it of items) p.addToService(it);
+  p.setServiceDetails({ serviceName: imp.name || p.serviceName });
+  useProjectionStore.setState({ scheduleFile: null });
+  const media = [
+    mediaImported ? `${mediaImported} brought in` : "",
+    mediaReused ? `${mediaReused} already in your Media` : "",
+    mediaSkipped ? `${mediaSkipped} left out` : "",
+  ].filter(Boolean).join(", ");
+  tell(
+    `“${imp.name}” is in your schedule: ${items.length} item${items.length === 1 ? "" : "s"} from ${imp.from}.`
+    + (media ? ` Pictures & videos: ${media}.` : "")
+    + (missing.length ? ` Not found in the service or on this computer: ${missing.slice(0, 6).join(", ")}${missing.length > 6 ? "…" : ""}.` : "")
+    + " Press Save to keep it as a WorshipHQ schedule.",
+  );
+}
+
+/** OpenLP service (.osz/.oszl): Rust unpacks it; the words and order are read here. */
+async function openOpenLp(path: string): Promise<void> {
+  const { invoke } = await import("@tauri-apps/api/core");
+  try {
+    const svc = await invoke<{ osj: string; files: { name: string; path: string }[] }>("read_openlp_service", { path });
+    const { openLpSchedule } = await import("./openlp-schedule");
+    await bringImported(openLpSchedule(fileBase(path), svc.osj, svc.files));
+  } catch (e) {
+    tell(`Couldn't open that OpenLP service: ${errText(e)}`);
+  }
+}
+
+/** ProPresenter 6 playlist (.pro6plx bundle, or a .pro6pl with its documents beside it). */
+async function openProPresenter(path: string): Promise<void> {
+  const { invoke } = await import("@tauri-apps/api/core");
+  try {
+    const b = await invoke<{ playlist: string; docs: { name: string; text: string }[]; media: { name: string; path: string }[] }>("read_propresenter_bundle", { path });
+    const { proPresenterPlaylist } = await import("./propresenter-playlist");
+    await bringImported(proPresenterPlaylist(fileBase(path), b.playlist, b.docs));
+  } catch (e) {
+    tell(`Couldn't open that ProPresenter playlist: ${errText(e)}`);
+  }
+}
+
+/** FreeShow project (.project): plain JSON. A bundled (zipped) export is asked to be re-exported unbundled. */
+async function openFreeShow(path: string, known?: string): Promise<void> {
+  const { invoke } = await import("@tauri-apps/api/core");
+  try {
+    const text = known ?? (await invoke<{ name: string; text: string }[]>("read_text_files", { paths: [path] }))[0]?.text ?? "";
+    if (text.startsWith("PK")) {
+      tell("This FreeShow project has its media bundled in. In FreeShow, export the project again with “Include media” turned off, then open that file here.");
+      return;
+    }
+    const { freeShowProject } = await import("./freeshow-project");
+    await bringImported(freeShowProject(fileBase(path), text));
+  } catch (e) {
+    tell(`Couldn't open that FreeShow project: ${errText(e)}`);
+  }
+}
+
+/** OpenSong set: XML that names song files in the Songs folder (found and read here). */
+async function openOpenSong(path: string, known?: string): Promise<void> {
+  const { invoke } = await import("@tauri-apps/api/core");
+  try {
+    const text = known ?? (await invoke<{ name: string; text: string }[]>("read_text_files", { paths: [path] }))[0]?.text ?? "";
+    const { openSongSet } = await import("./opensong-set");
+    const base = (p: string) => (p.split(/[\\/]/).pop() ?? p).toLowerCase();
+    const loadSongs = async (dir: string, names: string[]): Promise<Map<string, string>> => {
+      const found = await invoke<string[]>("find_files", { folder: dir, names }).catch(() => [] as string[]);
+      if (!found.length) return new Map();
+      const texts = await invoke<{ name: string; text: string }[]>("read_text_files", { paths: found }).catch(() => [] as { name: string; text: string }[]);
+      const map = new Map<string, string>();
+      texts.forEach((t, i) => {
+        const b = base(found[i]);
+        map.set(b, t.text);
+        map.set(b.replace(/\.[^.]+$/, ""), t.text);
+      });
+      return map;
+    };
+    const imp = await openSongSet(fileBase(path), text, path, loadSongs);
+    await bringImported(imp);
+  } catch (e) {
+    tell(`Couldn't open that OpenSong set: ${errText(e)}`);
   }
 }
 

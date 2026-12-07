@@ -4,6 +4,7 @@ mod stamp;
 mod ewb;
 mod ews_schedule;
 mod ews2009;
+mod schedule_archive;
 mod overlay;
 mod extras;
 mod media;
@@ -486,6 +487,19 @@ async fn import_easyworship(folder: String) -> Result<Vec<extras::ImportedSong>,
 #[tauri::command]
 async fn read_easyworship_schedule(path: String) -> Result<ews_schedule::EwsSchedule, String> {
     ews_schedule::read_schedule(&path, &std::env::temp_dir())
+}
+
+/// Reads an OpenLP service file (.osz / .oszl): its service JSON and any pictures, videos and
+/// presentations packed inside, so the app can bring them in.
+#[tauri::command]
+async fn read_openlp_service(path: String) -> Result<schedule_archive::OpenLpService, String> {
+    schedule_archive::read_openlp_service(&path, &std::env::temp_dir())
+}
+
+/// Reads a ProPresenter 6 playlist (.pro6plx bundle, or a bare .pro6pl with its documents beside it).
+#[tauri::command]
+async fn read_propresenter_bundle(path: String) -> Result<schedule_archive::ProBundle, String> {
+    schedule_archive::read_propresenter_bundle(&path, &std::env::temp_dir())
 }
 
 #[tauri::command]
@@ -1130,6 +1144,8 @@ pub fn run() {
             find_easyworship,
             import_easyworship,
             read_easyworship_schedule,
+            read_openlp_service,
+            read_propresenter_bundle,
             take_opened_file,
             find_import_sources,
             import_openlp,
