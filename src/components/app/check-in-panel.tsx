@@ -1,7 +1,7 @@
 "use client";
 
-import { useRef, useState, useTransition } from "react";
-import { Search, UserPlus, X, Check, ScanLine, Loader2, Fingerprint, Printer, Lock } from "lucide-react";
+import { useCallback, useEffect, useRef, useState, useTransition } from "react";
+import { Search, UserPlus, X, Check, ScanLine, Loader2, Fingerprint, Printer, Lock, CloudOff } from "lucide-react";
 import { MemberAvatar } from "@/components/ui/member-avatar";
 import { QrCode } from "@/components/ui/qr-code";
 import { PosterMaker, PosterUpgrade, type PosterBrand } from "@/components/app/poster-maker";
@@ -10,6 +10,8 @@ import { BiometricCheckInSession } from "@/components/app/biometric-checkin-sess
 import { Button } from "@/components/ui/button";
 import { useFeedback } from "@/components/ui/feedback";
 import { checkInMember, checkInByMemberId, undoCheckIn } from "@/app/actions/attendance";
+import { queueCheckIn, pendingCheckIns, removeCheckIn } from "@/lib/offline/idb";
+import { useOnline } from "@/hooks/use-online";
 import { cn } from "@/lib/utils";
 
 import { matchesPerson } from "@/lib/search";
@@ -98,6 +100,11 @@ export function CheckInPanel({
   const [removedIds, setRemovedIds] = useState<Set<string>>(new Set());
   const searchRef = useRef<HTMLInputElement>(null);
 
+  // Offline check-in: personId -> its outbox id, for check-ins held on this device until the connection returns.
+  const [pending, setPending] = useState<Map<string, number>>(new Map());
+  const online = useOnline();
+  const flushing = useRef(false);
+
   const addTo = (set: React.Dispatch<React.SetStateAction<Set<string>>>, id: string) =>
     set((prev) => new Set(prev).add(id));
   const removeFrom = (set: React.Dispatch<React.SetStateAction<Set<string>>>, id: string) =>
@@ -140,36 +147,125 @@ export function CheckInPanel({
       ...prev,
     ]);
 
+    let res: Awaited<ReturnType<typeof checkInMember>> | null = null;
+    let threw = false;
     try {
-      const res = await checkInMember(sessionId, c.id);
-      if (res && res.ok) {
-        setExtraAttendees((prev) =>
-          prev.map((a) => (a.id === tempId ? { ...a, id: res.recordId, category: res.category ?? a.category } : a)),
-        );
-      } else if (res && res.reason === "already") {
-        setExtraAttendees((prev) => prev.filter((a) => a.id !== tempId));
-      } else if (res && res.reason === "locked") {
+      res = await checkInMember(sessionId, c.id);
+    } catch {
+      threw = true;
+    }
+
+    if (res && res.ok) {
+      const rid = res.recordId;
+      const cat = res.category;
+      setExtraAttendees((prev) => prev.map((a) => (a.id === tempId ? { ...a, id: rid, category: cat ?? a.category } : a)));
+    } else if (res && res.reason === "already") {
+      setExtraAttendees((prev) => prev.filter((a) => a.id !== tempId));
+    } else if (res && res.reason === "locked") {
+      removeFrom(setOptimisticIn, c.id);
+      setExtraAttendees((prev) => prev.filter((a) => a.id !== tempId));
+      toast(`${c.name}: ${res.message}`, "error");
+    } else if (threw || (typeof navigator !== "undefined" && !navigator.onLine)) {
+      // Offline, or the network dropped mid-request: hold the check-in on the device and sync it on reconnect.
+      const outId = await queueCheckIn({ sessionId, personId: c.id, name: c.name, gender: c.gender, photoUrl: c.photoUrl ?? null, status: c.status });
+      if (outId != null) {
+        setPending((m) => new Map(m).set(c.id, outId)); // keep the optimistic row; it now shows as "saved offline"
+      } else {
         removeFrom(setOptimisticIn, c.id);
         setExtraAttendees((prev) => prev.filter((a) => a.id !== tempId));
-        toast(`${c.name}: ${res.message}`, "error");
-      } else {
-        throw new Error("check-in failed");
+        toast(`Couldn't save ${c.name} - please try again`, "error");
       }
-    } catch {
+    } else {
+      // A real rejection from the server while online (e.g. the person no longer exists).
       removeFrom(setOptimisticIn, c.id);
       setExtraAttendees((prev) => prev.filter((a) => a.id !== tempId));
       toast(`Couldn't check in ${c.name} - please try again`, "error");
-    } finally {
-      removeFrom(setBusyIds, c.id);
     }
+    removeFrom(setBusyIds, c.id);
 
     // Clear the box and refocus so the next name can be typed immediately.
     setQ("");
     searchRef.current?.focus();
   }
 
+  // Replay queued check-ins when the connection returns. Safe to call any time: the server dedupes on
+  // (sessionId, personId), so a check-in that already landed just comes back as "already".
+  const flush = useCallback(async () => {
+    if (typeof navigator !== "undefined" && !navigator.onLine) return;
+    if (flushing.current) return;
+    flushing.current = true;
+    try {
+      const items = await pendingCheckIns(sessionId);
+      for (const it of items) {
+        const tempId = `optimistic-${it.personId}`;
+        let r: Awaited<ReturnType<typeof checkInMember>> | null = null;
+        let failed = false;
+        try {
+          r = await checkInMember(sessionId, it.personId);
+        } catch {
+          failed = true;
+        }
+        if (failed) break; // still offline - stop and keep the rest for next time
+        await removeCheckIn(it.id);
+        setPending((m) => { const n = new Map(m); n.delete(it.personId); return n; });
+        if (r && r.ok) {
+          const rid = r.recordId;
+          const cat = r.category;
+          setExtraAttendees((prev) => prev.map((a) => (a.id === tempId ? { ...a, id: rid, category: cat ?? a.category } : a)));
+        } else if (r && r.reason === "already") {
+          // Already on the server (e.g. synced from another device): drop our placeholder, the server list has it.
+          setExtraAttendees((prev) => prev.filter((a) => a.id !== tempId));
+        } else {
+          // locked / not-found: it can never land - drop it and tell the operator.
+          removeFrom(setOptimisticIn, it.personId);
+          setExtraAttendees((prev) => prev.filter((a) => a.id !== tempId));
+          toast(`${it.name}: ${(r && "message" in r && r.message) || "could not be checked in"}`, "error");
+        }
+      }
+    } finally {
+      flushing.current = false;
+    }
+  }, [sessionId, toast]);
+
+  // On mount, restore any check-ins this device queued earlier (e.g. the tab was reloaded), then try to sync.
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      const items = await pendingCheckIns(sessionId);
+      if (!cancelled && items.length) {
+        setPending((m) => { const n = new Map(m); for (const it of items) n.set(it.personId, it.id); return n; });
+        setOptimisticIn((prev) => { const n = new Set(prev); for (const it of items) n.add(it.personId); return n; });
+        setExtraAttendees((prev) => {
+          const have = new Set(prev.map((a) => a.id));
+          const restored: Attendee[] = items
+            .filter((it) => !have.has(`optimistic-${it.personId}`))
+            .map((it) => ({ id: `optimistic-${it.personId}`, name: it.name, gender: it.gender, photoUrl: it.photoUrl ?? null, category: it.status === "visitor" ? "visitor" : "adult", method: "manual", time: new Date(it.queuedAt).toISOString(), groups: {} }));
+          return [...restored, ...prev];
+        });
+      }
+      if (!cancelled) flush();
+    })();
+    return () => { cancelled = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sessionId]);
+
+  // Sync as soon as the connection comes back.
+  useEffect(() => {
+    if (online) flush();
+  }, [online, flush]);
+
   async function undo(a: Attendee) {
     if (busyIds.has(a.id)) return;
+    const pid = a.id.startsWith("optimistic-") ? a.id.slice("optimistic-".length) : null;
+    if (pid && pending.has(pid)) {
+      // Not synced yet - forget it, on the device and in the outbox. No server call (there's no record yet).
+      await removeCheckIn(pending.get(pid)!);
+      setPending((m) => { const n = new Map(m); n.delete(pid); return n; });
+      removeFrom(setOptimisticIn, pid);
+      setExtraAttendees((prev) => prev.filter((x) => x.id !== a.id));
+      toast(`${a.name} removed`, "info");
+      return;
+    }
     addTo(setBusyIds, a.id);
     addTo(setRemovedIds, a.id);
     try {
@@ -286,6 +382,15 @@ export function CheckInPanel({
 
         {/* Present list */}
         <div className="mt-5">
+          {pending.size > 0 && (
+            <div className="mb-3 flex items-center gap-2 rounded-xl border border-warning/30 bg-warning/10 px-3 py-2 text-xs font-medium text-warning">
+              <CloudOff className="size-4 shrink-0" />
+              <span>
+                {pending.size} check-in{pending.size === 1 ? "" : "s"} saved on this device
+                {online ? " · syncing now…" : " · they'll sync automatically when you're back online"}
+              </span>
+            </div>
+          )}
           <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
             <h4 className="text-sm font-semibold text-ink">Present <span className="text-ink-faint">({visibleAttendees.length})</span></h4>
             {visibleAttendees.length > 0 && (
@@ -325,14 +430,21 @@ export function CheckInPanel({
                       {group.map((a) => {
                         const note = METHOD_NOTE[a.method];
                         const time = checkInTime(a.time);
+                        const pendingRow = a.id.startsWith("optimistic-") && pending.has(a.id.slice("optimistic-".length));
                         return (
                           <li key={a.id} className="flex items-center gap-3 rounded-xl border border-line bg-base px-3 py-2">
                             <MemberAvatar name={a.name} photoUrl={a.photoUrl} gender={a.gender} size="sm" />
                             <div className="min-w-0 flex-1">
                               <div className="truncate text-sm font-medium">{a.name}</div>
                               <div className="text-[11px] text-ink-faint">
-                                {time && <span className="font-medium text-ink-muted">{time}</span>}
-                                {time && note ? " · " : ""}{note ?? ""}
+                                {pendingRow ? (
+                                  <span className="inline-flex items-center gap-1 font-medium text-warning"><CloudOff className="size-3" /> saved offline</span>
+                                ) : (
+                                  <>
+                                    {time && <span className="font-medium text-ink-muted">{time}</span>}
+                                    {time && note ? " · " : ""}{note ?? ""}
+                                  </>
+                                )}
                               </div>
                             </div>
                             {canWrite && (

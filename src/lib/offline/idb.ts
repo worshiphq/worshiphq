@@ -54,19 +54,45 @@ export async function cacheGet<T>(key: string): Promise<{ value: T; cachedAt: nu
   }
 }
 
-/** Queue a write to be synced when back online. */
-export async function queueWrite(payload: { url: string; method: string; body?: unknown }): Promise<void> {
-  await tx("outbox", "readwrite", (s) => s.add({ ...payload, queuedAt: Date.now() }));
+/**
+ * Offline check-in outbox: when a service check-in can't reach the server (hall wifi drops mid-service),
+ * it is held here on the device and replayed when the connection comes back. Replay is safe because the
+ * server dedupes on (sessionId, personId): a check-in that already landed just comes back as "already".
+ */
+export interface PendingCheckIn {
+  id: number;
+  sessionId: string;
+  personId: string;
+  name: string;
+  gender: string | null;
+  photoUrl?: string | null;
+  status: string;
+  queuedAt: number;
 }
 
-export async function getOutbox(): Promise<Array<{ id: number; url: string; method: string; body?: unknown }>> {
+/** Hold a check-in on the device. Returns its outbox id, or null if storage is unavailable. */
+export async function queueCheckIn(item: Omit<PendingCheckIn, "id" | "queuedAt">): Promise<number | null> {
   try {
-    return (await tx("outbox", "readonly", (s) => s.getAll())) ?? [];
+    return await tx<number>("outbox", "readwrite", (s) => s.add({ ...item, kind: "checkin", queuedAt: Date.now() }));
+  } catch {
+    return null;
+  }
+}
+
+/** Check-ins still waiting to sync for one service, oldest first. */
+export async function pendingCheckIns(sessionId: string): Promise<PendingCheckIn[]> {
+  try {
+    const all = (await tx<Array<PendingCheckIn & { kind?: string }>>("outbox", "readonly", (s) => s.getAll())) ?? [];
+    return all.filter((x) => x.kind === "checkin" && x.sessionId === sessionId).sort((a, b) => a.queuedAt - b.queuedAt);
   } catch {
     return [];
   }
 }
 
-export async function clearOutboxItem(id: number): Promise<void> {
-  await tx("outbox", "readwrite", (s) => s.delete(id));
+export async function removeCheckIn(id: number): Promise<void> {
+  try {
+    await tx("outbox", "readwrite", (s) => s.delete(id));
+  } catch {
+    /* best-effort */
+  }
 }
