@@ -19,7 +19,13 @@ const LINKS = [
 const DARK_HERO_PATHS = new Set(["/", "/features", "/solutions", "/devices", "/live", "/pricing", "/about", "/contact", "/help", "/docs", "/privacy", "/terms", "/refund-policy"]);
 
 /** "live": WorshipHQ Live is launched, so it gets its place in the menu. */
-export function SiteNav({ live = false, banner }: { live?: boolean; /** A slim announcement shown above the menu (WorshipHQ Live, Christmas). */ banner?: React.ReactNode }) {
+export function SiteNav({ live = false, account = null, banner }: {
+  live?: boolean;
+  /** Set when the visitor is already signed in: the nav then offers a way back into the app, not "Log in". */
+  account?: { name: string; church: string } | null;
+  /** A slim announcement shown above the menu (WorshipHQ Live, Christmas). */
+  banner?: React.ReactNode;
+}) {
   const links = live ? [...LINKS.slice(0, 3), { label: "Live", href: "/live" }, ...LINKS.slice(3)] : LINKS;
   const [scrolled, setScrolled] = useState(false);
   const [open, setOpen] = useState(false);
@@ -69,26 +75,53 @@ export function SiteNav({ live = false, banner }: { live?: boolean; /** A slim a
         </div>
 
         <div className="hidden items-center gap-5 md:flex">
-          <Link
-            href="/sign-in"
-            className={cn(
-              "text-[11px] font-semibold uppercase tracking-[0.18em] transition-colors",
-              overDark ? "text-parchment/85 hover:text-white" : "text-ink-muted hover:text-evergreen",
-            )}
-          >
-            Log in
-          </Link>
-          <Link
-            href="/sign-up"
-            className={cn(
-              "rounded-full px-5 py-2 text-[11px] font-semibold uppercase tracking-[0.15em] transition-colors",
-              overDark
-                ? "bg-parchment text-evergreen-deep hover:bg-white"
-                : "border border-evergreen bg-evergreen text-parchment hover:bg-evergreen-deep",
-            )}
-          >
-            Get started
-          </Link>
+          {account ? (
+            <>
+              <span
+                className={cn(
+                  "max-w-[12rem] truncate text-[11px] font-semibold uppercase tracking-[0.18em]",
+                  overDark ? "text-parchment/70" : "text-ink-muted",
+                )}
+                title={`Signed in as ${account.name} · ${account.church}`}
+              >
+                {account.church}
+              </span>
+              <Link
+                href="/app"
+                className={cn(
+                  "rounded-full px-5 py-2 text-[11px] font-semibold uppercase tracking-[0.15em] transition-colors",
+                  overDark
+                    ? "bg-parchment text-evergreen-deep hover:bg-white"
+                    : "border border-evergreen bg-evergreen text-parchment hover:bg-evergreen-deep",
+                )}
+              >
+                Go to dashboard
+              </Link>
+            </>
+          ) : (
+            <>
+              <Link
+                href="/sign-in"
+                className={cn(
+                  "text-[11px] font-semibold uppercase tracking-[0.18em] transition-colors",
+                  overDark ? "text-parchment/85 hover:text-white" : "text-ink-muted hover:text-evergreen",
+                )}
+              >
+                Log in
+              </Link>
+              <Link
+                href="/sign-up"
+                className={cn(
+                  "rounded-full px-5 py-2 text-[11px] font-semibold uppercase tracking-[0.15em] transition-colors",
+                  overDark
+                    ? "bg-parchment text-evergreen-deep hover:bg-white"
+                    : "border border-evergreen bg-evergreen text-parchment hover:bg-evergreen-deep",
+                )}
+              >
+                Get started
+              </Link>
+            </>
+          )}
         </div>
 
         <button
@@ -114,20 +147,35 @@ export function SiteNav({ live = false, banner }: { live?: boolean; /** A slim a
               </Link>
             ))}
             <div className="mt-4 flex flex-col gap-2.5">
-              <Link
-                href="/sign-in"
-                onClick={() => setOpen(false)}
-                className="rounded-full border border-ink/20 py-3 text-center text-sm font-semibold text-ink"
-              >
-                Log in
-              </Link>
-              <Link
-                href="/sign-up"
-                onClick={() => setOpen(false)}
-                className="rounded-full bg-evergreen py-3 text-center text-sm font-semibold text-parchment"
-              >
-                Get started
-              </Link>
+              {account ? (
+                <>
+                  <span className="text-center text-xs font-medium text-ink-muted">Signed in · {account.church}</span>
+                  <Link
+                    href="/app"
+                    onClick={() => setOpen(false)}
+                    className="rounded-full bg-evergreen py-3 text-center text-sm font-semibold text-parchment"
+                  >
+                    Go to dashboard
+                  </Link>
+                </>
+              ) : (
+                <>
+                  <Link
+                    href="/sign-in"
+                    onClick={() => setOpen(false)}
+                    className="rounded-full border border-ink/20 py-3 text-center text-sm font-semibold text-ink"
+                  >
+                    Log in
+                  </Link>
+                  <Link
+                    href="/sign-up"
+                    onClick={() => setOpen(false)}
+                    className="rounded-full bg-evergreen py-3 text-center text-sm font-semibold text-parchment"
+                  >
+                    Get started
+                  </Link>
+                </>
+              )}
             </div>
           </div>
         </div>
