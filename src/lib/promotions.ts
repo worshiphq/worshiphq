@@ -9,6 +9,9 @@ import { PLAN_IDS, planRank, type PlanId } from "@/lib/plan-gate";
  * - livePrices: what WorshipHQ Live costs in cedis, by the church's WorshipHQ plan ("free" = Free plan or none).
  * - mediaDiscount: a percentage off WorshipHQ Live, by the church's plan.
  * - maxIncludesLive: a church paying for Max uses WorshipHQ Live for as long as its Max plan is active.
+ * - planSale: a percentage off the FIRST payment on a MONTHLY plan (new signups, upgrades and renewals). Yearly is
+ *   never touched. One-time: the plan renews at full price afterwards. Applied only when a person actively pays in the
+ *   window, never by the auto-renew job.
  *
  * Dates are whole days, from the start of `start` to the end of `end` (Ghana time = UTC). No end = until switched off.
  */
@@ -21,6 +24,7 @@ export interface Promotions {
   mediaDiscount: Window & { starter: number; pro: number; max: number };
   livePrices: LivePrices;
   maxIncludesLive: boolean;
+  planSale: Window & { percent: number };
 }
 
 /** Cedis per month and per year, by WorshipHQ plan. */
@@ -39,6 +43,8 @@ export const DEFAULT_PROMOTIONS: Promotions = {
     max: { monthly: 10, yearly: 100 },
   },
   maxIncludesLive: true,
+  // Christmas upgrade sale: 30% off the first monthly payment, 20 Dec 2026 - 4 Jan 2027. Yearly untouched. Off by default.
+  planSale: { on: false, start: "2026-12-20", end: "2027-01-04", percent: 30 },
 };
 
 const ghs = (n: unknown, fallback: number) => {
@@ -78,6 +84,7 @@ export function normalizePromotions(raw: unknown): Promotions {
       max: pct(r.mediaDiscount?.max, d.mediaDiscount.max),
     },
     maxIncludesLive: raw && typeof raw === "object" && "maxIncludesLive" in raw ? (raw as Record<string, unknown>).maxIncludesLive !== false : d.maxIncludesLive,
+    planSale: { ...win(r.planSale, d.planSale), percent: pct(r.planSale?.percent, d.planSale.percent) },
   };
 }
 
@@ -141,6 +148,17 @@ export function liveFreeEndingSoon(p: Promotions, now = new Date()): Date | null
   const warnFrom = new Date(end);
   warnFrom.setUTCMonth(warnFrom.getUTCMonth() - 1);
   return now.getTime() >= warnFrom.getTime() ? end : null;
+}
+
+/**
+ * Percent off a plan payment under the Christmas sale, right now. MONTHLY only - yearly always returns 0 so yearly
+ * prices are never touched. Returns 0 when the sale is off or outside its window. Caller decides whether this payment
+ * is an interactive one (new signup / upgrade / renewal) - the auto-renew job must NOT call this.
+ */
+export function planSalePercent(interval: string, p: Promotions, now = new Date()): number {
+  if (interval !== "monthly") return 0;
+  if (!windowLive(p.planSale, now)) return 0;
+  return p.planSale.percent;
 }
 
 /** May this person use WorshipHQ Live yet? Everyone once it is launched; before that, only the testers. */

@@ -151,6 +151,20 @@ export function PromotionsEditor({ initial }: { initial: Promotions }) {
           </div>
           <Dates w={p.mediaDiscount} set={(w) => setP({ ...p, mediaDiscount: { ...p.mediaDiscount, ...w } })} endOptional />
         </Card>
+
+        <Card title="Christmas plan sale (% off monthly plans)" w={p.planSale}>
+          <p className="mb-3 text-sm text-white/50">
+            A percentage off the <strong className="text-white/80">first monthly payment</strong> when a church signs up for a paid plan,
+            upgrades or renews while this is running. Yearly prices are never touched. It is a one-time discount: the plan renews at the
+            full price afterwards. It is never applied to automatic renewals, and it does not stack with a discount code (the church gets
+            whichever saves more).
+          </p>
+          <label className="mb-3 grid max-w-[10rem] gap-1 text-xs text-white/60">Percent off (monthly)
+            <input type="number" min={0} max={100} value={p.planSale.percent}
+              onChange={(e) => setP({ ...p, planSale: { ...p.planSale, percent: Number(e.target.value) } })} className={`${input} w-28`} />
+          </label>
+          <Dates w={p.planSale} set={(w) => setP({ ...p, planSale: { ...p.planSale, ...w } })} />
+        </Card>
       </div>
 
       <div className="mt-4 flex items-center gap-3">

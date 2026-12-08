@@ -819,9 +819,17 @@ export async function previewPlanChangeAction(plan: string, interval: "monthly" 
     ? { ghs: 0, months: 0 }
     : senderAddonForPlanPayment(await getSenderAddon(session.churchId), { plan, interval: c.interval, prorated: c.preview.direction === "upgrade", periodEnd: c.sub?.renewsAt ?? null });
   const addonShown = ghana ? addon.ghs : Math.round((addon.ghs / (c.platformConfig.usdToGhsRate || 1)) * 100) / 100;
+  // Christmas sale: a percentage off the plan portion of a monthly payment (never the Sender ID add-on, never
+  // yearly). Shown as a struck-through "was" price so the discount is visible before paying.
+  const { planSalePercent } = await import("@/lib/promotions");
+  const { discountedAmount } = await import("@/lib/billing/coupons");
+  const salePct = c.preview.direction === "downgrade" || c.preview.direction === "same" ? 0 : planSalePercent(c.interval, c.platformConfig.promotions);
+  const salePlanUsd = salePct > 0 ? discountedAmount(c.preview.amountDueUsd, "percent", salePct) : c.preview.amountDueUsd;
   return {
     direction: c.preview.direction,
-    amountDueUsd: show(c.preview.amountDueUsd) + addonShown,
+    amountDueUsd: show(salePlanUsd) + addonShown,
+    wasAmountUsd: salePct > 0 ? show(c.preview.amountDueUsd) + addonShown : null,
+    salePercent: salePct,
     senderAddon: addon.ghs > 0 ? { amount: addonShown, months: addon.months } : null,
     listPrice: show(c.listPrice),
     // The interval the change is really priced on. An upgrade inside a paid period keeps the one the church is on.
@@ -859,6 +867,17 @@ export async function previewCoupon(code: string, plan: string, interval: "month
   });
   if (!check.ok) return { ok: false as const, error: check.error ?? "Invalid coupon." };
 
+  // The sale and a coupon never stack: the church pays the lower of the two. If the Christmas sale already beats
+  // the code, show the sale price - and the single-use code stays unredeemed so it can be used another time.
+  const { planSalePercent } = await import("@/lib/promotions");
+  const { discountedAmount } = await import("@/lib/billing/coupons");
+  const salePct = planSalePercent(ctx.interval, platformConfig.promotions);
+  const saleAmount = salePct > 0 ? discountedAmount(listAmount, "percent", salePct) : listAmount;
+  const couponNew = Math.max(0, check.newAmount!);
+  const saleWins = salePct > 0 && saleAmount <= couponNew;
+  const winAmount = saleWins ? saleAmount : couponNew;
+  const winLabel = saleWins ? `Holiday sale (${salePct}% off)` : check.label!;
+
   const { chargeRate, churchIsGhana } = await import("@/lib/billing/local-price");
   const ghana = await churchIsGhana(session.churchId);
   const r = chargeRate(platformConfig, plan, ctx.interval, ghana);
@@ -867,15 +886,16 @@ export async function previewCoupon(code: string, plan: string, interval: "month
   const addon = senderAddonForPlanPayment(await getSenderAddon(session.churchId), { plan, interval: ctx.interval, prorated: preview.direction === "upgrade", periodEnd: ctx.sub?.renewsAt ?? null });
   const addonUsd = Math.round((addon.ghs / (platformConfig.usdToGhsRate || 1)) * 100) / 100;
   const list = Math.round(listAmount * r) + addon.ghs;
-  const now = Math.max(0, Math.round(check.newAmount! * r)) + addon.ghs;
-  if (ghana) return { ok: true as const, label: check.label!, listAmount: list, newAmount: now, saved: list - now, symbol: "GHS " };
+  const now = Math.max(0, Math.round(winAmount * r)) + addon.ghs;
+  if (ghana) return { ok: true as const, label: winLabel, listAmount: list, newAmount: now, saved: list - now, symbol: "GHS ", saleWins };
   return {
     ok: true as const,
-    label: check.label!,
+    label: winLabel,
     listAmount: listAmount + addonUsd,
-    newAmount: Math.max(0, check.newAmount!) + addonUsd,
-    saved: check.saved!,
+    newAmount: winAmount + addonUsd,
+    saved: Math.round((listAmount - winAmount) * 100) / 100,
     symbol: platformConfig.currencySymbol,
+    saleWins,
   };
 }
 
@@ -945,8 +965,18 @@ export async function changePlan(
   const listAmount = preview.direction === "upgrade" ? preview.amountDueUsd : targetList;
   const isProratedUpgrade = preview.direction === "upgrade";
 
-  // Apply a SuperAdmin-issued discount code, if one was entered.
-  let amount = listAmount;
+  // Christmas sale: a percentage off the first MONTHLY payment (new purchase, upgrade or renewal - this is an
+  // interactive payment the person is making now; the auto-renew job never runs this path). Yearly is never
+  // touched. One-time: the plan renews at full list price afterwards.
+  const { planSalePercent } = await import("@/lib/promotions");
+  const { discountedAmount } = await import("@/lib/billing/coupons");
+  const salePct = planSalePercent(interval, platformConfig.promotions);
+  const saleAmount = salePct > 0 ? discountedAmount(listAmount, "percent", salePct) : listAmount;
+
+  // Apply a SuperAdmin-issued discount code, if one was entered. A coupon and the sale do NOT stack: the larger
+  // single discount wins. When the sale already beats the coupon we keep the sale and leave the coupon unredeemed,
+  // so the church can still use that single-use code another time.
+  let amount = saleAmount;
   let couponId: string | null = null;
   if (couponCode?.trim()) {
     const { checkCoupon } = await import("@/lib/billing/coupons");
@@ -958,8 +988,11 @@ export async function changePlan(
       amount: listAmount,
     });
     if (!check.ok) return { error: check.error ?? "That coupon isn't valid." };
-    amount = check.newAmount ?? listAmount;
-    couponId = check.couponId ?? null;
+    const couponAmount = check.newAmount ?? listAmount;
+    if (couponAmount < saleAmount) {
+      amount = couponAmount;
+      couponId = check.couponId ?? null;
+    }
   }
 
   // Prices are kept in USD; Paystack charges cedis. A church in Ghana pays the fixed cedi price the

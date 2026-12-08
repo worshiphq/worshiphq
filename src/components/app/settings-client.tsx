@@ -43,6 +43,7 @@ import { createDepartment, deleteDepartment } from "@/app/actions/departments";
 import { plans as defaultPlans } from "@/config/pricing";
 import type { EditablePlan, PlanPrices } from "@/lib/data/platform-config";
 import { getPlanLimits, planRank, syncMemberText, getMinimumPlan, FEATURE_LABELS as PLAN_FEATURE_LABELS, type PlanId } from "@/lib/plan-gate";
+import { planSalePercent } from "@/lib/promotions";
 import { usePaystack } from "@/components/payments/use-paystack";
 import { PaymentSheet, type MomoStartOutcome } from "@/components/payments/payment-sheet";
 import type { MomoPay } from "@/lib/momo/types";
@@ -98,6 +99,9 @@ type PlanChangePreviewData = {
   symbol: string;
   /** The Sender ID add-on, when it is part of this payment (already counted in amountDueUsd). */
   senderAddon?: { amount: number; months: number } | null;
+  /** Christmas sale: the full price before the sale (struck through), and the percent off. Null when no sale applies. */
+  wasAmountUsd?: number | null;
+  salePercent?: number;
 };
 export type PlanPaymentRow = {
   id: string;
@@ -233,7 +237,7 @@ function TransferMainAdmin({ admins }: { admins: { id: string; name: string }[] 
   );
 }
 
-type PlatformPricing = { currency: string; currencySymbol: string; prices: PlanPrices; planList?: EditablePlan[] };
+type PlatformPricing = { currency: string; currencySymbol: string; prices: PlanPrices; planList?: EditablePlan[]; promotions?: import("@/lib/promotions").Promotions };
 
 export function SettingsClient({
   session,
@@ -771,6 +775,12 @@ function BillingTab({ trial, subscription, features, ro, platformPricing, paymen
   const fmtPrice = (amount: number) =>
     `${sym}${(Math.round(amount * 100) / 100).toLocaleString(undefined, { maximumFractionDigits: 2 })}`;
 
+  // Christmas sale: a percentage off monthly plans only, while its window is live. Yearly is never discounted.
+  const monthlySalePct = platformPricing?.promotions ? planSalePercent("monthly", platformPricing.promotions) : 0;
+  const saleEndLabel = platformPricing?.promotions?.planSale?.end
+    ? new Date(`${platformPricing.promotions.planSale.end}T00:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short" })
+    : "";
+
   const [showPlans, setShowPlans] = useState(false);
   const [interval, setInterval] = useState<"monthly" | "yearly">(
     (subscription?.interval as "monthly" | "yearly") ?? "monthly",
@@ -781,7 +791,7 @@ function BillingTab({ trial, subscription, features, ro, platformPricing, paymen
   const [couponCode, setCouponCode] = useState("");
   const [couponError, setCouponError] = useState("");
   const [couponInfo, setCouponInfo] = useState<
-    { label: string; listAmount: number; newAmount: number; saved: number; symbol: string } | null
+    { label: string; listAmount: number; newAmount: number; saved: number; symbol: string; saleWins?: boolean } | null
   >(null);
   const [checkingCoupon, startCouponCheck] = useTransition();
   // Proration / scheduled-downgrade preview for the plan-change dialog.
@@ -1106,6 +1116,12 @@ function BillingTab({ trial, subscription, features, ro, platformPricing, paymen
             </div>
           </div>
 
+          {monthlySalePct > 0 && (
+            <div className="mt-4 rounded-xl border border-primary/30 bg-primary/5 px-4 py-3 text-sm text-ink">
+              <span className="font-semibold text-primary">Holiday sale:</span> {monthlySalePct}% off your first month on any monthly plan{saleEndLabel ? `, until ${saleEndLabel}` : ""}. Yearly plans keep their usual price.
+            </div>
+          )}
+
           <div className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             {plans.map((plan) => {
               const isCurrent = plan.id === currentPlanId;
@@ -1134,14 +1150,26 @@ function BillingTab({ trial, subscription, features, ro, platformPricing, paymen
                   <p className="mt-1 text-xs text-ink-muted">{plan.tagline}</p>
                   <div className="mt-3">
                     {shownPrice > 0 ? (
-                      <>
-                        <span className="font-display text-2xl font-bold">{fmtPrice(shownPrice)}</span>
-                        <span className="text-sm text-ink-faint">{isYearly ? "/year" : "/mo"}</span>
-                      </>
+                      !isYearly && monthlySalePct > 0 ? (
+                        <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+                          <span className="font-display text-2xl font-bold text-primary">{fmtPrice(shownPrice * (1 - monthlySalePct / 100))}</span>
+                          <span className="text-sm text-ink-faint line-through">{fmtPrice(shownPrice)}</span>
+                          <span className="text-sm text-ink-faint">/mo</span>
+                          <Badge variant="success">{monthlySalePct}% off</Badge>
+                        </div>
+                      ) : (
+                        <>
+                          <span className="font-display text-2xl font-bold">{fmtPrice(shownPrice)}</span>
+                          <span className="text-sm text-ink-faint">{isYearly ? "/year" : "/mo"}</span>
+                        </>
+                      )
                     ) : (
                       <span className="font-display text-2xl font-bold">Free</span>
                     )}
                   </div>
+                  {shownPrice > 0 && !isYearly && monthlySalePct > 0 && (
+                    <div className="mt-0.5 text-xs text-ink-faint">first month, then {fmtPrice(shownPrice)}/mo</div>
+                  )}
                   {perMonthEquivalent !== null && (
                     <div className="mt-0.5 text-xs text-ink-faint">
                       about {fmtPrice(perMonthEquivalent)}/mo, billed once a year
@@ -1233,10 +1261,22 @@ function BillingTab({ trial, subscription, features, ro, platformPricing, paymen
                 </>
               ) : (
                 <>
-                  <div className="font-display text-2xl font-bold">
-                    {sym}{(couponInfo?.newAmount ?? changePreview.amountDueUsd).toLocaleString()}
-                    <span className="text-sm font-normal text-ink-faint"> due now</span>
-                  </div>
+                  {(() => {
+                    const dueNow = couponInfo?.newAmount ?? changePreview.amountDueUsd;
+                    const wasPrice = couponInfo ? couponInfo.listAmount : (changePreview.wasAmountUsd ?? null);
+                    return (
+                      <div className="font-display text-2xl font-bold">
+                        {wasPrice != null && wasPrice > dueNow && (
+                          <span className="mr-2 text-lg font-normal text-ink-faint line-through">{sym}{wasPrice.toLocaleString()}</span>
+                        )}
+                        {sym}{dueNow.toLocaleString()}
+                        <span className="text-sm font-normal text-ink-faint"> due now</span>
+                      </div>
+                    );
+                  })()}
+                  {!couponInfo && (changePreview.salePercent ?? 0) > 0 && (
+                    <p className="mt-1 text-xs font-medium text-success">Holiday sale: {changePreview.salePercent}% off your first month.</p>
+                  )}
                   <p className="mt-1 text-xs text-ink-muted">{changePreview.summary}</p>
                   {changePreview.senderAddon && (
                     <p className="mt-1 text-xs text-ink-muted">

@@ -29,7 +29,7 @@ export async function savePromotions(input: Promotions): Promise<{ ok: boolean; 
   const p = normalizePromotions(input);
   const saved = await db.platformConfig.findUnique({ where: { id: "default" }, select: { promotions: true } });
   p.launch.on = normalizePromotions(saved?.promotions).launch.on;
-  for (const w of [p.stepUp, p.mediaFree, p.mediaDiscount]) {
+  for (const w of [p.stepUp, p.mediaFree, p.mediaDiscount, p.planSale]) {
     if (w.end && w.end < w.start) return { ok: false, error: "An end date is before its start date." };
   }
   await logAdminAction("savePromotions", p as unknown as Record<string, unknown>);

@@ -148,7 +148,8 @@ export async function activatePlanPayment(txn: PaystackTxn, expectChurchId?: str
     const name = plans.find((p) => p.id === plan)?.name ?? plan;
     await sendUpgradeReceipt(churchId, name, `₵${amountGhs.toLocaleString()}`, interval, reference, {
       amountGhs,
-      discountGhs: couponId ? Math.max(0, Math.round(((Number(sealed?.listAmountUsd) || 0) - displayUsd) * rate)) : 0,
+      // Any discount shows on the receipt - a coupon OR the Christmas sale (list price minus what was charged).
+      discountGhs: Math.max(0, Math.round(((Number(sealed?.listAmountUsd) || 0) - displayUsd) * rate)),
       from: periodStart,
       to: renewsAt,
       prorated,
@@ -245,7 +246,8 @@ export async function activatePlanFromIntent(intent: {
     const name = plans.find((p) => p.id === plan)?.name ?? plan;
     await sendUpgradeReceipt(intent.churchId, name, `₵${amountGhs.toLocaleString()}`, interval, intent.clientReference, {
       amountGhs,
-      discountGhs: couponId ? Math.max(0, Math.round(((Number(d.listAmountUsd) || 0) - displayUsd) * rate)) : 0,
+      // Any discount shows on the receipt - a coupon OR the Christmas sale (list price minus what was charged).
+      discountGhs: Math.max(0, Math.round(((Number(d.listAmountUsd) || 0) - displayUsd) * rate)),
       from: periodStart,
       to: renewsAt,
       prorated,
