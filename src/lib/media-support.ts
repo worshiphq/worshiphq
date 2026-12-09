@@ -9,11 +9,14 @@ import { openSealedMetadata, type PaystackTxn } from "@/lib/billing/checkout-sea
  * supporter-only features in the desktop app. Recorded as a PlanPayment with plan "support" (no schema change).
  */
 
-/** The set amounts (cedis) offered on the Support button. Anything else is refused by the server. */
+/** The quick amounts (cedis) on the Support button. A church can also type its own amount, from the minimum up. */
 export const SUPPORT_AMOUNTS_GHS = [20, 40, 100] as const;
+export const SUPPORT_MIN_GHS = 10;
+export const SUPPORT_MAX_GHS = 10000;
 
-export function isSupportAmount(n: unknown): n is (typeof SUPPORT_AMOUNTS_GHS)[number] {
-  return typeof n === "number" && (SUPPORT_AMOUNTS_GHS as readonly number[]).includes(n);
+/** A whole number of cedis, from the minimum to the maximum. */
+export function isSupportAmount(n: unknown): n is number {
+  return typeof n === "number" && Number.isInteger(n) && n >= SUPPORT_MIN_GHS && n <= SUPPORT_MAX_GHS;
 }
 
 /**

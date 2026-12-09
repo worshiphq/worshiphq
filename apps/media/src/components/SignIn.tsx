@@ -245,6 +245,9 @@ export function SupportMedia() {
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const amounts = account?.media.supportAmounts?.length ? account.media.supportAmounts : [20, 40, 100];
   const supporter = isSupporter(account);
+  const [custom, setCustom] = useState("");
+  const customN = Number(custom);
+  const customOk = Number.isInteger(customN) && customN >= 10 && customN <= 10000;
 
   async function give(n: number) {
     setBusy(n); setMsg(null);
@@ -267,7 +270,18 @@ export function SupportMedia() {
             {busy === n ? <Loader2 className="size-4 whq-spin" /> : <Heart className="size-4" />} {busy === n ? "Opening Paystack…" : `GHS ${n}`}
           </button>
         ))}
+        <div className="flex h-10 items-center overflow-hidden rounded-lg border border-line-bright bg-surface-2">
+          <span className="pl-3 text-[13px] font-semibold text-ink-muted">GHS</span>
+          <input value={custom} onChange={(e) => setCustom(e.target.value.replace(/\D/g, "").slice(0, 5))} inputMode="numeric" placeholder="Your amount"
+            onKeyDown={(e) => { if (e.key === "Enter" && customOk && busy === null) give(customN); }}
+            className="h-full w-28 bg-transparent px-2 text-[14px] text-ink outline-none placeholder:text-ink-faint" aria-label="Your own amount in cedis" />
+          <button onClick={() => give(customN)} disabled={!customOk || busy !== null}
+            className="flex h-full items-center gap-1.5 bg-primary px-3 text-[14px] font-bold text-white hover:bg-primary-bright disabled:opacity-50">
+            {busy === customN && customOk ? <Loader2 className="size-4 whq-spin" /> : <Heart className="size-4" />} Give
+          </button>
+        </div>
       </div>
+      <p className="text-[12px] text-ink-faint">Or type your own amount, from GHS 10.</p>
       {msg && <p className={`text-[13px] ${msg.ok ? "text-ink-muted" : "text-danger"}`}>{msg.text}</p>}
     </div>
   );

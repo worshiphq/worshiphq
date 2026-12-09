@@ -6,7 +6,7 @@ import { mediaQuote, type MediaInterval } from "@/lib/media-billing";
 import { initializePayment, newPaymentReference } from "@/lib/integrations/paystack";
 import { getPlatformConfig } from "@/lib/data/platform-config";
 import { liveFreeForAll } from "@/lib/promotions";
-import { SUPPORT_AMOUNTS_GHS, isSupportAmount } from "@/lib/media-support";
+import { SUPPORT_AMOUNTS_GHS, SUPPORT_MIN_GHS, SUPPORT_MAX_GHS, isSupportAmount } from "@/lib/media-support";
 
 export function OPTIONS() {
   return new NextResponse(null, { status: 204, headers: MEDIA_CORS });
@@ -20,7 +20,7 @@ export async function GET(req: Request) {
   if (!auth) return json({ error: "Please sign in again.", code: "signed_out" }, 401);
   const [monthly, yearly] = await Promise.all([mediaQuote(auth.cid, "monthly"), mediaQuote(auth.cid, "yearly")]);
   const promotions = (await getPlatformConfig()).promotions;
-  return json({ monthly, yearly, free: liveFreeForAll(promotions), supportAmounts: [...SUPPORT_AMOUNTS_GHS] });
+  return json({ monthly, yearly, free: liveFreeForAll(promotions), supportAmounts: [...SUPPORT_AMOUNTS_GHS], supportMin: SUPPORT_MIN_GHS });
 }
 
 /** Start paying for WorshipHQ Live. Body: { interval }. Returns the Paystack page to open in the browser. */
@@ -37,11 +37,11 @@ export async function POST(req: Request) {
     const cfg = await getPlatformConfig();
     const free = liveFreeForAll(cfg.promotions);
 
-    // Support gift: only while Live is free, only the set amounts. It buys no time, it makes the church a supporter.
+    // Support gift: only while Live is free, a whole number of cedis in range. It buys no time, it makes the church a supporter.
     if (b.support !== undefined) {
       if (!free) return json({ error: "Support gifts are only open while WorshipHQ Live is free.", code: "not_free" }, 400);
       const ghs = Number(b.support);
-      if (!isSupportAmount(ghs)) return json({ error: "Please choose one of the amounts shown.", code: "bad_amount" }, 400);
+      if (!isSupportAmount(ghs)) return json({ error: `Please give a whole number of cedis, from GHS ${SUPPORT_MIN_GHS} to GHS ${SUPPORT_MAX_GHS.toLocaleString()}.`, code: "bad_amount" }, 400);
       const rate = cfg.usdToGhsRate || 0;
       const usd = rate ? Math.round((ghs / rate) * 100) / 100 : 0;
       const reference = newPaymentReference();
