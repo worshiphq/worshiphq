@@ -213,7 +213,7 @@ export function BuyMedia() {
     setBusy(interval); setMsg(null);
     try {
       await buyMedia(interval);
-      setMsg({ ok: true, text: "Paystack is open in your browser. Pay with Mobile Money or a card; WorshipHQ Live switches on by itself within a minute after." });
+      setMsg({ ok: true, text: "The payment window is open in your browser. Pay with Mobile Money or a card; WorshipHQ Live switches on by itself within a minute after." });
     } catch (e) {
       setMsg({ ok: false, text: e instanceof Error ? e.message : String(e) });
     }
@@ -253,7 +253,7 @@ export function SupportMedia() {
     setBusy(n); setMsg(null);
     try {
       await supportMedia(n);
-      setMsg({ ok: true, text: "Paystack is open in your browser. Pay with Mobile Money or a card. Your Supporter badge and the supporter-only features switch on by themselves within a minute after." });
+      setMsg({ ok: true, text: "The payment window is open in your browser. Pay with Mobile Money or a card. Your Supporter badge and the supporter-only features switch on by themselves within a minute after." });
     } catch (e) {
       setMsg({ ok: false, text: e instanceof Error ? e.message : String(e) });
     }
@@ -267,7 +267,7 @@ export function SupportMedia() {
         {amounts.map((n) => (
           <button key={n} onClick={() => give(n)} disabled={busy !== null}
             className="flex h-10 items-center gap-2 rounded-lg border border-primary px-4 text-[14px] font-bold text-primary-bright hover:bg-primary-soft disabled:opacity-60">
-            {busy === n ? <Loader2 className="size-4 whq-spin" /> : <Heart className="size-4" />} {busy === n ? "Opening Paystack…" : `GHS ${n}`}
+            {busy === n ? <Loader2 className="size-4 whq-spin" /> : <Heart className="size-4" />} {busy === n ? "Opening payment window…" : `GHS ${n}`}
           </button>
         ))}
         <div className="flex h-10 items-center overflow-hidden rounded-lg border border-line-bright bg-surface-2">
