@@ -22,6 +22,9 @@ interface NotesState {
   /** "All points" is on the screen: new points are added to it as they come. */
   follow: boolean;
   setFollow: (v: boolean) => void;
+  /** Voice notes (supporters): what the Voice assistant hears is written into the notes of the service being noted. */
+  voice: boolean;
+  setVoice: (v: boolean) => void;
   /** How notes sit on the screen. */
   look: NoteLook;
   setLook: (v: Partial<NoteLook>) => void;
@@ -101,6 +104,8 @@ export const useNotesStore = create<NotesState>()(persist((set, get) => {
     thinking: false,
     follow: true,
     setFollow: (follow) => set({ follow }),
+    voice: true,
+    setVoice: (voice) => set({ voice }),
     look: NOTE_LOOK,
     setLook: (v) => set((s) => ({ look: { ...s.look, ...v } })),
     addPage: (title, text) => {
@@ -186,7 +191,7 @@ export const useNotesStore = create<NotesState>()(persist((set, get) => {
   version: 4,
   // Never released in an earlier shape: anything else starts empty.
   migrate: (saved) => { const s = saved as { sessions?: ServiceNotes[] }; return { ...s, sessions: (s?.sessions ?? []).filter((n) => typeof n.text === "string").map((n) => ({ ...n, heading: n.heading ?? "" })) }; },
-  partialize: (s) => ({ sessions: s.sessions, follow: s.follow, look: s.look }),
+  partialize: (s) => ({ sessions: s.sessions, follow: s.follow, voice: s.voice, look: s.look }),
   merge: (saved, now) => { const s = saved as Partial<NotesState> | undefined; return { ...now, ...s, look: { ...NOTE_LOOK, ...s?.look } }; },
 }));
 
@@ -197,10 +202,17 @@ export function notesAsText(n: ServiceNotes): string {
 
 /** Listens for what is heard and for verses shown, on every page. */
 export function startNotes(): () => void {
-  // Notes are typed only: what the Voice assistant hears is not written into them (voice notes are coming later).
+  // Voice notes: for supporters, what the Voice assistant hears is written into the notes of the service being noted.
+  const onHeard = (e: Event) => {
+    const text = String((e as CustomEvent).detail ?? "").trim();
+    const { recordingId, voice, heard } = useNotesStore.getState();
+    if (!text || !recordingId || !voice) return;
+    import("../lib/account").then(({ isSupporter, useAccountStore }) => { if (isSupporter(useAccountStore.getState().account)) heard(text); }).catch(() => {});
+  };
+  window.addEventListener("whq-heard", onHeard);
   const off = usePassageStore.subscribe((s, before) => {
     const { recordingId, note } = useNotesStore.getState();
     if (recordingId && s.passage && s.passage.label !== before.passage?.label) note(recordingId, "verse", s.passage.label);
   });
-  return () => { off(); };
+  return () => { off(); window.removeEventListener("whq-heard", onHeard); };
 }

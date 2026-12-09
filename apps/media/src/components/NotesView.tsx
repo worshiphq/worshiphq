@@ -1,6 +1,6 @@
 import { ask, askText } from "./Dialogs";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { AlignCenter, AlignLeft, AlignRight, CalendarPlus, Circle, FilePlus2, MonitorPlay, MoreHorizontal, Music, Undo2, Copy, Download, Loader2, Square, Trash2 } from "lucide-react";
+import { Heart, Lock, AlignCenter, AlignLeft, AlignRight, CalendarPlus, Circle, FilePlus2, MonitorPlay, MoreHorizontal, Music, Undo2, Copy, Download, Loader2, Square, Trash2 } from "lucide-react";
 import { allPointsLabel, notesAsText, useNotesStore, type ServiceNotes } from "../stores/notes-store";
 import { noteSlides, partAt, readDoc, shown } from "../lib/note-doc";
 import { cssFont, listSystemFonts, plainText } from "../lib/rich-text";
@@ -13,9 +13,31 @@ import { makeSong } from "../lib/song-import";
 import { useProjectionStore } from "../stores/projection-store";
 import { useShowStore } from "../stores/show-store";
 import { isDesktopApp } from "../lib/media-src";
+import { isSupporter, useAccountStore } from "../lib/account";
 import type { Slide } from "../types";
 
 const day = (iso: string) => new Date(`${iso}T00:00:00`).toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short", year: "numeric" });
+
+/** Voice notes: a supporter feature. The message is written into the notes as it is preached (the Voice assistant must be listening). */
+function VoiceNotesSwitch() {
+  const supporter = isSupporter(useAccountStore((s) => s.account));
+  const { voice, setVoice } = useNotesStore();
+  if (!supporter) {
+    return (
+      <button onClick={() => window.dispatchEvent(new CustomEvent("whq-menu-open", { detail: "help:account" }))}
+        title="Voice notes write the message as it is preached. They are for WorshipHQ Live supporters."
+        className="mt-2 flex w-full items-center gap-1.5 rounded-lg bg-surface-4 px-2.5 py-1.5 text-left text-[11px] font-medium text-ink-muted hover:text-ink">
+        <Lock className="size-3.5 shrink-0" /> <span>Voice notes: for supporters. <span className="font-semibold text-primary-bright">See how to support</span></span>
+      </button>
+    );
+  }
+  return (
+    <label className="mt-2 flex cursor-pointer items-start gap-1.5 rounded-lg bg-surface-4 px-2.5 py-1.5 text-[11px] font-medium text-ink-muted">
+      <input type="checkbox" checked={voice} onChange={(e) => setVoice(e.target.checked)} className="mt-0.5 size-3.5 accent-[var(--color-primary)]" />
+      <span><span className="flex items-center gap-1 font-semibold text-ink"><Heart className="size-3 fill-current text-pink-400" /> Voice notes</span>Writes the message as it is preached, while the Voice assistant is listening.</span>
+    </label>
+  );
+}
 
 /** Library › Notes: an open page for each message. It is written in by itself while you type in it too. */
 export function NotesView() {
@@ -31,7 +53,7 @@ export function NotesView() {
       ) : (
         <button onClick={() => setOpenId(start())} title="Opens today’s page for this service. Type your notes; mark points to send them to the screen." className="flex h-10 w-full items-center justify-center gap-2 rounded-lg bg-primary px-3 text-[14px] font-bold text-white hover:bg-primary-bright"><Circle className="size-4 fill-current" /> Take notes today</button>
       )}
-      <p className="mt-2 flex items-center gap-1.5 rounded-lg bg-surface-4 px-2.5 py-1.5 text-[11px] font-medium text-ink-muted"><Music className="size-3.5 shrink-0" /> Voice notes (writes the message as it’s preached) — coming soon</p>
+      <VoiceNotesSwitch />
     </>
   );
 

@@ -1,6 +1,6 @@
 import { serverHeaders } from "../lib/account";
 import { useEffect, useMemo, useState } from "react";
-import { Check, CloudDownload, Film, Image as ImageIcon, Loader2, RefreshCw, Sparkles } from "lucide-react";
+import { Check, CloudDownload, Film, Heart, Image as ImageIcon, Loader2, RefreshCw, Sparkles } from "lucide-react";
 import { useMediaStore, type MediaItem } from "../stores/media-store";
 import { formatBytes, isDesktopApp, mediaUrl } from "../lib/media-src";
 
@@ -21,6 +21,8 @@ interface Entry {
   thumb: string;
   /** Came with the installer (a local file) or is on the WorshipHQ server. */
   local?: string;
+  /** Only for supporter churches. */
+  supporter?: boolean;
   online?: { ext: string; bytes: number; width: number; height: number; seconds: number | null };
 }
 
@@ -51,8 +53,8 @@ export function StockLibrary({ onAdded }: { onAdded: (item: MediaItem) => void }
       const res = await fetch(`${apiBase()}/api/media/stock`, { headers: licence });
       if (res.status === 401) { setStatus("unlicensed"); return; }
       if (!res.ok) throw new Error(String(res.status));
-      const data = (await res.json()) as { items: { id: string; title: string; category: string; kind: "image" | "video"; thumbUrl: string; ext: string; bytes: number; width: number; height: number; seconds: number | null }[] };
-      setOnline(data.items.map((i) => ({ id: i.id, title: i.title, category: i.category, kind: i.kind, thumb: i.thumbUrl, online: { ext: i.ext, bytes: i.bytes, width: i.width, height: i.height, seconds: i.seconds } })));
+      const data = (await res.json()) as { items: { id: string; title: string; category: string; kind: "image" | "video"; thumbUrl: string; ext: string; bytes: number; width: number; height: number; seconds: number | null; supporter?: boolean }[] };
+      setOnline(data.items.map((i) => ({ id: i.id, title: i.title, category: i.category, kind: i.kind, thumb: i.thumbUrl, supporter: !!i.supporter, online: { ext: i.ext, bytes: i.bytes, width: i.width, height: i.height, seconds: i.seconds } })));
       setStatus("ready");
     } catch {
       setStatus("offline");
@@ -181,6 +183,7 @@ export function StockLibrary({ onAdded }: { onAdded: (item: MediaItem) => void }
                   <div className="relative aspect-video overflow-hidden rounded-md bg-ink ring-1 ring-line">
                     <img src={e.thumb} alt="" loading="lazy" className="h-full w-full object-cover" />
                     {e.kind === "video" && <span className="absolute left-1.5 top-1.5 flex items-center gap-1 rounded bg-black/60 px-1.5 py-0.5 text-[11px] font-semibold text-white"><Film className="size-3" /> Motion</span>}
+                    {e.supporter && <span className="absolute bottom-1.5 left-1.5 flex items-center gap-1 rounded-full bg-pink-500 px-2 py-0.5 text-[11px] font-bold text-white"><Heart className="size-3 fill-current" /> Supporters</span>}
                     {e.online && <span className="absolute right-1.5 top-1.5 rounded bg-black/60 px-1.5 py-0.5 text-[11px] font-semibold text-white">{e.online.height >= 2160 ? "4K" : "HD"}</span>}
                     {pct !== undefined ? (
                       <div className="absolute inset-x-0 bottom-0 bg-black/60 p-1.5">

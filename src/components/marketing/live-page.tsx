@@ -106,6 +106,9 @@ export function LivePrices({ promotions, link }: { promotions: Promotions; link?
             The church presentation software for your church screen, free for every church, on {media.computers} computers.
             {link && <> <Link href="/live" className="font-medium text-evergreen underline underline-offset-4">See what it does</Link></>}
           </p>
+          <p className="mx-auto mt-3 max-w-xl text-sm text-ink-muted">
+            Love it? Churches can support WorshipHQ Live with a gift inside the app and unlock supporter-only features, like voice notes that write the message as it is preached.
+          </p>
         </div>
       </section>
     );

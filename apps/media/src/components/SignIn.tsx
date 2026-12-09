@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
-import { CreditCard, Loader2, LogIn, Monitor, X } from "lucide-react";
-import { buyMedia, finishSignUp, mediaPrices, startSignUp, useAccountStore, type NewAccount, type OtherComputer, type Quote } from "../lib/account";
+import { CreditCard, Heart, Loader2, LogIn, Monitor, X } from "lucide-react";
+import { buyMedia, supportMedia, isSupporter, finishSignUp, mediaPrices, startSignUp, useAccountStore, type NewAccount, type OtherComputer, type Quote } from "../lib/account";
 import logoMark from "../assets/worshiphq-mark.png";
 
 async function openSite(url: string) {
@@ -232,6 +232,41 @@ export function BuyMedia() {
           className="flex h-10 items-center gap-2 rounded-lg bg-primary px-4 text-[14px] font-bold text-white hover:bg-primary-bright disabled:opacity-60">
           {busy === "yearly" ? <Loader2 className="size-4 whq-spin" /> : <CreditCard className="size-4" />} Yearly{prices && <> · {price(prices.yearly)}</>} {saves > 0 && <span className="font-medium opacity-80">save GHS {saves.toLocaleString()}</span>}
         </button>
+      </div>
+      {msg && <p className={`text-[13px] ${msg.ok ? "text-ink-muted" : "text-danger"}`}>{msg.text}</p>}
+    </div>
+  );
+}
+
+/** While WorshipHQ Live is free: a voluntary gift (set amounts). It makes the church a supporter, for life. */
+export function SupportMedia() {
+  const account = useAccountStore((s) => s.account);
+  const [busy, setBusy] = useState<number | null>(null);
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const amounts = account?.media.supportAmounts?.length ? account.media.supportAmounts : [20, 40, 100];
+  const supporter = isSupporter(account);
+
+  async function give(n: number) {
+    setBusy(n); setMsg(null);
+    try {
+      await supportMedia(n);
+      setMsg({ ok: true, text: "Paystack is open in your browser. Pay with Mobile Money or a card. Your Supporter badge and the supporter-only features switch on by themselves within a minute after." });
+    } catch (e) {
+      setMsg({ ok: false, text: e instanceof Error ? e.message : String(e) });
+    }
+    setBusy(null);
+  }
+
+  return (
+    <div className="grid gap-2">
+      {supporter && <p className="flex items-center gap-1.5 text-[13px] font-semibold text-success"><Heart className="size-4 fill-current" /> Thank you. Your church is a WorshipHQ Live supporter, for life. You can give again any time.</p>}
+      <div className="flex flex-wrap gap-2">
+        {amounts.map((n) => (
+          <button key={n} onClick={() => give(n)} disabled={busy !== null}
+            className="flex h-10 items-center gap-2 rounded-lg border border-primary px-4 text-[14px] font-bold text-primary-bright hover:bg-primary-soft disabled:opacity-60">
+            {busy === n ? <Loader2 className="size-4 whq-spin" /> : <Heart className="size-4" />} {busy === n ? "Opening Paystack…" : `GHS ${n}`}
+          </button>
+        ))}
       </div>
       {msg && <p className={`text-[13px] ${msg.ok ? "text-ink-muted" : "text-danger"}`}>{msg.text}</p>}
     </div>

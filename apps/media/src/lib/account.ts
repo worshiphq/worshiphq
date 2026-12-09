@@ -14,6 +14,12 @@ export interface MediaEntitlement {
   active: boolean; until: string | null; isTrial: boolean; plan: string; seats: number;
   /** This computer already had its free trial (under some account), so this new account gets none. */
   trialBlocked?: boolean;
+  /** The church gave a support gift: the supporter-only features are unlocked. */
+  supporter?: boolean;
+  /** Live is free for every church right now: the app offers Support instead of Buy. */
+  freeForAll?: boolean;
+  /** The set amounts (cedis) on the Support button. */
+  supportAmounts?: number[];
 }
 export interface Account {
   token: string;
@@ -37,6 +43,11 @@ export function accountActive(a: Account | null): boolean {
   const now = Date.now();
   const limit = Math.min(new Date(a.media.until).getTime(), new Date(a.checkedAt).getTime() + OFFLINE_DAYS * DAY);
   return now < limit;
+}
+
+/** Is this church a supporter (kept on this computer from the last check, so it works offline)? */
+export function isSupporter(a: Account | null): boolean {
+  return !!a?.media.supporter;
 }
 
 /** Days left in the church's free trial (null when not on a trial). */
@@ -201,4 +212,22 @@ export async function buyMedia(interval: "monthly" | "yearly"): Promise<void> {
     await useAccountStore.getState().checkIn();
     if (accountActive(useAccountStore.getState().account) && !useAccountStore.getState().account?.media.isTrial || n >= 15) window.clearInterval(t);
   }, 60_000);
+}
+
+/** Opens Paystack for a support gift (a set amount in cedis). Watches for the payment for a few minutes so the badge appears without a restart. */
+export async function supportMedia(amount: number): Promise<void> {
+  const a = useAccountStore.getState().account;
+  if (!a) throw new Error("Sign in first.");
+  const res = await fetch(`${apiBase()}/api/media/checkout`, {
+    method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${a.token}` }, body: JSON.stringify({ support: amount }),
+  });
+  const body = await res.json().catch(() => null);
+  if (!res.ok || !body?.url) throw new Error(body?.error ?? `WorshipHQ didn't answer (${res.status}).`);
+  try { const { open } = await import("@tauri-apps/plugin-shell"); await open(body.url); } catch { window.open(body.url, "_blank"); }
+  let n = 0;
+  const t = window.setInterval(async () => {
+    n++;
+    await useAccountStore.getState().checkIn();
+    if (isSupporter(useAccountStore.getState().account) || n >= 10) window.clearInterval(t);
+  }, 30_000);
 }

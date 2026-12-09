@@ -1,10 +1,10 @@
 import { ask } from "./Dialogs";
 import { useEffect, useState, type ReactNode } from "react";
-import { Check, Copy, Download, FolderOpen, Loader2, LogIn, LogOut, Pencil, RefreshCw } from "lucide-react";
+import { Check, Copy, Download, FolderOpen, Heart, Loader2, LogIn, LogOut, Pencil, RefreshCw } from "lucide-react";
 import { accountActive, trialDaysLeft, useAccountStore } from "../lib/account";
 import { useUpdateStore } from "../lib/updates";
 import { useProjectionStore } from "../stores/projection-store";
-import { BuyMedia } from "./SignIn";
+import { BuyMedia, SupportMedia } from "./SignIn";
 import logoMark from "../assets/worshiphq-mark.png";
 import { isDesktopApp } from "../lib/media-src";
 import { useBibleStore } from "../stores/bible-store";
@@ -172,18 +172,25 @@ function AccountSection() {
   return (
     <section className="rounded-xl border border-line bg-surface-2 px-5 py-2 shadow-sm">
       <h3 className="pt-3 text-[16px] font-bold text-ink">WorshipHQ account</h3>
-      <Row label="Church">{account.church.name}</Row>
+      <Row label="Church">{account.church.name}{m.supporter && <span className="ml-2 inline-flex items-center gap-1 rounded-full bg-pink-500/15 px-2 py-0.5 text-[12px] font-bold text-pink-400"><Heart className="size-3 fill-current" /> Supporter</span>}</Row>
       <Row label="Signed in as">{account.user.name || account.user.email || "—"}{account.user.name && account.user.email && <span className="text-ink-faint"> · {account.user.email}</span>}</Row>
       <Row label="WorshipHQ Live">
         {active
-          ? <span className="font-semibold text-success">{m.isTrial ? "Free trial" : "Active"}{m.until ? ` until ${longDate(m.until)}` : ""}</span>
+          ? <span className="font-semibold text-success">{m.freeForAll ? "Free for every church" : m.isTrial ? "Free trial" : "Active"}{m.until ? ` until ${longDate(m.until)}` : ""}</span>
           : <span className="font-semibold text-danger">Not active{m.until ? ` (ended ${longDate(m.until)})` : ""}.</span>}
         <span className="mt-0.5 block text-[12px] text-ink-faint">Covers {m.seats} computer{m.seats === 1 ? "" : "s"}. Works without internet for up to 30 days at a time.</span>
       </Row>
-      <Row label={active && !m.isTrial ? "Pay ahead" : "Buy WorshipHQ Live"}>
-        <BuyMedia />
-        {active && !m.isTrial && <span className="mt-1 block text-[12px] text-ink-faint">Paying early adds the time on after {m.until ? longDate(m.until) : "the current period"}; no days are lost.</span>}
-      </Row>
+      {m.freeForAll ? (
+        <Row label="Support WorshipHQ Live">
+          <SupportMedia />
+          <span className="mt-1 block text-[12px] text-ink-faint">WorshipHQ Live is free, and it stays free for now. If it helps your church, a gift keeps it growing. Supporters get new features first: voice notes (the message written as it is preached) and supporter-only backgrounds, for life.</span>
+        </Row>
+      ) : (
+        <Row label={active && !m.isTrial ? "Pay ahead" : "Buy WorshipHQ Live"}>
+          <BuyMedia />
+          {active && !m.isTrial && <span className="mt-1 block text-[12px] text-ink-faint">Paying early adds the time on after {m.until ? longDate(m.until) : "the current period"}; no days are lost.</span>}
+        </Row>
+      )}
       <Row label="Last checked">
         {new Date(account.checkedAt).toLocaleString()}
         <button disabled={busy} onClick={async () => { setBusy(true); await checkIn(); setBusy(false); }}
