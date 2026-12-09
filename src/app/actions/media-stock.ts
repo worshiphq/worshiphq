@@ -43,7 +43,7 @@ export async function stockAddItem(item: Omit<StockItem, "addedAt">) {
   revalidatePath("/admin/stock");
 }
 
-export async function stockUpdate(id: string, changes: { title?: string; category?: string; hidden?: boolean; credit?: string }) {
+export async function stockUpdate(id: string, changes: { title?: string; category?: string; hidden?: boolean; credit?: string; supporter?: boolean }) {
   await requireSuperAdmin();
   const m = await readStock(true);
   await writeStock({
@@ -54,6 +54,7 @@ export async function stockUpdate(id: string, changes: { title?: string; categor
       ...(changes.category !== undefined && { category: changes.category.trim().slice(0, 60) || i.category }),
       ...(changes.credit !== undefined && { credit: changes.credit.trim().slice(0, 300) || undefined }),
       ...(changes.hidden !== undefined && { hidden: !!changes.hidden }),
+      ...(changes.supporter !== undefined && { supporter: !!changes.supporter }),
     })),
   });
   revalidatePath("/admin/stock");

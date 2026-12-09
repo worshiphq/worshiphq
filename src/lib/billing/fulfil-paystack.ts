@@ -5,7 +5,7 @@ import { activatePlanPayment } from "@/lib/billing/activate-plan";
 import { openSealedMetadata, rawMetadata, type PaystackTxn } from "@/lib/billing/checkout-seal";
 
 export type FulfilResult = {
-  kind: "sms_topup" | "plan_upgrade" | "media" | "online_gift" | "other";
+  kind: "sms_topup" | "plan_upgrade" | "media" | "support" | "online_gift" | "other";
   ok: boolean;
   ignored?: boolean;
   reason?: string;
@@ -79,6 +79,14 @@ export async function fulfilPaystackCharge(data: PaystackTxn): Promise<FulfilRes
   if (meta.kind === "media" && data.reference) {
     const { activateMediaPayment } = await import("@/lib/media-billing");
     const res = await activateMediaPayment({ ...data, status: "success" });
+    if (!res.ok) return { kind: "media", ok: false, ignored: true, reason: res.error };
+    return { kind: "media", ok: true };
+  }
+
+  // A WorshipHQ Live support gift while Live is free (sealed by /api/media/checkout; once per reference).
+  if (meta.kind === "support" && data.reference) {
+    const { activateSupportPayment } = await import("@/lib/media-support");
+    const res = await activateSupportPayment({ ...data, status: "success" });
     if (!res.ok) return { kind: "media", ok: false, ignored: true, reason: res.error };
     return { kind: "media", ok: true };
   }

@@ -46,9 +46,26 @@ export interface MediaEntitlement {
   isTrial: boolean;
   plan: string;
   seats: number;
+  /** The church gave a support gift (or paid while Live was free): the supporter-only features are unlocked. */
+  supporter?: boolean;
+  /** Live is free for every church right now, so the app offers Support instead of Buy. */
+  freeForAll?: boolean;
+  /** The set amounts (cedis) on the Support button. */
+  supportAmounts?: number[];
 }
 
 export async function getMediaEntitlement(churchId: string): Promise<MediaEntitlement> {
+  const [ent, supporter, cfg] = await Promise.all([
+    baseMediaEntitlement(churchId),
+    import("@/lib/media-support").then((m) => m.isSupporter(churchId)),
+    import("@/lib/data/platform-config").then((m) => m.getPlatformConfig()),
+  ]);
+  const { liveFreeForAll } = await import("@/lib/promotions");
+  const { SUPPORT_AMOUNTS_GHS } = await import("@/lib/media-support");
+  return { ...ent, supporter, freeForAll: liveFreeForAll(cfg.promotions), supportAmounts: [...SUPPORT_AMOUNTS_GHS] };
+}
+
+async function baseMediaEntitlement(churchId: string): Promise<MediaEntitlement> {
   const sub = await db.subscription.findUnique({
     where: { churchId },
     select: { plan: true, status: true, renewsAt: true, mediaUntil: true, mediaIsTrial: true, mediaSeats: true },

@@ -24,6 +24,8 @@ export interface StockItem {
   seconds?: number;
   bytes: number;
   hidden?: boolean;
+  /** Only for supporter churches (a church that gave a support gift while Live was free). */
+  supporter?: boolean;
   /** Who made it / the licence it is given out under. */
   credit?: string;
   addedAt?: string;
@@ -77,7 +79,7 @@ export async function stockList() {
   return Promise.all(
     items.map(async (i) => ({
       id: i.id, title: i.title, category: i.category, kind: i.kind, width: i.width, height: i.height,
-      seconds: i.seconds ?? null, bytes: i.bytes, credit: i.credit ?? m.credit ?? null,
+      seconds: i.seconds ?? null, bytes: i.bytes, supporter: !!i.supporter, credit: i.credit ?? m.credit ?? null,
       ext: i.file.split(".").pop() ?? (i.kind === "video" ? "mp4" : "jpg"),
       thumbUrl: await signedGetUrl(STOCK_PREFIX + i.thumb, 24 * 3600),
     })),

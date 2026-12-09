@@ -2,7 +2,7 @@
 
 import { useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { AlertTriangle, Eye, EyeOff, Film, Image as ImageIcon, Loader2, Trash2, Upload } from "lucide-react";
+import { AlertTriangle, Eye, EyeOff, Film, Heart, Image as ImageIcon, Loader2, Trash2, Upload } from "lucide-react";
 import { stockAddItem, stockDelete, stockUpdate, stockUploadLinks } from "@/app/actions/media-stock";
 import { cn } from "@/lib/utils";
 
@@ -16,6 +16,7 @@ interface Row {
   seconds?: number;
   bytes: number;
   hidden?: boolean;
+  supporter?: boolean;
   credit?: string;
   thumbUrl: string;
 }
@@ -181,6 +182,9 @@ export function StockAdmin({ items, storageReady }: { items: Row[]; storageReady
                 <div className="flex items-center justify-between pt-1 text-xs text-white/40">
                   <span>{fmtSize(i.bytes)}</span>
                   <span className="flex gap-1">
+                    <button title={i.supporter ? "Supporters only (click to open to every church)" : "Open to every church (click to make supporters only)"} onClick={() => start(() => stockUpdate(i.id, { supporter: !i.supporter }))} className={cn("rounded p-1 hover:bg-white/10", i.supporter ? "text-pink-300" : "hover:text-white")}>
+                      <Heart className={cn("size-4", i.supporter && "fill-current")} />
+                    </button>
                     <button title={i.hidden ? "Show to churches" : "Hide from churches"} onClick={() => start(() => stockUpdate(i.id, { hidden: !i.hidden }))} className="rounded p-1 hover:bg-white/10 hover:text-white">
                       {i.hidden ? <Eye className="size-4" /> : <EyeOff className="size-4" />}
                     </button>

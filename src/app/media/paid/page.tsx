@@ -11,6 +11,7 @@ export default async function MediaPaidPage({ searchParams }: { searchParams: Pr
   const reference = (q.reference ?? q.trxref ?? "").slice(0, 100);
   const result = reference ? await verifyMediaPayment(reference).catch(() => null) : null;
   const ok = !!result?.ok;
+  const support = ok && "supporter" in result!;
   const until = ok && "until" in result! ? new Date(result.until).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" }) : null;
 
   return (
@@ -20,9 +21,11 @@ export default async function MediaPaidPage({ searchParams }: { searchParams: Pr
           {ok ? <CheckCircle2 className="size-8" /> : <Clock className="size-8" />}
         </div>
         <Logo className="mx-auto mb-6 justify-center" />
-        <h1 className="text-3xl font-bold">{ok ? "Thank you, WorshipHQ Live is on" : "We're confirming your payment"}</h1>
+        <h1 className="text-3xl font-bold">{support ? "Thank you for supporting WorshipHQ Live" : ok ? "Thank you, WorshipHQ Live is on" : "We're confirming your payment"}</h1>
         <p className="mt-3 text-ink-muted">
-          {ok
+          {support
+            ? <>Your gift means a lot. Your church is now a WorshipHQ Live supporter for life, and the supporter-only features are unlocked. A receipt is on its way to your email.</>
+            : ok
             ? <>Your church can use WorshipHQ Live until <b className="text-ink">{until}</b>. A receipt is on its way to your email.</>
             : <>Paystack is still confirming it. This usually takes under a minute. If money left your account, it will switch on by itself.</>}
         </p>

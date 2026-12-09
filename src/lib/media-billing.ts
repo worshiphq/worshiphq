@@ -86,7 +86,7 @@ export async function activateMediaPayment(txn: PaystackTxn, expectChurchId?: st
 }
 
 /** Ask Paystack about a reference and apply it if paid (the return page uses this in case the webhook is late). */
-export async function verifyMediaPayment(reference: string): Promise<MediaActivateResult> {
+export async function verifyMediaPayment(reference: string): Promise<MediaActivateResult | { ok: true; supporter: true }> {
   const { env } = await import("@/lib/env");
   if (!env.PAYSTACK_SECRET_KEY) return { ok: false, error: "Payments are not set up." };
   const res = await fetch(`https://api.paystack.co/transaction/verify/${encodeURIComponent(reference)}`, {
@@ -95,5 +95,12 @@ export async function verifyMediaPayment(reference: string): Promise<MediaActiva
   });
   const body = await res.json().catch(() => null);
   if (!res.ok || !body?.data) return { ok: false, error: "We couldn't confirm the payment yet." };
+  // A support gift (Live free for everyone) is sealed with kind "support"; everything else is a normal Live payment.
+  const sealed = openSealedMetadata(body.data as PaystackTxn);
+  if (sealed?.kind === "support") {
+    const { activateSupportPayment } = await import("@/lib/media-support");
+    const r = await activateSupportPayment(body.data as PaystackTxn);
+    return r.ok ? { ok: true, supporter: true } : r;
+  }
   return activateMediaPayment(body.data as PaystackTxn);
 }
