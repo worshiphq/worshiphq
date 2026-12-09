@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
-import { DEFAULT_THEMES, DEFAULT_TRANSITION, type SlideBackground, type SlideStyle, type ThemeKind, type Transition } from "../lib/themes";
+import type { Slide } from "../types";
+import { themeKindFor, DEFAULT_THEMES, DEFAULT_TRANSITION, type SlideBackground, type SlideStyle, type ThemeKind, type Transition } from "../lib/themes";
 
 interface ThemeState {
   themes: Record<ThemeKind, SlideStyle>;
@@ -12,6 +13,15 @@ interface ThemeState {
   /** Copy one kind's look to the others. */
   copyTo: (from: ThemeKind, to: ThemeKind[]) => void;
   reset: (kind: ThemeKind) => void;
+  /** Modes whose background was picked from the top bar: it replaces every slide's own background there. */
+  override: Partial<Record<ThemeKind, boolean>>;
+  setOverride: (kinds: ThemeKind[], on: boolean) => void;
+}
+
+/** The background a slide asks for itself, unless its mode has a background picked from the top bar. */
+export function ownBackground(slide: { type: string; background?: unknown; notes?: boolean }): Slide["background"] | undefined {
+  if (slide.notes) return slide.background as Slide["background"];
+  return useThemeStore.getState().override[themeKindFor(slide.type)] ? undefined : (slide.background as Slide["background"]);
 }
 
 const clone = <T,>(v: T): T => JSON.parse(JSON.stringify(v));
@@ -31,6 +41,8 @@ export const useThemeStore = create<ThemeState>()(persist((set) => ({
       for (const k of to) themes[k] = { ...clone(s.themes[from]), sub: { ...s.themes[k].sub } };
       return { themes };
     }),
+  override: {},
+  setOverride: (kinds, on) => set((s) => ({ override: { ...s.override, ...Object.fromEntries(kinds.map((k) => [k, on])) } })),
   reset: (kind) => set((s) => ({ themes: { ...s.themes, [kind]: clone(DEFAULT_THEMES[kind]) } })),
 }), {
   name: "whq-media-looks",
@@ -44,6 +56,7 @@ export const useThemeStore = create<ThemeState>()(persist((set) => ({
       if (saved) themes[k] = { ...themes[k], ...saved, background: { ...themes[k].background, ...saved.background }, sub: { ...themes[k].sub, ...saved.sub } };
     }
     const transition = { ...DEFAULT_TRANSITION, ...((persisted as Partial<ThemeState>)?.transition ?? {}) };
-    return { ...current, themes, transition };
+    const override = { ...((persisted as Partial<ThemeState>)?.override ?? {}) };
+    return { ...current, themes, transition, override };
   },
 }));

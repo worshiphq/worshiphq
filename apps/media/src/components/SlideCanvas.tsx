@@ -12,9 +12,11 @@ export const CANVAS_H = 1080;
 /** The style a slide is shown with: the one sent with it, otherwise the current setting for its kind. */
 export function useSlideStyle(slide: Slide | null): SlideStyle | null {
   const themes = useThemeStore((s) => s.themes);
+  const override = useThemeStore((s) => s.override);
   if (!slide) return null;
   const base = slide.style ?? themes[themeKindFor(slide.type)];
-  return slide.background ? { ...base, background: { ...base.background, ...slide.background } } : base;
+  const own = !slide.notes && override[themeKindFor(slide.type)] ? undefined : slide.background;
+  return own ? { ...base, background: { ...base.background, ...own } } : base;
 }
 
 /**

@@ -12,6 +12,7 @@ import { formatBytes, isDesktopApp, mediaUrl } from "../lib/media-src";
 import { SlidePreview } from "./SlidePreview";
 import { useContextMenu } from "./ContextMenu";
 import { useThemeStore } from "../stores/theme-store";
+import { useNotesStore } from "../stores/notes-store";
 import { useAudioStore, formatTime } from "../stores/audio-store";
 import { presentationSlides, presentationToServiceItem } from "../lib/media-slides";
 import { Music2, Presentation as PresIcon, Square as StopIcon, Repeat, Volume2 } from "lucide-react";
@@ -85,9 +86,16 @@ export function MediaView() {
   const [confirmDelete, setConfirmDelete] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
   const menu = useContextMenu();
-  const setBackground = (item: MediaItem, kinds: ThemeKind[]) => {
-    const { updateBackground } = useThemeStore.getState();
+  const setNotesBackground = (item: MediaItem) => {
+    useNotesStore.getState().setLook({ background: { kind: item.kind === "video" ? "video" : "image", value: item.path } });
+    setToast(`“${item.name}” is now the background for notes`);
+  };
+  const setBackground = (item: MediaItem, kinds: ThemeKind[], withNotes = false) => {
+    const { updateBackground, setOverride } = useThemeStore.getState();
     for (const k of kinds) updateBackground(k, { kind: item.kind === "video" ? "video" : "image", value: item.path });
+    // Picked here, so it shows (over any background a slide had of its own).
+    setOverride(kinds, true);
+    if (withNotes) setNotesBackground(item);
     setToast(`“${item.name}” is now the background for ${kinds.length === 3 ? "everything" : kinds.map((k) => ({ song: "songs", scripture: "Bible verses", announcement: "announcements" })[k]).join(" and ")}`);
   };
 
@@ -394,7 +402,8 @@ export function MediaView() {
                         { label: "For songs", icon: <ImageIcon className="size-4" />, onClick: () => setBackground(item, ["song"]) },
                         { label: "For Bible verses", icon: <ImageIcon className="size-4" />, onClick: () => setBackground(item, ["scripture"]) },
                         { label: "For announcements", icon: <ImageIcon className="size-4" />, onClick: () => setBackground(item, ["announcement"]) },
-                        { label: "For everything", icon: <ImageIcon className="size-4" />, onClick: () => setBackground(item, ["song", "scripture", "announcement"]) },
+                        { label: "For notes", icon: <ImageIcon className="size-4" />, onClick: () => setNotesBackground(item) },
+                        { label: "For everything", icon: <ImageIcon className="size-4" />, onClick: () => setBackground(item, ["song", "scripture", "announcement"], true) },
                         { divider: true },
                         ...(item.kind === "image" ? [{ label: logo?.src === item.path ? "Stop using as church logo" : "Use as church logo", icon: <Church className="size-4" />, onClick: () => setLogo(logo?.src === item.path ? null : { src: item.path, kind: "image" as const }) }] : []),
                         { label: "Delete", icon: <Trash2 className="size-4" />, danger: true, onClick: () => { remove(item.id); setSelectedId(null); } },

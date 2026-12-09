@@ -101,6 +101,8 @@ export type NoteAlign = "center" | "left" | "right";
 export interface NoteLook {
   font: string; color: string; /** 0 = as big as fits. */ size: number; spacing: number; bold: boolean; align: NoteAlign; shadow: boolean;
   headFont: string; headColor: string; headSize: number; headAlign: NoteAlign;
+  /** Colour, picture or video behind the notes (none = the screen's own background). */
+  background?: Slide["background"];
 }
 export const NOTE_LOOK: NoteLook = { font: "", color: "#ffffff", size: 0, spacing: 1.15, bold: false, align: "center", shadow: true, headFont: "", headColor: "#ffffff", headSize: 0, headAlign: "center" };
 
@@ -172,7 +174,7 @@ export function noteSlides(heading: string, body: string[], label: string, look:
     }
     const words = plainText([head, ...p].filter((x) => x.trim()).join("\n"));
     const base = buildTextItem("announcement", "", words).slides![0];
-    return { ...base, label: pages.length > 1 ? `${label} (${k + 1})` : label, content: { primaryText: words }, elements };
+    return { ...base, label: pages.length > 1 ? `${label} (${k + 1})` : label, content: { primaryText: words }, elements, notes: true, ...(look.background ? { background: look.background } : {}) };
   });
 }
 

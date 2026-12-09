@@ -6,7 +6,9 @@ import type { Slide } from "../types";
 import { GRADIENTS } from "../lib/themes";
 import { isBackground, useMediaStore } from "../stores/media-store";
 import { useShowStore } from "../stores/show-store";
-import { useSongStore } from "../stores/song-store";
+import { useThemeStore } from "../stores/theme-store";
+import { useNotesStore } from "../stores/notes-store";
+import { themeKindFor } from "../lib/themes";
 import { isDesktopApp, mediaUrl } from "../lib/media-src";
 
 type Bg = NonNullable<Slide["background"]>;
@@ -67,11 +69,20 @@ export function BackgroundPicker() {
   /** Put the background on what is in Preview (or on its own), ready to go live. */
   function pick(bg: Bg, name: string, sendNow = false) {
     const { preview, setPreview, sendPreviewLive } = useShowStore.getState();
-    const words = preview?.slides.some((s) => !s.media && s.content.primaryText?.trim());
-    if (preview && words) {
-      setPreview(preview.title, preview.slides.map((s) => (s.media ? s : { ...s, background: bg })), preview.index, preview.songId);
-      // A song keeps this background from now on (Edit the song to change it).
-      if (preview.songId) useSongStore.getState().updateSong(preview.songId, { background: bg });
+    const first = preview?.slides.find((s) => !s.media && s.content.primaryText?.trim());
+    if (preview && first) {
+      // Like EasyWorship: the pick is the background for everything of this kind (songs, Bible verses, announcements,
+      // notes) until it is changed again. It replaces the backgrounds slides had of their own.
+      if (first.notes) {
+        useNotesStore.getState().setLook({ background: bg });
+        setPreview(preview.title, preview.slides.map((s) => (s.notes ? { ...s, background: bg } : s)), preview.index, preview.songId);
+      } else {
+        const kind = themeKindFor(first.type);
+        const themes = useThemeStore.getState();
+        themes.updateBackground(kind, { kind: bg.kind, value: bg.value });
+        themes.setOverride([kind], true);
+        setPreview(preview.title, preview.slides.map((s) => { if (s.media || s.notes || themeKindFor(s.type) !== kind) return s; const { background: _b, ...rest } = s; return rest; }), preview.index, preview.songId);
+      }
     }
     else setPreview(`Background: ${name}`, [backgroundSlide(bg, name)]);
     if (sendNow) { sendPreviewLive(); setOpen(false); }
@@ -154,6 +165,36 @@ function Group({ title, children }: { title: string; children: React.ReactNode }
     <div>
       <div className="mb-1.5 text-[12px] font-bold uppercase tracking-wide text-ink-muted">{title}</div>
       <div className="grid grid-cols-4 gap-2 sm:grid-cols-5">{children}</div>
+    </div>
+  );
+}
+
+/** The same choices as the Background button, for places that keep the pick themselves (e.g. Notes › Look). */
+export function BackgroundChoices({ value, onPick }: { value?: Bg; onPick: (bg: Bg | undefined) => void }) {
+  const items = useMediaStore((s) => s.items);
+  const [bundled, setBundled] = useState<{ id: string; title: string; path: string; thumb: string }[]>([]);
+  useEffect(() => {
+    if (!isDesktopApp()) return;
+    import("@tauri-apps/api/core").then(({ invoke }) => invoke<typeof bundled>("stock_bundled").then(setBundled).catch(() => {}));
+  }, []);
+  const mine = useMemo(() => items.filter((i) => (i.kind === "image" || i.kind === "video") && isBackground(i)), [items]);
+  const tile = (on: boolean) => `relative aspect-video overflow-hidden rounded-md ring-1 hover:ring-2 hover:ring-primary ${on ? "ring-2 ring-primary" : "ring-line"}`;
+  return (
+    <div className="grid gap-2">
+      <button onClick={() => onPick(undefined)} className={`h-8 rounded-lg px-2.5 text-left text-[13px] font-semibold ${!value ? "bg-primary-soft text-primary-bright" : "bg-surface-4 text-ink-muted hover:text-ink"}`}>No background (as the screen)</button>
+      <div className="grid grid-cols-3 gap-1.5">
+        {GRADIENTS.map((g) => <button key={g.value} title={g.label} className={tile(value?.value === g.value)} style={{ background: g.value }} onClick={() => onPick({ kind: g.value.startsWith("#") ? "color" : "gradient", value: g.value })} />)}
+        {mine.map((m) => (
+          <button key={m.id} title={m.name} className={tile(value?.value === m.path)} onClick={() => onPick({ kind: m.kind === "video" ? "video" : "image", value: m.path })}>
+            <MediaThumb path={m.path} kind={m.kind === "video" ? "video" : "image"} />
+          </button>
+        ))}
+        {bundled.map((b) => (
+          <button key={b.id} title={b.title} className={tile(value?.value === b.path)} onClick={() => onPick({ kind: "image", value: b.path })}>
+            <img src={mediaUrl(b.thumb)} alt="" className="h-full w-full object-cover" loading="lazy" />
+          </button>
+        ))}
+      </div>
     </div>
   );
 }

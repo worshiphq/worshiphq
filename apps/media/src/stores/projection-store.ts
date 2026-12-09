@@ -1,7 +1,7 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import type { Slide, ServiceItem, DisplayInfo, AlertMessage } from "../types";
-import { useThemeStore } from "./theme-store";
+import { useThemeStore, ownBackground } from "./theme-store";
 import { themeKindFor } from "../lib/themes";
 
 /** The slide as it should look right now: its words plus the current Look & fonts setting for its kind. */
@@ -9,7 +9,7 @@ function withLook(slide: Slide): Slide {
   const { themes, transition } = useThemeStore.getState();
   if (slide.media) return { ...slide, transition };
   const style = themes[themeKindFor(slide.type)];
-  return { ...slide, style: slide.background ? { ...style, background: { ...style.background, ...slide.background } } : style, transition };
+  return { ...slide, style: ownBackground(slide) ? { ...style, background: { ...style.background, ...ownBackground(slide) } } : style, transition };
 }
 
 function isTauri(): boolean {

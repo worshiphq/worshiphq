@@ -9,6 +9,8 @@ export interface Slide {
   label?: string;
   /** A picture or video that fills the screen (Pictures & videos, church logo). */
   media?: SlideMedia;
+  /** Made from the Notes page (it has its own background, set in Notes › Look). */
+  notes?: boolean;
   /** Clear (Ctrl+C): show the background only, without the words. */
   hideText?: boolean;
   /** A second Bible version shown under the first (e.g. Twi on top, KJV below). */

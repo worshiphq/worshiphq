@@ -1,7 +1,7 @@
 import { create } from "zustand";
 import type { Slide } from "../types";
 import { useProjectionStore } from "./projection-store";
-import { useThemeStore } from "./theme-store";
+import { useThemeStore, ownBackground } from "./theme-store";
 import { themeKindFor } from "../lib/themes";
 import { noteSongShown } from "../lib/ccli";
 import { latestSlides, sameSlides } from "../lib/latest";
@@ -114,7 +114,7 @@ export function lastBackground(): NonNullable<Slide["background"]> | null {
 useProjectionStore.subscribe((state, prev) => {
   const slide = state.currentSlide;
   if (!slide || slide === prev.currentSlide || slide.media || slide.type === "logo") return;
-  const bg = slide.background ?? (slide.style?.background ? { kind: slide.style.background.kind, value: slide.style.background.value } : null)
+  const bg = ownBackground(slide) ?? (slide.style?.background ? { kind: slide.style.background.kind, value: slide.style.background.value } : null)
     ?? (() => { const st = useThemeStore.getState().themes[themeKindFor(slide.type)]; return st ? { kind: st.background.kind, value: st.background.value } : null; })();
   if (bg) { try { localStorage.setItem(LAST_BG, JSON.stringify(bg)); } catch { /* ignore */ } }
 });

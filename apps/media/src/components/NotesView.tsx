@@ -13,6 +13,7 @@ import { makeSong } from "../lib/song-import";
 import { useProjectionStore } from "../stores/projection-store";
 import { useShowStore } from "../stores/show-store";
 import { isDesktopApp } from "../lib/media-src";
+import { BackgroundChoices } from "./BackgroundPicker";
 import { isSupporter, useAccountStore } from "../lib/account";
 import type { Slide } from "../types";
 
@@ -248,6 +249,10 @@ function NoteLookPanel() {
         <label className="flex cursor-pointer items-center gap-1.5"><input type="checkbox" checked={look.shadow} onChange={(e) => setLook({ shadow: e.target.checked })} className="size-4 accent-[var(--color-primary)]" /> Shadow</label>
       </div>
       {part(true)}
+      <div className="grid gap-1.5">
+        <p className="text-[13px] font-semibold text-ink">Background</p>
+        <BackgroundChoices value={look.background} onPick={(bg) => setLook({ background: bg })} />
+      </div>
     </div>
   );
 }
