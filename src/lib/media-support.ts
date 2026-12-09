@@ -32,10 +32,10 @@ export async function isSupporter(churchId: string): Promise<boolean> {
     where: {
       churchId,
       status: "paid",
-      amountGhs: { gt: 0 },
       OR: [
+        // A support gift, or one SuperAdmin granted (source "granted", GHS 0).
         { plan: "support" },
-        ...(freeEnd ? [{ plan: "media", paidAt: { gte: new Date(`${free.start}T00:00:00Z`), lte: freeEnd } }] : []),
+        ...(freeEnd ? [{ plan: "media", amountGhs: { gt: 0 }, paidAt: { gte: new Date(`${free.start}T00:00:00Z`), lte: freeEnd } }] : []),
       ],
     },
     select: { id: true },
