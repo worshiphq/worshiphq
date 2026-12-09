@@ -4,6 +4,8 @@ import { env } from "@/lib/env";
 import { MEDIA_CORS, verifyMediaToken } from "@/lib/media-license";
 import { mediaQuote, type MediaInterval } from "@/lib/media-billing";
 import { initializePayment, newPaymentReference } from "@/lib/integrations/paystack";
+import { getPlatformConfig } from "@/lib/data/platform-config";
+import { liveFreeForAll, windowEnd } from "@/lib/promotions";
 
 export function OPTIONS() {
   return new NextResponse(null, { status: 204, headers: MEDIA_CORS });
@@ -29,6 +31,14 @@ export async function POST(req: Request) {
 
     const user = await db.user.findUnique({ where: { id: auth.uid }, select: { email: true } });
     if (!user?.email) return json({ error: "Add an email address to your WorshipHQ account first (Paystack sends the receipt there)." }, 400);
+
+    // While Live is free for every church there is nothing to buy: stop the desktop app's Buy button taking money.
+    const promotions = (await getPlatformConfig()).promotions;
+    if (liveFreeForAll(promotions)) {
+      const end = windowEnd(promotions.mediaFree);
+      const when = end ? end.toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" }) : "the end of the free period";
+      return json({ error: `WorshipHQ Live is free for every church until ${when}, so there is nothing to pay right now.`, code: "free" }, 400);
+    }
 
     const q = await mediaQuote(auth.cid, interval);
     if ("included" in q && q.included) return json({ error: "Your church's Max plan already includes WorshipHQ Live. Sign out and in again to refresh it.", code: "included" }, 400);
