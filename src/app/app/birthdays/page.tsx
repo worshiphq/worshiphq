@@ -18,7 +18,7 @@ export default async function BirthdaysPage() {
     db.church.findUnique({
       where: { id: session.churchId },
       select: {
-        timezone: true, birthdaySendHour: true, birthdayWishOn: true,
+        timezone: true, birthdaySendHour: true, birthdayWishOn: true, anniversaryWishOn: true,
         birthdayAdminAlertOn: true, birthdayDigestOn: true, birthdayDigestDay: true,
         messageTemplates: true,
       },
@@ -75,6 +75,7 @@ export default async function BirthdaysPage() {
           timezone: church?.timezone ?? "Africa/Accra",
           sendHour: church?.birthdaySendHour ?? 8,
           wishOn: church?.birthdayWishOn ?? true,
+          anniversaryOn: church?.anniversaryWishOn ?? true,
           adminAlertOn: church?.birthdayAdminAlertOn ?? false,
           digestOn: church?.birthdayDigestOn ?? false,
           digestDay: church?.birthdayDigestDay ?? 1,

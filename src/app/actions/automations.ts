@@ -155,6 +155,7 @@ export async function saveBirthdaySettings(formData: FormData) {
       timezone: tz,
       birthdaySendHour: hour,
       birthdayWishOn: String(formData.get("wishOn") ?? "") === "on",
+      anniversaryWishOn: String(formData.get("anniversaryOn") ?? "") === "on",
       birthdayAdminAlertOn: String(formData.get("adminAlertOn") ?? "") === "on",
       birthdayDigestOn: String(formData.get("digestOn") ?? "") === "on",
       birthdayDigestDay: digestDay,

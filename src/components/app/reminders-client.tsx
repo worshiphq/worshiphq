@@ -76,7 +76,6 @@ export function RemindersClient({
             <label className="mb-1.5 block text-sm font-medium text-ink-muted">When</label>
             <select name="trigger" className={SELECT} value={trigger} onChange={(e) => setTrigger(e.target.value)}>
               <option value="birthday">Birthday - wish the member on their birthday</option>
-              <option value="anniversary">Anniversary - celebrate their anniversary</option>
               <option value="visitor_followup">New visitor - welcome them after they register</option>
               <option value="new_member">New member - welcome newly registered members</option>
               <option value="giving_thanks">Giving thanks - thank members who gave recently</option>

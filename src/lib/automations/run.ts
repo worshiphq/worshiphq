@@ -104,6 +104,8 @@ export async function runAutomations(now = new Date(), opts: { only?: string[]; 
     for (const a of automations) {
       // Birthdays are handled by the built-in, timezone-aware runBirthdays now.
       if (a.trigger === "birthday") continue;
+      // Anniversaries are built in too now (runBirthdays, Birthdays page switch), so an old automation must not double up.
+      if (a.trigger === "anniversary") continue;
       // Retired: the attendance based "we have not seen you in a while" check replaces the old "We miss you" trigger.
       if (a.trigger === "lapsed") continue;
       if (opts.only && !opts.only.includes(a.trigger)) continue;

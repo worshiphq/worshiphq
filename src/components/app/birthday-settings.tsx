@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { Cake, Bell, Users, Clock, Check, Loader2, MessageSquare, Wallet, Lock } from "lucide-react";
+import { Cake, Bell, Heart, Users, Clock, Check, Loader2, MessageSquare, Wallet, Lock } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { useFeedback } from "@/components/ui/feedback";
@@ -13,7 +13,7 @@ import { cn } from "@/lib/utils";
 const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 const TIMEZONES = ["Africa/Accra", "Africa/Lagos", "Africa/Nairobi", "Africa/Johannesburg", "Europe/London", "America/New_York", "America/Chicago", "America/Los_Angeles"];
 
-type Settings = { timezone: string; sendHour: number; wishOn: boolean; adminAlertOn: boolean; digestOn: boolean; digestDay: number };
+type Settings = { timezone: string; sendHour: number; wishOn: boolean; anniversaryOn: boolean; adminAlertOn: boolean; digestOn: boolean; digestDay: number };
 
 function Toggle({ on, onChange, disabled }: { on: boolean; onChange: (v: boolean) => void; disabled?: boolean }) {
   return (
@@ -50,6 +50,7 @@ export function BirthdaySettings({ settings, membersWithPhone, adminCount, canWr
     fd.set("sendHour", String(s.sendHour));
     fd.set("digestDay", String(s.digestDay));
     if (s.wishOn) fd.set("wishOn", "on");
+    if (s.anniversaryOn) fd.set("anniversaryOn", "on");
     if (s.adminAlertOn) fd.set("adminAlertOn", "on");
     if (s.digestOn) fd.set("digestOn", "on");
     start(async () => {
@@ -105,6 +106,18 @@ export function BirthdaySettings({ settings, membersWithPhone, adminCount, canWr
             </div>
           </div>
           <Toggle on={s.wishOn} onChange={(v) => set({ wishOn: v })} disabled={!canWrite} />
+        </div>
+
+        {/* Anniversary wish */}
+        <div className="flex items-start justify-between gap-3 rounded-xl border border-line p-3">
+          <div className="flex items-start gap-2.5">
+            <Heart className="mt-0.5 size-4 text-primary" />
+            <div>
+              <div className="text-sm font-medium">Wish couples on their wedding anniversary</div>
+              <div className="text-xs text-ink-muted">Texts each partner on the day, at the same time as birthday wishes. Add the date on a member&apos;s profile under Family and marriage.</div>
+            </div>
+          </div>
+          <Toggle on={s.anniversaryOn} onChange={(v) => set({ anniversaryOn: v })} disabled={!canWrite} />
         </div>
 
         {/* Admin same-day alert */}

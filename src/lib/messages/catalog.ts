@@ -44,7 +44,7 @@ const REGISTRY_GROUP: Record<string, GroupId> = {
   roster_reminder: "rosters", roster_announcement: "rosters",
   followup_assigned: "care", counseling_scheduled: "care", counseling_reminder: "care", counseling_update: "care",
   visitor_return: "members",
-  birthday_wish: "birthdays", birthday_admin_today: "birthdays", birthday_digest: "birthdays",
+  birthday_wish: "birthdays", anniversary_wish: "birthdays", birthday_admin_today: "birthdays", birthday_digest: "birthdays",
   absent_member: "attendance", absent_admin: "attendance", service_thanks: "attendance", service_welcome_back: "attendance",
 };
 const ADMIN_KEYS = new Set(["birthday_admin_today", "birthday_digest", "absent_admin", "followup_assigned"]);
@@ -53,7 +53,6 @@ const AUTOMATION: CatalogItem[] = [
   { key: "auto_visitor_followup", group: "members", label: "Thank you for visiting (first time visitors)", description: "Texted a few days after a visitor registers. Set the delay under Reminders.", placeholders: ["name", "church"], default: DEFAULT_TEMPLATES.visitor_followup, store: "automation", field: "visitor_followup" },
   { key: "auto_new_member", group: "members", label: "Welcome (new members)", description: "Texted to newly registered members.", placeholders: ["name", "church"], default: DEFAULT_TEMPLATES.new_member, store: "automation", field: "new_member" },
   { key: "auto_giving_thanks", group: "giving", label: "Thank you for giving", description: "Texted to members after they have given.", placeholders: ["name", "church"], default: DEFAULT_TEMPLATES.giving_thanks, store: "automation", field: "giving_thanks" },
-  { key: "auto_anniversary", group: "members", label: "Anniversary wish", description: "Texted to each partner on their wedding anniversary. Add the date on a member's profile under Family and marriage, or ask for it on your join form.", placeholders: ["name", "church"], default: DEFAULT_TEMPLATES.anniversary, store: "automation", field: "anniversary" },
 ];
 
 const CHURCH: CatalogItem[] = [

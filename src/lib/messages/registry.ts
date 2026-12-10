@@ -108,6 +108,13 @@ export const MESSAGE_TEMPLATES: MessageTemplate[] = [
     default: "Happy birthday {title} {name}! The whole family at {church} is celebrating you today. May God bless your new year.",
   },
   {
+    key: "anniversary_wish",
+    label: "Anniversary wish (to the member)",
+    description: "Texted to each partner on their wedding anniversary. Use {title} for Mr./Mrs./Rev. etc.",
+    placeholders: ["title", "name", "church"],
+    default: "Happy anniversary {title} {name}! {church} celebrates God's faithfulness in your marriage. May your love keep growing.",
+  },
+  {
     key: "birthday_admin_today",
     label: "Today's birthdays (to admins)",
     description: "Texted/emailed to admins on the day, listing who is celebrating today.",

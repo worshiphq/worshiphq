@@ -21,18 +21,18 @@ export async function runBirthdays(now = new Date(), ignoreHour = false, deadlin
   const churches = await onlyWithFeature(await db.church.findMany({
     where: {
       ...LIVE_CHURCH,
-      OR: [{ birthdayWishOn: true }, { birthdayAdminAlertOn: true }, { birthdayDigestOn: true }],
+      OR: [{ birthdayWishOn: true }, { anniversaryWishOn: true }, { birthdayAdminAlertOn: true }, { birthdayDigestOn: true }],
     },
     select: {
       id: true, name: true, timezone: true, birthdaySendHour: true, birthdayLastSent: true,
-      birthdayWishOn: true, birthdayAdminAlertOn: true, birthdayDigestOn: true, birthdayDigestDay: true,
+      birthdayWishOn: true, anniversaryWishOn: true, birthdayAdminAlertOn: true, birthdayDigestOn: true, birthdayDigestDay: true,
       messageTemplates: true,
     },
   }), "sms"); // Member wishes need SMS: Starter and up, or a Free church inside its free Communications trial.
   // Today's-birthdays alerts and the weekly list to admins are Starter and up only (not part of the SMS trial).
   const adminExtras = new Set((await onlyWithFeature(churches, "birthday-automations")).map((c) => c.id));
 
-  let wishes = 0, adminAlerts = 0, digests = 0;
+  let wishes = 0, anniversaries = 0, adminAlerts = 0, digests = 0;
 
   const pool = await forEachChurch(churches, async (church) => {
     const { weekday } = localParts(now, church.timezone);
@@ -71,6 +71,23 @@ export async function runBirthdays(now = new Date(), ignoreHour = false, deadlin
         const text = renderTemplate(tpl, { title: p.title ?? "", name: p.firstName, church: church.name });
         try { const r = await sendChurchSms(church.id, p.phone, text, { note: "Birthday wish" }); if (r.ok) wishes++; }
         catch { /* keep going */ }
+      }
+    }
+
+    // 1b) Wedding anniversaries: text each partner on the day (built in and on by default, like birthday wishes).
+    if (church.anniversaryWishOn) {
+      const couples = await db.person.findMany({
+        where: { churchId: church.id, status: { not: "inactive" }, anniversary: todayKey, phone: { not: null }, ...notLocked },
+        select: { firstName: true, title: true, phone: true },
+      });
+      if (couples.length > 0) {
+        const tpl = templateFor(church.messageTemplates, "anniversary_wish");
+        const { sendChurchSms } = await import("@/lib/sms/credits");
+        for (const p of couples) {
+          const text = renderTemplate(tpl, { title: p.title ?? "", name: p.firstName, church: church.name });
+          try { const r = await sendChurchSms(church.id, p.phone!, text, { note: "Anniversary wish" }); if (r.ok) anniversaries++; }
+          catch { /* keep going */ }
+        }
       }
     }
 
@@ -121,5 +138,5 @@ export async function runBirthdays(now = new Date(), ignoreHour = false, deadlin
     }
   }, { deadline, label: "birthdays" });
 
-  return { churches: churches.length, wishes, adminAlerts, digests, ...pool };
+  return { churches: churches.length, wishes, anniversaries, adminAlerts, digests, ...pool };
 }
