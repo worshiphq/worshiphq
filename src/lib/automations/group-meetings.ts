@@ -4,7 +4,7 @@ import { db } from "@/lib/db";
 import { onlyWithFeature } from "@/lib/plan-gate-batch";
 import type { Prisma } from "@prisma/client";
 import { localParts, ymdInTz, timeReached } from "@/lib/time/tz";
-import { DAYS_FULL, DEFAULT_MEETING_REMINDER, renderMeetingReminder, parseSchedule, effectiveRemind, type ScheduleEntry } from "@/lib/groups/meeting-reminder";
+import { DAYS_FULL, remindersFor, parseSchedule, effectiveRemind, type ScheduleEntry } from "@/lib/groups/meeting-reminder";
 import { sendChurchSms } from "@/lib/sms/credits";
 import { forEachChurch, type Deadline } from "@/lib/automations/pool";
 
@@ -87,21 +87,31 @@ export async function runGroupMeetingReminders(now = new Date(), ignoreHour = fa
       const phones = g.members.map((m) => m.phone!).filter(Boolean);
       if (phones.length === 0) continue;
 
-      const text = renderMeetingReminder(g.meetingReminderText ?? DEFAULT_MEETING_REMINDER, {
-        church: church.name, group: g.name, schedule: due,
-      });
-      const res = await sendChurchSms(church.id, phones, text, { note: `Meeting reminder: ${g.name}` });
-      if (!res.ok) { if (res.insufficient) break; continue; } // don't mark sent on failure
+      // One text per message: a day with its own message gets its own text; the rest share the group's message.
+      const texts = remindersFor(due, g.meetingReminderText, { church: church.name, group: g.name });
+      const okDays = new Set<string>();
+      let outOfCredit = false;
+      for (const t of texts) {
+        const res = await sendChurchSms(church.id, phones, t.text, { note: `Meeting reminder: ${g.name}` });
+        if (!res.ok) { if (res.insufficient) { outOfCredit = true; break; } continue; } // don't mark sent on failure
+        t.days.forEach((d) => okDays.add(d));
+        sent += res.sent;
+      }
 
-      for (const d of dueOwn) sentMap[d.day] = d.meetingYmd;
-      await db.group.update({
-        where: { id: g.id },
-        data: {
-          ...(dueDefault ? { meetingReminderLastSent: todayYmd } : {}),
-          ...(dueOwn.length ? { meetingReminderSent: sentMap as unknown as Prisma.InputJsonValue } : {}),
-        },
-      });
-      sent += res.sent;
+      // Mark only what was really sent.
+      const ownSent = dueOwn.filter((d) => okDays.has(d.day));
+      const defaultSent = dueDefault && due.some((e) => okDays.has(e.day) && !dueOwn.some((o) => o.day === e.day));
+      for (const d of ownSent) sentMap[d.day] = d.meetingYmd;
+      if (defaultSent || ownSent.length) {
+        await db.group.update({
+          where: { id: g.id },
+          data: {
+            ...(defaultSent ? { meetingReminderLastSent: todayYmd } : {}),
+            ...(ownSent.length ? { meetingReminderSent: sentMap as unknown as Prisma.InputJsonValue } : {}),
+          },
+        });
+      }
+      if (outOfCredit) break;
     }
   }, { deadline, label: "groupMeetings" });
 

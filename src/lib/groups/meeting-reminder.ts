@@ -27,7 +27,10 @@ export type DayRemind = {
   minute: number;
 };
 
-export type ScheduleEntry = { day: string; time: string | null; remind?: DayRemind };
+/** message: this day's own reminder text (else the group's message is used). */
+export type ScheduleEntry = { day: string; time: string | null; remind?: DayRemind; message?: string };
+
+export const DAY_MESSAGE_MAX = 480;
 
 const clampInt = (v: unknown, lo: number, hi: number, fallback: number) => {
   const n = typeof v === "number" ? Math.trunc(v) : parseInt(String(v ?? ""), 10);
@@ -46,17 +49,18 @@ export function parseDayRemind(raw: unknown): DayRemind | undefined {
  *  ordered Sun→Sat and de-duped by day. */
 export function parseSchedule(raw: unknown): ScheduleEntry[] {
   const arr = Array.isArray(raw) ? raw : [];
-  const byDay = new Map<string, { time: string | null; remind?: DayRemind }>();
+  const byDay = new Map<string, { time: string | null; remind?: DayRemind; message?: string }>();
   for (const item of arr) {
     if (!item || typeof item !== "object") continue;
     const day = String((item as { day?: unknown }).day ?? "").trim();
     if (!DAYS_FULL.includes(day)) continue;
     const t = String((item as { time?: unknown }).time ?? "").trim();
-    byDay.set(day, { time: t || null, remind: parseDayRemind((item as { remind?: unknown }).remind) });
+    const message = String((item as { message?: unknown }).message ?? "").trim().slice(0, DAY_MESSAGE_MAX) || undefined;
+    byDay.set(day, { time: t || null, remind: parseDayRemind((item as { remind?: unknown }).remind), message });
   }
   return DAYS_FULL.filter((d) => byDay.has(d)).map((d) => {
     const e = byDay.get(d)!;
-    return e.remind ? { day: d, time: e.time, remind: e.remind } : { day: d, time: e.time };
+    return { day: d, time: e.time, ...(e.remind ? { remind: e.remind } : {}), ...(e.message ? { message: e.message } : {}) };
   });
 }
 
@@ -231,4 +235,24 @@ export function renderMeetingReminder(
     .replace(/\{(\w+)\}/g, (_, k: string) => (k in map ? map[k] : ""))
     .replace(/[ \t]{2,}/g, " ")
     .trim();
+}
+
+/**
+ * Split the meetings due together into one text per message: days with their own message get their own text, the
+ * rest share the group's message (as before). Each text only mentions its own day(s), so {when}/{time} stay right.
+ */
+export function remindersFor(
+  due: ScheduleEntry[],
+  groupText: string | null | undefined,
+  vars: { church: string; group: string },
+): { days: string[]; text: string }[] {
+  const buckets = new Map<string, ScheduleEntry[]>();
+  for (const e of due) {
+    const key = e.message ? `day:${e.day}` : "group";
+    buckets.set(key, [...(buckets.get(key) ?? []), e]);
+  }
+  return [...buckets.entries()].map(([key, entries]) => ({
+    days: entries.map((e) => e.day),
+    text: renderMeetingReminder(key === "group" ? (groupText ?? DEFAULT_MEETING_REMINDER) : entries[0].message!, { ...vars, schedule: entries }),
+  }));
 }

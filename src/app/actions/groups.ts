@@ -6,7 +6,7 @@ import { requireModule, requireManage } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { audit } from "@/lib/audit";
 import { RecycleBin } from "@/lib/recycle-bin";
-import { DEFAULT_MEETING_REMINDER, renderMeetingReminder, parseSchedule } from "@/lib/groups/meeting-reminder";
+import { DAYS_FULL, DEFAULT_MEETING_REMINDER, renderMeetingReminder, parseSchedule } from "@/lib/groups/meeting-reminder";
 import { ownedId } from "@/lib/tenant";
 import { isPersonLocked, lockedAddError, lockedAmong, notLockedWhere } from "@/lib/member-lock";
 import { LOCKED_ADD } from "@/lib/member-lock-core";
@@ -123,17 +123,26 @@ export async function sendGroupMeetingReminder(groupId: string) {
         members: { where: { phone: { not: null }, ...(await notLockedWhere(session.churchId)) }, select: { phone: true } },
       },
     }),
-    db.church.findUnique({ where: { id: session.churchId }, select: { name: true } }),
+    db.church.findUnique({ where: { id: session.churchId }, select: { name: true, timezone: true } }),
   ]);
   if (!group) return { ok: false as const, error: "Group not found." };
 
   const phones = group.members.map((m) => m.phone!).filter(Boolean);
   if (phones.length === 0) return { ok: false as const, error: "No members with a phone number in this group." };
 
-  // Manual send covers the whole schedule (all meeting days + their times).
+  // Manual send covers the whole schedule (all meeting days + their times). When a day has its own message, the
+  // reminder is about the NEXT meeting only (today counts), with that day's message.
   let schedule = parseSchedule(group.meetingSchedule);
   if (schedule.length === 0 && group.meetingDay) schedule = [{ day: group.meetingDay, time: group.meetingTime }];
-  const message = renderMeetingReminder(group.meetingReminderText ?? DEFAULT_MEETING_REMINDER, {
+  if (schedule.some((s) => s.message)) {
+    const { localParts } = await import("@/lib/time/tz");
+    const today = localParts(new Date(), church?.timezone ?? "Africa/Accra").weekday;
+    for (let i = 0; i < 7; i++) {
+      const next = schedule.find((s) => s.day === DAYS_FULL[(today + i) % 7]);
+      if (next) { schedule = [next]; break; }
+    }
+  }
+  const message = renderMeetingReminder(schedule[0]?.message ?? group.meetingReminderText ?? DEFAULT_MEETING_REMINDER, {
     church: church?.name ?? "your church", group: group.name, schedule,
   });
 

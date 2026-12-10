@@ -4,7 +4,7 @@ import { HalfHourSelect } from "@/components/app/half-hour-select";
 import { useState } from "react";
 import { Bell } from "lucide-react";
 import { Field } from "@/components/app/action-dialog";
-import { DAYS_FULL, DEFAULT_MEETING_REMINDER, type ScheduleEntry, type DayRemind } from "@/lib/groups/meeting-reminder";
+import { DAYS_FULL, DAY_MESSAGE_MAX, DEFAULT_MEETING_REMINDER, type ScheduleEntry, type DayRemind } from "@/lib/groups/meeting-reminder";
 import { WEEKDAY_OPTIONS } from "@/lib/automations/weekdays";
 import { Segmented } from "@/components/ui/segmented";
 import { cn } from "@/lib/utils";
@@ -78,6 +78,10 @@ export function GroupFields({
       return remind ? { ...rest, remind } : rest;
     }));
   const customFor = (d: string) => schedule.find((s) => s.day === d)?.remind;
+  // Each meeting day can also have its own message (e.g. Sunday: "right after 2nd service at 1 PM").
+  const [perDayMsg, setPerDayMsg] = useState(initialSchedule.some((s) => s.message));
+  const setMessage = (d: string, message: string) =>
+    setSchedule((prev) => prev.map((s) => (s.day === d ? { ...s, message: message.slice(0, DAY_MESSAGE_MAX) } : s)));
 
   // Serialise for the server action, ordered Sun→Sat.
   const scheduleJson = JSON.stringify(
@@ -85,6 +89,7 @@ export function GroupFields({
       day: s!.day,
       time: s!.time,
       ...(reminderOn && mode === "auto" && perDay && s!.remind ? { remind: s!.remind } : {}),
+      ...(reminderOn && perDayMsg && s!.message?.trim() ? { message: s!.message.trim() } : {}),
     })),
   );
 
@@ -265,6 +270,36 @@ export function GroupFields({
               />
               <p className="mt-1 text-[11px] text-ink-faint">Placeholders: {"{church}"} {"{group}"} {"{when}"} {"{days}"} {"{time}"}</p>
             </div>
+
+            {/* Per-day message */}
+            {schedule.length > 1 && (
+              <div className="rounded-lg border border-line-soft bg-surface-2/40 p-2.5">
+                <label className="flex cursor-pointer items-start gap-2 text-sm">
+                  <input type="checkbox" checked={perDayMsg} onChange={(e) => setPerDayMsg(e.target.checked)} className="mt-0.5 size-4 accent-primary" />
+                  <span>
+                    <span className="font-medium">Different message for each meeting day</span>
+                    <span className="block text-[11px] text-ink-faint">e.g. Friday: “Rehearsal tonight at 6:30 PM.” Sunday: “Choir meets right after 2nd service at 1 PM.” A day left empty uses the message above.</span>
+                  </span>
+                </label>
+                {perDayMsg && (
+                  <div className="mt-2.5 space-y-2">
+                    {DAYS_FULL.filter((d) => schedule.some((s) => s.day === d)).map((d) => (
+                      <div key={d} className="rounded-lg border border-line bg-surface px-2.5 py-2">
+                        <span className="mb-1 block text-xs font-semibold">{d}</span>
+                        <textarea
+                          rows={2}
+                          value={schedule.find((s) => s.day === d)?.message ?? ""}
+                          onChange={(e) => setMessage(d, e.target.value)}
+                          placeholder="Same as the message above"
+                          className="w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm focus-visible:border-primary/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/25"
+                        />
+                      </div>
+                    ))}
+                    <p className="text-[11px] text-ink-faint">In a day’s own message, {"{when}"} and {"{time}"} mean that day only.</p>
+                  </div>
+                )}
+              </div>
+            )}
           </div>
         )}
       </div>
