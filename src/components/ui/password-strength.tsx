@@ -39,7 +39,7 @@ export function PasswordStrength({ password }: { password: string }) {
           <div
             key={i}
             className={cn(
-              "h-1.5 flex-1 rounded-full transition-all duration-300",
+              "h-1.5 flex-1 rounded-full transition duration-300",
               i < score ? STRENGTH_COLORS[score - 1] : "bg-line",
             )}
           />

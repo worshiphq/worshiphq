@@ -74,7 +74,15 @@ export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
   maximumScale: 5,
+  // Draw edge to edge (under the notch and home bar); fixed bars pad themselves back with env(safe-area-inset-*).
+  viewportFit: "cover",
+  // Android: the keyboard shrinks the page, so bottom bars and sheets stay above it.
+  interactiveWidget: "resizes-content",
 };
+
+/** Marks the platform on <html> for small finish differences (sheet corners, backdrops). Never used to decide
+ *  behaviour: touch, hover and the notch are read from media queries and env(). */
+const PLATFORM_SCRIPT = `(function(){try{var u=navigator.userAgent,d=document.documentElement;var ios=/iPad|iPhone|iPod/.test(u)||(/Macintosh/.test(u)&&navigator.maxTouchPoints>1);d.dataset.platform=ios?"ios":/Android/.test(u)?"android":"other";if(window.matchMedia("(display-mode: standalone)").matches||navigator.standalone)d.dataset.standalone="1"}catch(e){}})()`;
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
@@ -83,6 +91,9 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       suppressHydrationWarning
       className={`${sans.variable} ${mono.variable}`}
     >
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: PLATFORM_SCRIPT }} />
+      </head>
       <body className="antialiased">
         <a href="#main-content" className="skip-link">Skip to main content</a>
         <Suspense fallback={null}>

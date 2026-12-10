@@ -79,7 +79,7 @@ export default async function AttendancePage() {
       {/* Most recent service */}
       {mostRecent && (
         <Link href={`/app/attendance/${mostRecent.id}`} data-tour="att-recent" className="mt-4 block">
-          <Card className="group flex flex-wrap items-center justify-between gap-4 p-5 transition-all hover:-translate-y-0.5 hover:border-primary/30 hover:shadow-md">
+          <Card className="group flex flex-wrap items-center justify-between gap-4 p-5 transition hover:-translate-y-0.5 hover:border-primary/30 hover:shadow-md">
             <div className="flex items-center gap-4">
               <div className="grid size-12 place-items-center rounded-2xl bg-primary/10 text-primary-bright">
                 <CalendarCheck2 className="size-6" />

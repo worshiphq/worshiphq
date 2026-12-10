@@ -253,7 +253,7 @@ export function PeopleClient({
           { label: "Children", value: stats.children, icon: Baby, color: "bg-info/10 text-info" },
           { label: "Departments", value: stats.departments, icon: Grid3X3, color: "bg-primary/10 text-primary-bright" },
         ].map((s) => (
-          <div key={s.label} className="group rounded-2xl border border-line bg-surface p-4 shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:border-primary/20 hover:shadow-md">
+          <div key={s.label} className="group rounded-2xl border border-line bg-surface p-4 shadow-sm transition duration-200 hover:-translate-y-0.5 hover:border-primary/20 hover:shadow-md">
             <div className="flex items-center justify-between">
               <div className="text-xs font-medium text-ink-muted">{s.label}</div>
               <span className={cn("grid size-8 place-items-center rounded-lg", s.color)}>
@@ -276,7 +276,7 @@ export function PeopleClient({
               key={tab.key}
               onClick={() => { setAgeTab(tab.key); setSegment("all"); setQuery(""); }}
               className={cn(
-                "flex flex-1 items-center justify-center gap-2 rounded-lg px-4 py-2.5 text-sm font-semibold transition-all duration-200",
+                "flex flex-1 items-center justify-center gap-2 rounded-lg px-4 py-2.5 text-sm font-semibold transition duration-200",
                 ageTab === tab.key
                   ? "bg-surface text-ink shadow-sm"
                   : "text-ink-muted hover:text-ink",
@@ -295,7 +295,7 @@ export function PeopleClient({
         })}
         <Link
           href="/app/visitors"
-          className="flex flex-1 items-center justify-center gap-2 rounded-lg px-4 py-2.5 text-sm font-semibold text-ink-muted transition-all duration-200 hover:text-ink"
+          className="flex flex-1 items-center justify-center gap-2 rounded-lg px-4 py-2.5 text-sm font-semibold text-ink-muted transition duration-200 hover:text-ink"
         >
           <UserPlus className="size-4" />
           Visitors
@@ -313,7 +313,7 @@ export function PeopleClient({
               key={s.key}
               onClick={() => setSegment(s.key)}
               className={cn(
-                "rounded-lg px-3 py-1.5 text-sm font-medium transition-all duration-200",
+                "rounded-lg px-3 py-1.5 text-sm font-medium transition duration-200",
                 segment === s.key ? "bg-primary/10 text-primary-bright shadow-sm" : "text-ink-muted hover:bg-surface-2",
               )}
             >
@@ -324,7 +324,7 @@ export function PeopleClient({
             <button
               onClick={() => setYouthOnly((v) => !v)}
               aria-pressed={youthOnly}
-              className={cn("rounded-lg px-3 py-1.5 text-sm font-medium transition-all duration-200", youthOnly ? "bg-gold/15 text-gold shadow-sm" : "text-ink-muted hover:bg-surface-2")}
+              className={cn("rounded-lg px-3 py-1.5 text-sm font-medium transition duration-200", youthOnly ? "bg-gold/15 text-gold shadow-sm" : "text-ink-muted hover:bg-surface-2")}
             >
               {youth.label} ({youth.min} to {youth.max})
             </button>
@@ -334,7 +334,7 @@ export function PeopleClient({
               onClick={() => setLockedOnly((v) => !v)}
               aria-pressed={lockedOnly}
               title={LOCKED_LINE}
-              className={cn("inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium transition-all duration-200", lockedOnly ? "bg-amber-500/15 text-amber-700 shadow-sm dark:text-amber-300" : "text-ink-muted hover:bg-surface-2")}
+              className={cn("inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium transition duration-200", lockedOnly ? "bg-amber-500/15 text-amber-700 shadow-sm dark:text-amber-300" : "text-ink-muted hover:bg-surface-2")}
             >
               <Lock className="size-3.5" /> {LOCKED_BADGE} ({(stats.locked ?? 0).toLocaleString()})
             </button>
@@ -443,7 +443,7 @@ export function PeopleClient({
                 onClick={() => openPerson(p)}
                 role="button"
                 {...pressable(() => openPerson(p))}
-                className={cn("group relative cursor-pointer rounded-2xl border bg-surface p-5 shadow-sm transition-all duration-200 hover:-translate-y-1 hover:border-primary/20 hover:shadow-md", pick.sel.has(p.id) ? "border-primary/50 ring-2 ring-primary/20" : "border-line")}
+                className={cn("group relative cursor-pointer rounded-2xl border bg-surface p-5 shadow-sm transition duration-200 hover:-translate-y-1 hover:border-primary/20 hover:shadow-md", pick.sel.has(p.id) ? "border-primary/50 ring-2 ring-primary/20" : "border-line")}
                 style={{ animationDelay: `${i * 30}ms` }}
               >
                 {canDelete && (

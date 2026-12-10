@@ -35,7 +35,7 @@ export function AdminSidebarFrame({ children }: { children: React.ReactNode }) {
   return (
     <aside
       data-collapsed={collapsed}
-      className={`group/side sticky top-0 hidden h-screen shrink-0 flex-col gap-6 overflow-y-auto overflow-x-hidden border-r border-white/10 bg-[#0a0e13] p-4 transition-[width] duration-200 lg:flex ${collapsed ? "w-[4.5rem] px-2.5" : "w-60"}`}
+      className={`group/side sticky top-0 hidden h-dvh shrink-0 flex-col gap-6 overflow-y-auto overflow-x-hidden border-r border-white/10 bg-[#0a0e13] p-4 transition-[width] duration-200 lg:flex ${collapsed ? "w-[4.5rem] px-2.5" : "w-60"}`}
     >
       <button
         type="button"

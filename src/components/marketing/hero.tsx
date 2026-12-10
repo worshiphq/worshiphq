@@ -426,7 +426,7 @@ export function Hero({
 
           <div className="flex flex-1 items-center justify-center gap-2.5 md:hidden">
             {SLIDES.map((s, i) => (
-              <button key={s.id} onClick={() => go(i)} aria-label={`Go to slide ${i + 1}`} className="relative h-1.5 overflow-hidden rounded-full bg-parchment/25 transition-all" style={{ width: i === index ? 44 : 16 }}>
+              <button key={s.id} onClick={() => go(i)} aria-label={`Go to slide ${i + 1}`} className="relative h-1.5 overflow-hidden rounded-full bg-parchment/25 transition-[width]" style={{ width: i === index ? 44 : 16 }}>
                 {i === index && <span className="absolute inset-0 rounded-full bg-brass" />}
               </button>
             ))}

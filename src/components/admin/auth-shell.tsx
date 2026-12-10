@@ -8,7 +8,7 @@ export const authGhost =
 /** The dark card the platform admin sign-in, code and password-reset pages sit in. */
 export function AuthShell({ title, subtitle, children }: { title: string; subtitle: string; children: React.ReactNode }) {
   return (
-    <div className="grid min-h-screen place-items-center px-4">
+    <div className="grid min-h-svh place-items-center px-4">
       <div className="w-full max-w-sm">
         <div className="mb-8 text-center">
           <div className="mx-auto mb-5 w-fit rounded-2xl bg-white px-5 py-3">

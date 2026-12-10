@@ -4,7 +4,7 @@ export const metadata = { title: "Thank you" };
 
 export default function TestifyThankYou() {
   return (
-    <div className="grid min-h-screen place-items-center bg-[#faf8f4] px-4">
+    <div className="grid min-h-svh place-items-center bg-[#faf8f4] px-4">
       <div className="max-w-md text-center">
         <div className="mx-auto mb-5 grid size-16 place-items-center rounded-2xl bg-[#0d7377]/10 text-3xl">✨</div>
         <h1 className="font-display text-2xl font-bold text-[#1c1a16]">Thank you for sharing!</h1>

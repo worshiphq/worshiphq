@@ -164,7 +164,7 @@ export function TitheClient({
                 key={f.key}
                 onClick={() => setFundType(f.key)}
                 className={cn(
-                  "rounded-full border px-4 py-2 text-sm font-medium transition-all",
+                  "rounded-full border px-4 py-2 text-sm font-medium transition",
                   fundType === f.key
                     ? "border-primary bg-primary/10 text-ink shadow-sm scale-[1.02]"
                     : "border-line text-ink-muted hover:bg-surface-2 hover:scale-[1.01]",

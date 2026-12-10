@@ -27,7 +27,7 @@ export default async function TeensThankYouPage({
   if (!church || church.isDemo) notFound();
 
   return (
-    <div className="grid min-h-screen place-items-center bg-[#faf8f4] px-4">
+    <div className="grid min-h-svh place-items-center bg-[#faf8f4] px-4">
       <div className="w-full max-w-md rounded-2xl border border-[#e8e2d6] bg-white p-8 text-center shadow-sm">
         {church.logoUrl && (
           <img

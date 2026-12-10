@@ -273,7 +273,7 @@ export function SmsCreditsPanel({
             welcomeOn ? "bg-primary" : "bg-surface-2",
           )}
         >
-          <span className={cn("absolute top-0.5 grid size-4 place-items-center rounded-full bg-white transition-all", welcomeOn ? "left-[1.45rem]" : "left-0.5")}>
+          <span className={cn("absolute top-0.5 grid size-4 place-items-center rounded-full bg-white transition-transform", welcomeOn ? "left-0.5 translate-x-[1.325rem]" : "left-0.5")}>
             {welcomeOn && <Check className="size-3 text-primary" />}
           </span>
         </button>
@@ -303,7 +303,7 @@ export function SmsCreditsPanel({
             welcomeVisitorOn ? "bg-primary" : "bg-surface-2",
           )}
         >
-          <span className={cn("absolute top-0.5 grid size-4 place-items-center rounded-full bg-white transition-all", welcomeVisitorOn ? "left-[1.45rem]" : "left-0.5")}>
+          <span className={cn("absolute top-0.5 grid size-4 place-items-center rounded-full bg-white transition-transform", welcomeVisitorOn ? "left-0.5 translate-x-[1.325rem]" : "left-0.5")}>
             {welcomeVisitorOn && <Check className="size-3 text-primary" />}
           </span>
         </button>
@@ -325,7 +325,7 @@ export function SmsCreditsPanel({
           onClick={() => run(() => setLeaderMessaging(!leaderMessagingOn), { pending: "Saving…", success: leaderMessagingOn ? "Leaders can no longer message" : "Leaders can message their groups" })}
           className={cn("relative h-6 w-11 shrink-0 rounded-full border border-line transition-colors disabled:opacity-50", leaderMessagingOn ? "bg-primary" : "bg-surface-2")}
         >
-          <span className={cn("absolute top-0.5 grid size-4 place-items-center rounded-full bg-white transition-all", leaderMessagingOn ? "left-[1.45rem]" : "left-0.5")}>
+          <span className={cn("absolute top-0.5 grid size-4 place-items-center rounded-full bg-white transition-transform", leaderMessagingOn ? "left-0.5 translate-x-[1.325rem]" : "left-0.5")}>
             {leaderMessagingOn && <Check className="size-3 text-primary" />}
           </span>
         </button>

@@ -202,7 +202,7 @@ export function BirthdaysClient({ items, today }: { items: Item[]; today: string
                 onClick={() => { setMonth(i + 1); setPage(0); }}
                 disabled={n === 0}
                 className={cn(
-                  "rounded-2xl border p-4 text-left transition-all",
+                  "rounded-2xl border p-4 text-left transition",
                   current ? "border-primary/50 bg-primary/5" : "border-line bg-surface hover:border-primary/30 hover:shadow-sm",
                   n === 0 && "cursor-default opacity-50 hover:border-line hover:shadow-none",
                 )}

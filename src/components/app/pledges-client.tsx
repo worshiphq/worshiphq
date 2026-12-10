@@ -178,7 +178,7 @@ export function PledgesClient({
                       <span className="text-ink-muted">of {formatGHS(c.goal)}</span>
                     </div>
                     <div className="mt-1.5 h-2 rounded-full bg-surface-2">
-                      <div className="h-2 rounded-full bg-brand transition-all" style={{ width: `${pct}%` }} />
+                      <div className="h-2 rounded-full bg-brand transition-[width]" style={{ width: `${pct}%` }} />
                     </div>
                     <p className="mt-1 text-right text-[10px] text-ink-faint">{pct}%</p>
                   </div>
@@ -246,7 +246,7 @@ export function PledgesClient({
                             <span className="text-ink-muted">of {formatGHS(p.amount)}</span>
                           </div>
                           <div className="mt-1 h-1.5 rounded-full bg-surface-2">
-                            <div className={cn("h-1.5 rounded-full transition-all", isComplete ? "bg-success" : "bg-brand")} style={{ width: `${pct}%` }} />
+                            <div className={cn("h-1.5 rounded-full transition-[width,background-color]", isComplete ? "bg-success" : "bg-brand")} style={{ width: `${pct}%` }} />
                           </div>
                         </div>
                         <span className="text-xs text-ink-faint">{pct}%</span>

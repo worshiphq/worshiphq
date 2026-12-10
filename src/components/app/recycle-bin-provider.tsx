@@ -175,7 +175,7 @@ export function RecycleBinProvider({ children, canManage, initialCount = 0 }: { 
         ref={binRef}
         onClick={() => setOpen(true)}
         whileTap={{ scale: 0.92 }}
-        className="fixed bottom-24 right-5 z-40 grid size-14 place-items-center rounded-full border border-line bg-surface text-ink-muted shadow-lg transition-colors hover:text-danger"
+        className="fixed bottom-[calc(6rem+env(safe-area-inset-bottom,0px))] right-5 z-40 grid size-14 place-items-center rounded-full border border-line bg-surface text-ink-muted shadow-lg transition-colors hover:text-danger"
         aria-label="Recycle bin"
       >
         <BinIcon lidKick={lidKick} />

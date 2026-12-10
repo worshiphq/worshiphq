@@ -88,7 +88,7 @@ export function AbsenceCard({ data, canWrite }: { data: AbsenceData; canWrite: b
         </div>
         <label className="flex cursor-pointer items-center gap-2 text-sm font-medium">
           <span className={cn("relative h-6 w-11 rounded-full transition-colors", on ? "bg-primary" : "bg-line")}>
-            <span className={cn("absolute top-0.5 size-5 rounded-full bg-white shadow transition-all", on ? "left-[1.375rem]" : "left-0.5")} />
+            <span className={cn("absolute top-0.5 size-5 rounded-full bg-white shadow transition-transform", on ? "left-0.5 translate-x-5" : "left-0.5")} />
             <input type="checkbox" checked={on} onChange={(e) => setOn(e.target.checked)} disabled={!canWrite} className="sr-only" />
           </span>
           {on ? "On" : "Off"}

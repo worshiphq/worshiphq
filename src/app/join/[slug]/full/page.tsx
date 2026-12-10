@@ -10,7 +10,7 @@ export default async function JoinFullPage({ params }: { params: Promise<{ slug:
   const church = await db.church.findUnique({ where: { slug }, select: { name: true, logoUrl: true, accentColor: true, isDemo: true } });
   if (!church || church.isDemo) notFound();
   return (
-    <div className="min-h-screen bg-[#faf8f4]">
+    <div className="min-h-svh bg-[#faf8f4]">
       <div className="mx-auto max-w-2xl px-4 py-10 sm:px-6 sm:py-16">
         {church.logoUrl && (
           // eslint-disable-next-line @next/next/no-img-element

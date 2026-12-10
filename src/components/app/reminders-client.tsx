@@ -296,7 +296,7 @@ function AutomationCard({ automation: a, canWrite, canDelete }: { automation: Au
             }
             className={cn("relative h-6 w-11 shrink-0 rounded-full border border-line transition-colors disabled:opacity-50", a.active ? "bg-primary" : "bg-surface-2")}
           >
-            <span className={cn("absolute top-0.5 size-4 rounded-full bg-white transition-all", a.active ? "left-[1.45rem]" : "left-0.5")} />
+            <span className={cn("absolute top-0.5 size-4 rounded-full bg-white transition-transform", a.active ? "left-0.5 translate-x-[1.325rem]" : "left-0.5")} />
           </button>
           {canDelete && (
             <DeleteForm action={deleteAutomation.bind(null, a.id)} confirm={`Delete the "${a.name}" automation?`} />

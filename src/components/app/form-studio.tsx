@@ -214,7 +214,7 @@ export function FormStudio({
               </div>
               <label className="flex cursor-pointer items-center gap-2 text-sm font-medium">
                 <span className={cn("relative h-6 w-11 rounded-full transition-colors", stepsOn ? "bg-primary" : "bg-line")}>
-                  <span className={cn("absolute top-0.5 size-5 rounded-full bg-white shadow transition-all", stepsOn ? "left-[1.375rem]" : "left-0.5")} />
+                  <span className={cn("absolute top-0.5 size-5 rounded-full bg-white shadow transition-transform", stepsOn ? "left-0.5 translate-x-5" : "left-0.5")} />
                   <input type="checkbox" className="sr-only" checked={stepsOn} disabled={readOnly} onChange={() => (stepsOn ? turnStepsOff() : turnStepsOn())} />
                 </span>
                 {stepsOn ? "On" : "Off"}
@@ -354,7 +354,7 @@ function Row({
 
   return (
     <div
-      className={cn("rounded-xl border bg-surface transition-all", over ? "scale-[1.01] border-2 border-primary" : "border-line")}
+      className={cn("rounded-xl border bg-surface transition", over ? "scale-[1.01] border-2 border-primary" : "border-line")}
       draggable={!pinned && !readOnly}
       onDragStart={(e) => { e.dataTransfer.effectAllowed = "move"; onDragStart(); }}
       onDragOver={(e) => { e.preventDefault(); onDragOver(); }}

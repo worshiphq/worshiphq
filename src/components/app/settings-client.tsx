@@ -1134,7 +1134,7 @@ function BillingTab({ trial, subscription, features, ro, platformPricing, paymen
                 <div
                   key={plan.id}
                   className={cn(
-                    "rounded-2xl border p-4 transition-all",
+                    "rounded-2xl border p-4 transition",
                     isCurrent
                       ? "border-primary/40 bg-primary/5 ring-1 ring-primary/20"
                       : plan.featured

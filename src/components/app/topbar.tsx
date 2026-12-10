@@ -64,7 +64,7 @@ export function Topbar({
   }
 
   return (
-    <header className="sticky top-0 z-30 flex h-16 items-center gap-3 border-b border-line bg-base/80 px-4 backdrop-blur-xl">
+    <header className="sticky top-0 z-30 box-content flex h-16 items-center pt-safe gap-3 border-b border-line bg-base/80 px-4 backdrop-blur-xl">
       <button type="button" onClick={onMenu} aria-label="Open menu" className="grid size-9 place-items-center rounded-lg text-ink-muted hover:bg-surface-2 lg:hidden">
         <Menu className="size-5" aria-hidden />
       </button>

@@ -107,7 +107,7 @@ export function TourProvider({ children }: { children: React.ReactNode }) {
       {mounted && onThisPage && steps.length > 0 && !running && (
         <button
           onClick={startCurrent}
-          className="fixed bottom-5 right-5 z-30 flex items-center gap-2 rounded-full bg-primary px-4 py-2.5 text-sm font-semibold text-white shadow-lg transition-transform hover:-translate-y-0.5"
+          className="fixed bottom-[calc(1.25rem+env(safe-area-inset-bottom,0px))] right-5 z-30 flex items-center gap-2 rounded-full bg-primary px-4 py-2.5 text-sm font-semibold text-white shadow-lg transition-transform hover:-translate-y-0.5"
         >
           <HelpCircle className="size-4" /> Tips
         </button>
@@ -168,7 +168,7 @@ function Coachmark({
       <div className="absolute inset-0 bg-black/50" onClick={onClose} />
       {rect && (
         <div
-          className="pointer-events-none absolute rounded-xl ring-4 ring-primary-bright transition-all"
+          className="pointer-events-none absolute rounded-xl ring-4 ring-primary-bright transition-[top,left,width,height]"
           style={{
             top: rect.top - 6,
             left: rect.left - 6,

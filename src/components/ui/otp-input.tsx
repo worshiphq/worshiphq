@@ -92,7 +92,7 @@ export function OtpInput({ length = 6, name = "code", onChange }: OtpInputProps)
             onKeyDown={(e) => handleKeyDown(i, e)}
             onFocus={(e) => e.currentTarget.select()}
             className={cn(
-              "h-14 w-12 rounded-xl border-2 bg-surface text-center text-xl font-bold tabular-nums text-ink shadow-sm transition-all duration-150",
+              "h-14 w-12 rounded-xl border-2 bg-surface text-center text-xl font-bold tabular-nums text-ink shadow-sm transition duration-150",
               d
                 ? "border-primary/60 ring-2 ring-primary/20"
                 : "border-line",

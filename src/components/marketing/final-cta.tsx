@@ -34,7 +34,7 @@ export function FinalCTA({ freeMembers = "up to 30 members" }: { freeMembers?: s
             <div className="flex flex-col items-center justify-center gap-4 sm:flex-row">
               <Link
                 href="/sign-up"
-                className="group inline-flex items-center gap-2.5 rounded-full bg-evergreen px-8 py-4 text-sm font-semibold text-parchment shadow-[0_14px_30px_-12px_rgba(11,43,38,0.5)] transition-all hover:bg-evergreen-deep"
+                className="group inline-flex items-center gap-2.5 rounded-full bg-evergreen px-8 py-4 text-sm font-semibold text-parchment shadow-[0_14px_30px_-12px_rgba(11,43,38,0.5)] transition hover:bg-evergreen-deep"
               >
                 Get started free
                 <ArrowRight className="size-4 transition-transform group-hover:translate-x-1" />

@@ -37,7 +37,7 @@ export default async function PrayPage({
   if (!(await churchHasFeature(church.id, "prayer-requests"))) notFound();
 
   return (
-    <div className="min-h-screen bg-[#faf8f4]">
+    <div className="min-h-svh bg-[#faf8f4]">
       <div className="mx-auto max-w-lg px-4 py-10 sm:px-6 sm:py-16">
         <div className="mb-8 text-center">
           {church.logoUrl && (

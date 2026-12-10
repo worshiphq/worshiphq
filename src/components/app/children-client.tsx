@@ -80,7 +80,7 @@ export function ChildrenClient({
           { label: "Children", value: stats.children, icon: Baby, color: "bg-success/10 text-success" },
           { label: "Teens", value: stats.teens, icon: GraduationCap, color: "bg-gold/10 text-gold" },
         ].map((s) => (
-          <div key={s.label} className="group rounded-2xl border border-line bg-surface p-4 shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:border-primary/20 hover:shadow-md">
+          <div key={s.label} className="group rounded-2xl border border-line bg-surface p-4 shadow-sm transition duration-200 hover:-translate-y-0.5 hover:border-primary/20 hover:shadow-md">
             <div className="flex items-center justify-between">
               <div className="text-xs font-medium text-ink-muted">{s.label}</div>
               <span className={cn("grid size-8 place-items-center rounded-lg", s.color)}>
@@ -100,7 +100,7 @@ export function ChildrenClient({
               key={s.key}
               onClick={() => setSegment(s.key)}
               className={cn(
-                "rounded-lg px-3 py-1.5 text-sm font-medium transition-all duration-200",
+                "rounded-lg px-3 py-1.5 text-sm font-medium transition duration-200",
                 segment === s.key ? "bg-primary/10 text-primary-bright shadow-sm" : "text-ink-muted hover:bg-surface-2",
               )}
             >
@@ -156,7 +156,7 @@ export function ChildrenClient({
               onClick={() => openPerson(p)}
               role="button"
               {...pressable(() => openPerson(p))}
-              className="group cursor-pointer rounded-2xl border border-line bg-surface p-5 shadow-sm transition-all duration-200 hover:-translate-y-1 hover:border-primary/20 hover:shadow-md"
+              className="group cursor-pointer rounded-2xl border border-line bg-surface p-5 shadow-sm transition duration-200 hover:-translate-y-1 hover:border-primary/20 hover:shadow-md"
             >
               <div className="flex flex-col items-center text-center">
                 <ClickableAvatar name={p.fullName} photoUrl={p.photoUrl} gender={p.gender} size="lg" />

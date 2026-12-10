@@ -192,6 +192,18 @@
   html {
     scroll-behavior: smooth;
     -webkit-text-size-adjust: 100%;
+    /* No grey/blue flash over tapped controls: every control has its own :active state instead. */
+    -webkit-tap-highlight-color: transparent;
+  }
+  /* Taps fire at once (no wait to see if it is a double-tap zoom), and holding a finger on a control does not
+     select its label or pop the iOS callout. Content text stays selectable. */
+  :where(button, a[href], summary, label, [role="button"], [role="tab"], [role="menuitem"], [role="option"], [role="switch"]) {
+    touch-action: manipulation;
+  }
+  :where(button, [role="button"], [role="tab"], [role="switch"], summary) {
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
   }
   body {
     background-color: var(--color-base);
@@ -498,3 +510,23 @@
   overflow-y: auto;
   overscroll-behavior: contain;
 }
+
+/* ── Phones: native feel ──
+   iPhone Safari zooms into any box whose text is under 16px and never zooms back out. On touch screens the
+   small form boxes go up to 16px; boxes that are already large (big code or amount boxes) keep their size.
+   Unlayered on purpose, so it wins over the text-sm utility. */
+@media (pointer: coarse) {
+  :is(input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"]), textarea, select):not([class*="text-lg"], [class*="text-xl"], [class*="text-2xl"], [class*="text-3xl"], [class*="text-4xl"], [class*="text-5xl"]) {
+    font-size: 16px;
+  }
+}
+
+/* Platform touches. Layout and behaviour are the same everywhere; only finish differs (sheet corners, the
+   backdrop behind sheets and the menu). The data-platform marker is set by a tiny script in the root layout. */
+@custom-variant ios (&:where([data-platform="ios"], [data-platform="ios"] *));
+@custom-variant android (&:where([data-platform="android"], [data-platform="android"] *));
+
+/* Space for the notch, the status bar and the home bar (only non-zero on phones, with viewport-fit=cover). */
+@utility pt-safe { padding-top: env(safe-area-inset-top, 0px); }
+@utility pb-safe { padding-bottom: env(safe-area-inset-bottom, 0px); }
+

@@ -26,7 +26,7 @@ export default async function BookFacilityPage({ params }: { params: Promise<{ s
 
   if (!church.publicBookingOn) {
     return (
-      <div className="grid min-h-screen place-items-center bg-[#faf8f4] px-4">
+      <div className="grid min-h-svh place-items-center bg-[#faf8f4] px-4">
         <div className="max-w-md text-center">
           <h1 className="font-display text-2xl font-bold text-[#1c1a16]">Booking requests are closed</h1>
           <p className="mt-2 text-sm text-[#6b6560]">{church.name} isn&apos;t taking facility booking requests online right now. Please contact the church office.</p>
@@ -50,7 +50,7 @@ export default async function BookFacilityPage({ params }: { params: Promise<{ s
   ]);
 
   return (
-    <div className="min-h-screen bg-[#faf8f4]">
+    <div className="min-h-svh bg-[#faf8f4]">
       <div className="mx-auto max-w-2xl px-4 py-10 sm:px-6 sm:py-14">
         <div className="mb-8 text-center">
           {church.logoUrl && (

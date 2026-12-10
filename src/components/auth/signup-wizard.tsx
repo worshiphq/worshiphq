@@ -206,7 +206,7 @@ export function SignupWizard({
             disabled={i > step}
             aria-label={s.label}
             className={cn(
-              "h-1.5 flex-1 rounded-full transition-all duration-500",
+              "h-1.5 flex-1 rounded-full transition duration-500",
               i < step ? "bg-primary/60" : i === step ? "bg-primary" : "bg-line",
               i < step && "cursor-pointer hover:bg-primary",
             )}
@@ -319,7 +319,7 @@ export function SignupWizard({
                             key={c.key}
                             onClick={() => setData((d) => ({ ...d, channel: c.key }))}
                             className={cn(
-                              "rounded-xl border p-3 text-left transition-all",
+                              "rounded-xl border p-3 text-left transition",
                               active ? "border-primary bg-primary/5 ring-2 ring-primary/30" : "border-line hover:border-primary/30",
                             )}
                           >
@@ -402,7 +402,7 @@ export function SignupWizard({
                           key={p.id}
                           onClick={() => setData((d) => ({ ...d, plan: p.id }))}
                           className={cn(
-                            "rounded-xl border p-3 text-center transition-all",
+                            "rounded-xl border p-3 text-center transition",
                             active
                               ? "border-primary bg-primary/5 ring-2 ring-primary/30"
                               : "border-line hover:border-primary/30",

@@ -103,7 +103,7 @@ export function HarvestClient({
             <span className="text-sm font-semibold text-success">{Math.min(100, Math.round((totalRaised / harvest.goal) * 100))}%</span>
           </div>
           <div className="mt-2 h-3 overflow-hidden rounded-full bg-surface-2">
-            <div className="h-full rounded-full bg-primary transition-all" style={{ width: `${Math.min(100, (totalRaised / harvest.goal) * 100)}%` }} />
+            <div className="h-full rounded-full bg-primary transition-[width]" style={{ width: `${Math.min(100, (totalRaised / harvest.goal) * 100)}%` }} />
           </div>
           <div className="mt-1 flex justify-between text-xs text-ink-faint">
             <span>{formatCurrency(totalRaised)} raised</span>

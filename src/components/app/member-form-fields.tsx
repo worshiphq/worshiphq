@@ -243,7 +243,7 @@ function StepTracker({ steps, current, accent }: { steps: string[]; current: num
             </span>
             {i < steps.length - 1 && (
               <span className="mx-1.5 h-0.5 flex-1 rounded-full bg-line">
-                <span className="block h-full rounded-full transition-all duration-500" style={{ width: i < current ? "100%" : "0%", backgroundColor: accent }} />
+                <span className="block h-full rounded-full transition-[width] duration-500" style={{ width: i < current ? "100%" : "0%", backgroundColor: accent }} />
               </span>
             )}
           </div>

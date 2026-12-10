@@ -39,7 +39,7 @@ export default async function DocArticlePage({ params }: { params: Promise<{ slu
   }
 
   return (
-    <div className="paper-panel min-h-screen pb-24 pt-28 sm:pt-32">
+    <div className="paper-panel min-h-svh pb-24 pt-28 sm:pt-32">
       <JsonLd
         data={breadcrumbLd([
           { name: "User manual", path: "/docs" },

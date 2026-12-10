@@ -1,6 +1,6 @@
 export default function RootLoading() {
   return (
-    <div className="grid min-h-screen place-items-center bg-base" style={{ animation: "fade-in 0.3s ease-out 0.15s both" }}>
+    <div className="grid min-h-svh place-items-center bg-base" style={{ animation: "fade-in 0.3s ease-out 0.15s both" }}>
       <div className="relative flex items-center justify-center">
         {/* Spinning ring */}
         <span

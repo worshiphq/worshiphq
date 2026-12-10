@@ -40,7 +40,7 @@ export function Sidebar({ sections, exactSections, churchName, churchLogo, plan 
   return (
     <aside
       className={cn(
-        "sticky top-0 hidden h-dvh shrink-0 flex-col border-r border-line bg-surface/40 transition-all duration-300 lg:flex",
+        "sticky top-0 hidden h-dvh shrink-0 flex-col border-r border-line bg-surface/40 pt-safe transition-[width] duration-300 lg:flex",
         collapsed ? "w-[4.5rem]" : "w-64",
       )}
     >

@@ -31,7 +31,7 @@ export default async function CheckInPage({
   };
 
   return (
-    <div className="grid min-h-screen place-items-center bg-[#faf8f4] px-4">
+    <div className="grid min-h-svh place-items-center bg-[#faf8f4] px-4">
       <div className="w-full max-w-sm">
         <div className="mb-6 text-center">
           {s.church.logoUrl ? (

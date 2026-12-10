@@ -43,7 +43,7 @@ export function SiteNav({ live = false, account = null, banner }: {
   return (
     <header
       className={cn(
-        "fixed inset-x-0 top-0 z-50 transition-all duration-300",
+        "fixed inset-x-0 top-0 z-50 pt-safe transition-[background-color,border-color,box-shadow,backdrop-filter] duration-300",
         scrolled || open
           ? "border-b border-ink/10 bg-parchment/95 shadow-[0_8px_24px_-18px_rgba(28,26,22,0.4)] backdrop-blur-md"
           : "border-b border-transparent bg-transparent",

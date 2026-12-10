@@ -201,7 +201,7 @@ export function AmountPrivacy({ enabled, children }: { enabled: boolean; childre
           aria-pressed={revealed}
           title={revealed ? "Blur amounts again" : "Show amounts"}
           className={cn(
-            "fixed bottom-5 right-5 z-40 inline-flex items-center gap-2 rounded-full border px-4 py-2.5 text-sm font-semibold shadow-lg transition-colors",
+            "fixed bottom-[calc(1.25rem+env(safe-area-inset-bottom,0px))] right-5 z-40 inline-flex items-center gap-2 rounded-full border px-4 py-2.5 text-sm font-semibold shadow-lg transition-colors",
             revealed ? "border-gold/40 bg-gold-soft text-gold" : "border-line bg-surface text-ink hover:border-primary/50 hover:text-primary",
           )}
         >

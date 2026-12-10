@@ -4,6 +4,7 @@ import { useEffect, useId } from "react";
 import { X, AlertCircle } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Spinner } from "@/components/ui/spinner";
+import { DialogFrame } from "@/components/ui/dialog-frame";
 import { buttonVariants, type ButtonProps } from "@/components/ui/button";
 import { formatCurrency } from "@/config/brand";
 
@@ -52,31 +53,20 @@ export function Sheet({ open, onClose, title, description, wide, children, busy 
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [open, onClose, busy]);
-  if (!open) return null;
   return (
-    <>
-      <div className="fixed inset-0 z-40 bg-black/50 backdrop-blur-sm" onClick={() => !busy && onClose()} />
-      <div
-        role="dialog" aria-modal="true" aria-labelledby={titleId}
-        className={cn(
-          "fixed inset-x-0 bottom-0 z-50 max-h-[92dvh] overflow-y-auto overscroll-contain rounded-t-2xl border border-line bg-surface px-4 pb-6 pt-3 shadow-2xl animate-slide-up",
-          "sm:inset-x-auto sm:bottom-auto sm:left-1/2 sm:top-1/2 sm:w-[calc(100%-2rem)] sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-2xl sm:p-6 sm:animate-fade-up",
-          wide ? "sm:max-w-2xl" : "sm:max-w-lg",
-        )}
-      >
-        <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-line sm:hidden" aria-hidden />
-        <div className="mb-4 flex items-start justify-between gap-4">
-          <div>
-            <h2 id={titleId} className="font-display text-xl font-bold">{title}</h2>
-            {description && <p className="mt-1 text-sm text-ink-muted">{description}</p>}
-          </div>
-          <button type="button" aria-label="Close" onClick={onClose} disabled={busy} className="grid size-9 shrink-0 place-items-center rounded-lg text-ink-muted hover:bg-surface-2 disabled:opacity-40">
-            <X className="size-5" aria-hidden />
-          </button>
+    <DialogFrame open={open} onClose={onClose} canClose={!busy} labelledBy={titleId} className={wide ? "max-w-2xl" : "max-w-lg"} header={
+      <div className="mb-4 flex items-start justify-between gap-4">
+        <div>
+          <h2 id={titleId} className="font-display text-xl font-bold">{title}</h2>
+          {description && <p className="mt-1 text-sm text-ink-muted">{description}</p>}
         </div>
-        {children}
+        <button type="button" aria-label="Close" onClick={onClose} disabled={busy} className="grid size-9 shrink-0 place-items-center rounded-lg text-ink-muted hover:bg-surface-2 active:bg-surface-2 disabled:opacity-40">
+          <X className="size-5" aria-hidden />
+        </button>
       </div>
-    </>
+    }>
+      {children}
+    </DialogFrame>
   );
 }
 

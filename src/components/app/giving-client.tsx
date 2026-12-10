@@ -93,7 +93,7 @@ export function GivingClient({ year, month, kind, entries, pageInfo, funds, stat
         <button
           type="button"
           onClick={() => setRecording("menu")}
-          className="fixed bottom-5 left-4 z-40 inline-flex items-center gap-2 rounded-full bg-gradient-to-b from-primary-bright to-primary px-5 py-3.5 text-sm font-semibold text-white shadow-[0_10px_30px_-8px_rgba(13,148,136,0.7)] active:scale-95 lg:hidden"
+          className="fixed bottom-[calc(1.25rem+env(safe-area-inset-bottom,0px))] left-4 z-40 inline-flex items-center gap-2 rounded-full bg-gradient-to-b from-primary-bright to-primary px-5 py-3.5 text-sm font-semibold text-white shadow-[0_10px_30px_-8px_rgba(13,148,136,0.7)] active:scale-95 lg:hidden"
         >
           <Plus className="size-5" /> Record giving
         </button>

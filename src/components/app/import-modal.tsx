@@ -249,7 +249,7 @@ export function ImportModal({ onImported, formFields }: { onImported?: () => voi
 
             {step === "running" ? (
               <div>
-                <div className="h-2 overflow-hidden rounded-full bg-surface-2"><div className="h-full rounded-full bg-primary transition-all" style={{ width: `${progress}%` }} /></div>
+                <div className="h-2 overflow-hidden rounded-full bg-surface-2"><div className="h-full rounded-full bg-primary transition-[width]" style={{ width: `${progress}%` }} /></div>
                 <p className="mt-2 flex items-center gap-2 text-sm text-ink-muted"><Loader2 className="size-4 animate-spin" /> Adding your members… {progress}%. Please keep this window open.</p>
               </div>
             ) : (

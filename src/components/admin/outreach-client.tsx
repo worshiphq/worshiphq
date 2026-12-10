@@ -467,7 +467,7 @@ function Compose({ data, composer, onClose, onDone }: { data: OutreachData; comp
               {sending ? <Loader2 className="size-4 animate-spin" /> : <CheckCircle2 className="size-4 text-emerald-400" />}
               {sending ? "Sending" : "Finished"}: {progress.done} of {progress.total}{progress.emailed > 0 ? `, ${progress.emailed} by email instead` : ""}
             </div>
-            <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-white/10"><div className="h-full bg-teal-500 transition-all" style={{ width: `${(progress.done / Math.max(progress.total, 1)) * 100}%` }} /></div>
+            <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-white/10"><div className="h-full bg-teal-500 transition-[width]" style={{ width: `${(progress.done / Math.max(progress.total, 1)) * 100}%` }} /></div>
             {progress.fails.length > 0 && (
               <ul className="mt-2 space-y-0.5 text-xs text-red-300">{progress.fails.map((f, i) => <li key={i}>{f.church}: {f.error}</li>)}</ul>
             )}

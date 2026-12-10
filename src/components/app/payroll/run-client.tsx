@@ -205,7 +205,7 @@ export function RunClient({ run, canManage, accounts, funds, defaultAccountId }:
 
       {/* Action bar */}
       {canManage && run.status !== "reversed" && (
-        <div className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-surface/95 px-4 py-3 shadow-[0_-8px_30px_-12px_rgba(0,0,0,0.25)] backdrop-blur lg:left-64">
+        <div className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-surface/95 px-4 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom,0px))] shadow-[0_-8px_30px_-12px_rgba(0,0,0,0.25)] backdrop-blur lg:left-64">
           <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-end gap-2">
             {run.status === "draft" && (
               <>

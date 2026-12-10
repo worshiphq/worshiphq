@@ -115,7 +115,7 @@ export default async function DashboardPage() {
         <div data-tour="dash-quick-actions" data-animate="stagger" className="grid grid-cols-2 gap-3 sm:grid-cols-4">
           {quickActions.filter((a) => has(a.section)).map((a) => (
             <Link key={a.label} href={a.href}>
-              <div className="group flex items-center gap-3 rounded-2xl border border-line bg-surface p-4 shadow-sm transition-all duration-200 hover:-translate-y-1 hover:border-primary/25 hover:shadow-md cursor-pointer">
+              <div className="group flex items-center gap-3 rounded-2xl border border-line bg-surface p-4 shadow-sm transition duration-200 hover:-translate-y-1 hover:border-primary/25 hover:shadow-md cursor-pointer">
                 <span className={`grid size-10 place-items-center rounded-xl ${a.color} transition-transform duration-200 group-hover:scale-110`}>
                   <a.icon className="size-5" />
                 </span>
@@ -348,7 +348,7 @@ function KPICard({
     info: "bg-info/10 text-info",
   };
   return (
-    <div className="group relative overflow-hidden rounded-2xl border border-line bg-surface p-5 shadow-sm transition-all duration-200 hover:-translate-y-1 hover:border-primary/20 hover:shadow-md">
+    <div className="group relative overflow-hidden rounded-2xl border border-line bg-surface p-5 shadow-sm transition duration-200 hover:-translate-y-1 hover:border-primary/20 hover:shadow-md">
       {/* Subtle glow on hover */}
       <div className="pointer-events-none absolute -right-6 -top-6 size-24 rounded-full bg-primary/5 opacity-0 blur-2xl transition-opacity duration-500 group-hover:opacity-100" />
       <div className="relative flex items-start justify-between">

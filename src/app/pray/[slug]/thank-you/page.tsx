@@ -11,7 +11,7 @@ export default async function PrayerThankYouPage({
   await params;
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-[#faf8f4] px-4">
+    <div className="flex min-h-svh items-center justify-center bg-[#faf8f4] px-4">
       <div className="max-w-md text-center">
         <div className="mx-auto mb-6 flex size-16 items-center justify-center rounded-full bg-[#6366f1]/10">
           <Heart className="size-8 text-[#6366f1]" />
