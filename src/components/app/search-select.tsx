@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { Check, ChevronDown, Search, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -45,7 +46,25 @@ export function SearchSelect({
   const input = useRef<HTMLInputElement>(null);
   const list = useRef<HTMLUListElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
+  const pop = useRef<HTMLDivElement>(null);
   const listId = useId();
+  // The list floats above the page (a portal), so a card or dialog with overflow hidden can't cut it off. It sits
+  // under the field, or above it when there isn't room below.
+  const [place, setPlace] = useState<{ left: number; width: number; top?: number; bottom?: number } | null>(null);
+  useLayoutEffect(() => {
+    if (!open) return;
+    const update = () => {
+      const r = trigger.current?.getBoundingClientRect();
+      if (!r) return;
+      const below = window.innerHeight - r.bottom;
+      const up = below < 320 && r.top > below;
+      setPlace(up ? { left: r.left, width: r.width, bottom: window.innerHeight - r.top + 4 } : { left: r.left, width: r.width, top: r.bottom + 4 });
+    };
+    update();
+    window.addEventListener("resize", update);
+    window.addEventListener("scroll", update, true);
+    return () => { window.removeEventListener("resize", update); window.removeEventListener("scroll", update, true); };
+  }, [open]);
 
   // Server-backed: results for what is typed, plus every option ever seen so a chosen name keeps showing.
   const [remote, setRemote] = useState<SearchOption[] | null>(null);
@@ -83,12 +102,15 @@ export function SearchSelect({
   }
 
   useEffect(() => {
-    if (!open) return;
-    input.current?.focus();
-    const away = (e: MouseEvent) => { if (!root.current?.contains(e.target as Node)) setOpen(false); };
+    if (!open || !place) return;
+    input.current?.focus({ preventScroll: true });
+    const away = (e: MouseEvent) => {
+      const t = e.target as Node;
+      if (!root.current?.contains(t) && !pop.current?.contains(t)) setOpen(false);
+    };
     document.addEventListener("mousedown", away);
     return () => document.removeEventListener("mousedown", away);
-  }, [open]);
+  }, [open, !!place]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     list.current?.querySelector<HTMLElement>(`[data-i="${hi}"]`)?.scrollIntoView({ block: "nearest" });
@@ -146,8 +168,9 @@ export function SearchSelect({
         )}
       </button>
 
-      {open && (
-        <div className="absolute left-0 right-0 z-50 mt-1 overflow-hidden rounded-xl border border-line bg-surface shadow-xl">
+      {open && place && createPortal(
+        <div ref={pop} style={{ position: "fixed", left: place.left, width: place.width, top: place.top, bottom: place.bottom }}
+          className="z-[105] overflow-hidden rounded-xl border border-line bg-surface shadow-xl">
           <div className="relative border-b border-line">
             <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-ink-faint" />
             <input
@@ -186,7 +209,8 @@ export function SearchSelect({
               </li>
             ))}
           </ul>
-        </div>
+        </div>,
+        document.body,
       )}
     </div>
   );
