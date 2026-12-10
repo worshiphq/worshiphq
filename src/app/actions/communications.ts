@@ -12,6 +12,8 @@ interface Recipient {
   id: string | null;
   name: string;
   firstName: string;
+  /** Rev., Elder, Deaconess… from the profile (visitors have none). */
+  title?: string | null;
   contact: string;
 }
 
@@ -36,18 +38,20 @@ async function resolveBroadcastRecipients(churchId: string, target: string, cont
   let groupLabel: string | null = null;
 
   const pick = (
-    people: { id: string; firstName: string; lastName: string; phone: string | null; email: string | null }[],
+    people: { id: string; firstName: string; lastName: string; phone: string | null; email: string | null; title?: string | null }[],
   ): Recipient[] =>
     people
       .map((p) => ({
         id: p.id,
         name: `${p.firstName} ${p.lastName}`.trim(),
         firstName: p.firstName,
+        title: p.title ?? null,
         contact: channel === "Email" ? p.email : p.phone,
       }))
-      .filter((r): r is { id: string; name: string; firstName: string; contact: string } => !!r.contact);
+      .filter((r): r is { id: string; name: string; firstName: string; title: string | null; contact: string } => !!r.contact);
 
-  const PERSON_SELECT = { id: true, firstName: true, lastName: true, phone: true, email: true } as const;
+  const PERSON_SELECT = { id: true, firstName: true, lastName: true, phone: true, email: true, title: true } as const;
+  const VISITOR_SELECT = { id: true, firstName: true, lastName: true, phone: true, email: true } as const;
 
   if (target === "custom") {
     // Free-typed numbers/emails, separated by comma / space / newline.
@@ -102,7 +106,7 @@ async function resolveBroadcastRecipients(churchId: string, target: string, cont
             ...(since ? [{ OR: [{ visitDate: { gte: since } }, { lastVisit: { gte: since } }] }] : []),
           ],
         },
-        select: PERSON_SELECT,
+        select: VISITOR_SELECT,
       }),
       since ? Promise.resolve([]) : db.person.findMany({ where: { churchId: churchId, status: "visitor" }, select: PERSON_SELECT }),
     ]);
@@ -219,7 +223,7 @@ export async function sendBroadcast(formData: FormData) {
   const { hasNameTag, fillNameTags } = await import("@/lib/sms/personalise");
   // {name}/{first_name} = first name (the default), {full_name} = full name.
   const personalize = hasNameTag(outMessage);
-  const renderFor = (r: { firstName: string; name: string }) => fillNameTags(outMessage, { firstName: r.firstName, fullName: r.name });
+  const renderFor = (r: { firstName: string; name: string; title?: string | null }) => fillNameTags(outMessage, { firstName: r.firstName, fullName: r.name, title: r.title });
 
   // The history row is written BEFORE sending, so even a send that is cut off part way still shows up.
   const comm = await db.communication.create({

@@ -144,7 +144,7 @@ export function Composer({
           <Textarea name="message" value={message} onChange={(e) => setMessage(e.target.value)} className="min-h-28" required />
           <div className="mt-1.5 flex flex-wrap items-center gap-2 text-xs text-ink-faint">
             <span>Address each person:</span>
-            {(["{name}", "{full_name}"] as const).map((tag) => (
+            {(["{name}", "{full_name}", "{title_name}", "{title}"] as const).map((tag) => (
               <button
                 key={tag}
                 type="button"
@@ -154,7 +154,7 @@ export function Composer({
                 {tag}
               </button>
             ))}
-            <span>{"{name}"} = first name, {"{full_name}"} = full name.</span>
+            <span>{"{name}"} = first name, {"{full_name}"} = full name, {"{title_name}"} = title + first name (e.g. Elder Kofi; just the name if they have no title).</span>
           </div>
         </div>
 

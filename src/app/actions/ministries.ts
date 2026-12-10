@@ -318,12 +318,12 @@ export async function sendMinistrySms(ministryId: string, message: string): Prom
   // name (the default); {full_name} = their full name.
   text = text.replace(/\{\s*church\s*\}/gi, m.church?.name ?? "our church");
 
-  const links = await db.ministryMember.findMany({ where: { churchId: s.churchId, ministryId: m.id }, select: { person: { select: { firstName: true, lastName: true, phone: true } } } });
-  const byPhone = new Map<string, { first: string; full: string }>();
+  const links = await db.ministryMember.findMany({ where: { churchId: s.churchId, ministryId: m.id }, select: { person: { select: { firstName: true, lastName: true, phone: true, title: true } } } });
+  const byPhone = new Map<string, { first: string; full: string; title: string | null }>();
   for (const l of links) {
     const phone = l.person.phone?.trim();
     if (!phone || phone.length < 7 || byPhone.has(phone)) continue;
-    byPhone.set(phone, { first: l.person.firstName, full: `${l.person.firstName} ${l.person.lastName}`.trim() });
+    byPhone.set(phone, { first: l.person.firstName, full: `${l.person.firstName} ${l.person.lastName}`.trim(), title: l.person.title });
   }
   const phones = [...byPhone.keys()];
   const who = [...byPhone.values()];
@@ -335,7 +335,7 @@ export async function sendMinistrySms(ministryId: string, message: string): Prom
   const { sendChurchSms } = await import("@/lib/sms/credits");
   const res = await sendChurchSms(s.churchId, phones, text, {
     note: `Ministry: ${m.name}`,
-    ...(personalise ? { textFor: (i: number) => fillNameTags(text, { firstName: who[i]?.first, fullName: who[i]?.full }) } : {}),
+    ...(personalise ? { textFor: (i: number) => fillNameTags(text, { firstName: who[i]?.first, fullName: who[i]?.full, title: who[i]?.title }) } : {}),
   });
   await audit(s, "create", "ministry", `Sent an SMS to ${phones.length} ministry member${phones.length === 1 ? "" : "s"}`, m.id);
   if (!res.ok) {
