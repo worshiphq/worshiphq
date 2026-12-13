@@ -9,6 +9,8 @@ export interface Slide {
   label?: string;
   /** A picture or video that fills the screen (Pictures & videos, church logo). */
   media?: SlideMedia;
+  /** Words highlighted on screen while it is live (word numbers in the main text), e.g. a pastor stressing part of a verse. */
+  marks?: number[];
   /** Made from the Notes page (it has its own background, set in Notes › Look). */
   notes?: boolean;
   /** Clear (Ctrl+C): show the background only, without the words. */

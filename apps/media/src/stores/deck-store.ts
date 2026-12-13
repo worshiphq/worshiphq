@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import type { Slide, SlideElement } from "../types";
+import { canvasWidth } from "../lib/screen-shape";
 
 /** Slides you design yourself (announcements, sermon titles, giving details), in sets ("decks"). */
 export interface Deck {
@@ -24,7 +25,7 @@ export function newElement(kind: SlideElement["kind"], over: Partial<SlideElemen
   const base: SlideElement =
     kind === "text" ? { id: crypto.randomUUID(), kind, x: 160, y: 420, w: 1600, h: 240, text: "New text", size: 72, color: "#ffffff", align: "center", bold: false }
     : kind === "image" ? { id: crypto.randomUUID(), kind, x: 660, y: 290, w: 600, h: 500, fit: "contain" }
-    : { id: crypto.randomUUID(), kind, x: 0, y: 760, w: 1920, h: 220, fill: "rgba(13,148,136,0.85)", radius: 0 };
+    : { id: crypto.randomUUID(), kind, x: 0, y: 760, w: canvasWidth(), h: 220, fill: "rgba(13,148,136,0.85)", radius: 0 };
   return { ...base, ...over };
 }
 

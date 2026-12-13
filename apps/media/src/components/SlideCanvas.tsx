@@ -1,13 +1,16 @@
 import { MediaThumb } from "./MediaThumb";
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type RefObject } from "react";
-import { richText } from "../lib/rich-text";
+import { markedText, richText } from "../lib/rich-text";
 import type { Slide } from "../types";
 import { textShadowFor, themeKindFor, type SlideStyle } from "../lib/themes";
 import { useThemeStore } from "../stores/theme-store";
 import { mediaUrl } from "../lib/media-src";
+import { CANVAS_HEIGHT, canvasWidth, useScreenShape } from "../lib/screen-shape";
 
-export const CANVAS_W = 1920;
-export const CANVAS_H = 1080;
+/** Slide size in projector pixels: always 1080 tall, as wide as the screen shape (Screens › Screen shape). */
+export let CANVAS_W = canvasWidth();
+export const CANVAS_H = CANVAS_HEIGHT;
+useScreenShape.subscribe(() => { CANVAS_W = canvasWidth(); });
 
 /** The style a slide is shown with: the one sent with it, otherwise the current setting for its kind. */
 export function useSlideStyle(slide: Slide | null): SlideStyle | null {
@@ -259,7 +262,7 @@ function TextSlide({ slide, style, live, transparent = false }: { slide: Slide; 
         ...outline,
       } as CSSProperties}
     >
-      {richText(main)}
+      {slide.marks?.length && !slide.countdownTo ? markedText(main, slide.marks) : richText(main)}
     </p>
   );
   // The reference line can line up on its own (left / centre / right) instead of following the words.
@@ -388,6 +391,7 @@ export function ScaledSlide({
   part?: CanvasPart;
 }) {
   const style = useSlideStyle(slide)!;
+  const shape = useScreenShape((s) => s.shape);
   const ref = useRef<HTMLDivElement>(null);
   const [box, setBox] = useState<{ w: number; h: number }>({ w: 0, h: 0 });
 
@@ -403,7 +407,7 @@ export function ScaledSlide({
 
   const scale = box.w && box.h ? Math.min(box.w / CANVAS_W, box.h / CANVAS_H) : 0;
   return (
-    <div ref={ref} className={`relative overflow-hidden ${fill ? "h-full w-full" : "aspect-video w-full"} ${className}`} style={{ background: part === "foreground" ? "transparent" : "#000" }}>
+    <div ref={ref} className={`relative overflow-hidden ${fill ? "h-full w-full" : "w-full"} ${className}`} style={{ background: part === "foreground" ? "transparent" : "#000", aspectRatio: fill ? undefined : `${shape.w} / ${shape.h}` }}>
       {scale > 0 && (
         <div
           style={{

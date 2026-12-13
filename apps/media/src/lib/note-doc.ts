@@ -1,6 +1,7 @@
 import type { Slide, SlideElement } from "../types";
 import { buildTextItem } from "./text-slides";
 import { cssFont, hasFormatting, isPlain, parseRuns, plainText, runStyle } from "./rich-text";
+import { canvasWidth } from "./screen-shape";
 
 /**
  * Sermon notes are one open page of text, typed in freely. "1. …" is a point, "- …" belongs to the point above it,
@@ -106,7 +107,9 @@ export interface NoteLook {
 }
 export const NOTE_LOOK: NoteLook = { font: "", color: "#ffffff", size: 0, spacing: 1.15, bold: false, align: "center", shadow: true, headFont: "", headColor: "#ffffff", headSize: 0, headAlign: "center" };
 
-const W = 1640, H = 920, MIN = 40;
+const H = 920, MIN = 40;
+/** Room for the words: the slide width less a margin each side. */
+let W = canvasWidth() - 280;
 /** Measured off screen with the real fonts, so nothing is cut off and nothing is smaller than it needs to be. */
 let ruler: HTMLDivElement | null = null;
 function measure(lines: string[], size: number, spacing: number, font: string, bold: boolean): { w: number; h: number } {
@@ -131,13 +134,14 @@ function measure(lines: string[], size: number, spacing: number, font: string, b
 }
 
 let n = 0;
-const el = (over: Partial<SlideElement>): SlideElement => ({ id: `note-${++n}`, kind: "text", x: (1920 - W) / 2, y: 0, w: W, h: 100, color: "#ffffff", ...over });
+const el = (over: Partial<SlideElement>): SlideElement => ({ id: `note-${++n}`, kind: "text", x: (canvasWidth() - W) / 2, y: 0, w: W, h: 100, color: "#ffffff", ...over });
 
 /**
  * Slides for part of the notes: the heading (if given) and the words under it, as one block in the middle of the
  * screen, with the lines just as you left them. What doesn't fit goes on to further slides.
  */
 export function noteSlides(heading: string, body: string[], label: string, look: NoteLook = NOTE_LOOK): Slide[] {
+  W = canvasWidth() - 280;
   let lines = body.map((l) => l.replace(/\s+$/, ""));
   while (lines.length && !lines[0].trim()) lines = lines.slice(1);
   while (lines.length && !lines[lines.length - 1].trim()) lines = lines.slice(0, -1);
@@ -170,7 +174,7 @@ export function noteSlides(heading: string, body: string[], label: string, look:
     if (p.length) {
       // Left-aligned words still sit in the middle: the block is only as wide as its longest line.
       const w = look.align === "left" ? Math.min(W, body.w + 8) : W;
-      elements.push(el({ text: p.join("\n"), x: Math.round((1920 - w) / 2), w, y: Math.round(top + headTall + gap), h: Math.round(bodyTall) + 8, size, align: look.align, color: look.color, bold: look.bold, font: look.font ? cssFont(look.font) : undefined, shadow: look.shadow, lineHeight: gapOf }));
+      elements.push(el({ text: p.join("\n"), x: Math.round((canvasWidth() - w) / 2), w, y: Math.round(top + headTall + gap), h: Math.round(bodyTall) + 8, size, align: look.align, color: look.color, bold: look.bold, font: look.font ? cssFont(look.font) : undefined, shadow: look.shadow, lineHeight: gapOf }));
     }
     const words = plainText([head, ...p].filter((x) => x.trim()).join("\n"));
     const base = buildTextItem("announcement", "", words).slides![0];

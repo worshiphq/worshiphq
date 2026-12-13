@@ -8,6 +8,54 @@ import { ask } from "./Dialogs";
 import { StageModeSwitch } from "./ShowTools";
 import type { Slide } from "../types";
 import { SlidePreview } from "./SlidePreview";
+import { SHAPES, useScreenShape, widthFor, type ScreenShape } from "../lib/screen-shape";
+
+/** Lowest terms for a size, e.g. 1024×768 → 4:3. */
+function ratioOf(w: number, h: number): ScreenShape {
+  const gcd = (a: number, b: number): number => (b ? gcd(b, a % b) : a);
+  const g = gcd(Math.round(w), Math.round(h)) || 1;
+  return { w: Math.round(w) / g, h: Math.round(h) / g };
+}
+const same = (a: ScreenShape, b: ScreenShape) => Math.abs(a.w / a.h - b.w / b.h) < 0.005;
+
+/** 16:9, 4:3, … or the projector's own shape, or any size (an LED wall). Slides then fill the screen with no black bars. */
+function ScreenShapePicker({ projector }: { projector: { width: number; height: number } | null }) {
+  const { shape, setShape } = useScreenShape();
+  const [w, setW] = useState("");
+  const [h, setH] = useState("");
+  const own = projector && projector.width > 0 && projector.height > 0 ? ratioOf(projector.width, projector.height) : null;
+  const preset = SHAPES.find((s) => same(s.shape, shape));
+  const box = (s: ScreenShape) => { const r = s.w / s.h; return r >= 1 ? { width: 40, height: Math.round(40 / r) } : { width: Math.round(40 * r), height: 40 }; };
+  const tile = (on: boolean) => `flex h-[76px] min-w-[96px] flex-col items-center justify-center gap-1.5 rounded-lg border px-2 text-[13px] font-semibold ${on ? "border-primary bg-primary-soft text-primary-bright" : "border-line-bright text-ink hover:bg-surface-4"}`;
+  return (
+    <>
+      <p className="mb-3 text-[14px] text-ink-muted">Pick the shape of the projector or TV the church sees. Slides are laid out to fill it, with no black bars. Most screens are 16:9.</p>
+      <div className="flex flex-wrap gap-2">
+        {SHAPES.map((s) => (
+          <button key={s.label} title={s.hint} onClick={() => setShape(s.shape)} className={tile(same(s.shape, shape))}>
+            <span className="rounded-[3px] border-2 border-current" style={box(s.shape)} />{s.label}
+          </button>
+        ))}
+        {own && !SHAPES.some((s) => same(s.shape, own)) && (
+          <button title={`The projector screen is ${projector!.width} × ${projector!.height}`} onClick={() => setShape(own)} className={tile(same(own, shape))}>
+            <span className="rounded-[3px] border-2 border-current" style={box(own)} />Projector ({projector!.width}×{projector!.height})
+          </button>
+        )}
+      </div>
+      <div className="mt-3 flex flex-wrap items-center gap-2 text-[14px] text-ink-muted">
+        <span>Other size (e.g. an LED wall):</span>
+        <input value={w} onChange={(e) => setW(e.target.value.replace(/\D/g, ""))} placeholder="Width" aria-label="Width" inputMode="numeric" className="h-9 w-20 rounded-lg border border-line-bright bg-surface-2 px-2 text-ink" />
+        <span>×</span>
+        <input value={h} onChange={(e) => setH(e.target.value.replace(/\D/g, ""))} placeholder="Height" aria-label="Height" inputMode="numeric" className="h-9 w-20 rounded-lg border border-line-bright bg-surface-2 px-2 text-ink" />
+        <button disabled={!(+w > 0 && +h > 0)} onClick={() => setShape(ratioOf(+w, +h))} className="h-9 rounded-lg bg-surface-4 px-3 font-semibold text-ink hover:bg-surface-5 disabled:opacity-40">Use this size</button>
+      </div>
+      <p className="mt-2 text-[13px] text-ink-faint">
+        Now: {preset ? preset.label : `${+shape.w.toFixed(2)}:${+shape.h.toFixed(2)}`} (slides are {widthFor(shape)} × 1080).
+        {own && !same(own, shape) && <> The projector screen is {projector!.width} × {projector!.height}, a different shape, so it will show black bars.</>}
+      </p>
+    </>
+  );
+}
 
 const TEST_SLIDE: Slide = {
   type: "custom",
@@ -157,6 +205,10 @@ export function ScreensView({ onOpenMedia }: { onOpenMedia: () => void }) {
             {desktop && displays.length < 3 && <p className="mt-2 text-[13px] text-ink-faint">With fewer than three screens it opens as a window you can move and resize.</p>}
           </section>
 
+          <section className="rounded-xl border border-line bg-surface-2 p-4 shadow-sm md:col-span-2">
+            <h3 className="mb-1 text-[16px] font-semibold text-ink">Screen shape</h3>
+            <ScreenShapePicker projector={displays.find((d) => d.id === chosen) ?? null} />
+          </section>
           <section className="rounded-xl border border-line bg-surface-2 p-4 shadow-sm">
             <h3 className="mb-1 text-[16px] font-semibold text-ink">Fit the picture to the screen</h3>
             <OutputAdjust />

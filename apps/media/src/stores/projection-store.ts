@@ -66,6 +66,8 @@ interface ProjectionState {
   hwid: string;
 
   goLive: (slide: Slide) => void;
+  /** Highlight words of what is on screen now (none = take the highlight off). The words don't fade: it shows at once. */
+  setMarks: (marks: number[]) => void;
   /** Re-send what is on screen, e.g. after Look & fonts changed. */
   refreshLive: () => void;
   goBlack: () => void;
@@ -156,6 +158,14 @@ export const useProjectionStore = create<ProjectionState>()(persist((set) => ({
   goLive: (slide) => {
     set({ currentSlide: slide, isLive: true, isBlack: false, textCleared: false });
     tauriInvoke("go_live", { slideJson: JSON.stringify(withLook(slide)) }).catch(() => {});
+  },
+
+  setMarks: (marks) => {
+    const { currentSlide, isLive, textCleared } = useProjectionStore.getState();
+    if (!currentSlide || !isLive) return;
+    const slide: Slide = { ...currentSlide, marks: marks.length ? [...new Set(marks)].sort((a, b) => a - b) : undefined };
+    set({ currentSlide: slide });
+    tauriInvoke("go_live", { slideJson: JSON.stringify({ ...withLook(slide), hideText: textCleared, transition: { ...useThemeStore.getState().transition, kind: "cut" } }) }).catch(() => {});
   },
 
   refreshLive: () => {

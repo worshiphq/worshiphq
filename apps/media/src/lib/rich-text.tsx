@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import type { CSSProperties, ReactNode } from "react";
 
 /**
  * Coloured words and words in another font, like in Word or EasyWorship. People never see this: the song editor
@@ -113,4 +113,45 @@ export function listSystemFonts(): Promise<string[]> {
 /** Whether the name is an old-style Akan font (j = ɛ, c = ɔ). */
 export function isAkanFont(name: string | undefined): boolean {
   return !!name && /akan|asante|twi/i.test(name);
+}
+
+/* ───────────── Highlighted words (live Bible verse) ───────────── */
+
+/** Where each word is in the words without colours or fonts. Word n is what the operator clicked. */
+export function wordSpans(plain: string): [number, number][] {
+  return [...plain.matchAll(/\S+/g)].map((m) => [m.index!, m.index! + m[0].length]);
+}
+
+/** Like a highlighter pen on the words the pastor wants to stress. */
+const MARKER: CSSProperties = {
+  background: "#facc15", color: "#111827", textShadow: "none", WebkitTextStroke: "0",
+  borderRadius: "0.12em", padding: "0 0.06em", boxDecorationBreak: "clone", WebkitBoxDecorationBreak: "clone",
+};
+
+/** The words, with words number `marks` highlighted (neighbouring ones joined into one stroke). */
+export function markedText(text: string, marks?: number[]): ReactNode {
+  if (!marks?.length) return richText(text);
+  const runs = parseRuns(text);
+  const plain = runs.map((r) => r.text).join("");
+  const spans = wordSpans(plain);
+  const on = new Uint8Array(plain.length);
+  for (const i of marks) { const s = spans[i]; if (s) on.fill(1, s[0], s[1]); }
+  for (let k = 0; k + 1 < spans.length; k++) {
+    if (on[spans[k][0]] && on[spans[k + 1][0]] && !plain.slice(spans[k][1], spans[k + 1][0]).includes("\n")) on.fill(1, spans[k][1], spans[k + 1][0]);
+  }
+  const out: ReactNode[] = [];
+  let at = 0, key = 0;
+  for (const r of runs) {
+    const base = isPlain(r) ? null : runStyle(r);
+    for (let i = 0; i < r.text.length;) {
+      const flag = on[at + i];
+      let j = i;
+      while (j < r.text.length && on[at + j] === flag) j++;
+      const piece = r.text.slice(i, j);
+      out.push(flag ? <span key={key++} style={{ ...base, ...MARKER }}>{piece}</span> : base ? <span key={key++} style={base}>{piece}</span> : piece);
+      i = j;
+    }
+    at += r.text.length;
+  }
+  return out;
 }

@@ -1,11 +1,12 @@
-import { useEffect, useRef } from "react";
-import { ChevronsRight, MonitorPlay, Timer } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { ChevronsRight, Highlighter, MonitorPlay, Timer } from "lucide-react";
 import type { Slide } from "../types";
 import { useShowStore, type SlideSet } from "../stores/show-store";
 import { useProjectionStore } from "../stores/projection-store";
 import { SlidePreview } from "./SlidePreview";
 import { partColor } from "../lib/part-colors";
-import { plainText } from "../lib/rich-text";
+import { plainText, wordSpans } from "../lib/rich-text";
+import { useScreenShape } from "../lib/screen-shape";
 
 /** The first words of a slide, for the slide lists. */
 function firstWords(s: Slide): string {
@@ -66,6 +67,74 @@ function AutoAdvance() {
   );
 }
 
+/**
+ * Highlight words of the Bible verse on screen, so the pastor can stress them. Click a word, or drag across
+ * several; click a highlighted word to take it off. It shows on the screen at once.
+ */
+function LiveHighlight() {
+  const slide = useProjectionStore((s) => (s.isLive && !s.isBlack ? s.currentSlide : null));
+  const setMarks = useProjectionStore((s) => s.setMarks);
+  const [open, setOpen] = useState(false);
+  const [at, setAt] = useState({ top: 0, right: 0 });
+  const box = useRef<HTMLDivElement>(null);
+  const drag = useRef<{ from: number; on: boolean; base: number[] } | null>(null);
+  const text = slide && slide.type === "scripture" && !slide.media ? plainText(slide.content.primaryText ?? "") : "";
+  const words = useMemo(() => wordSpans(text).map(([a, b]) => text.slice(a, b)), [text]);
+  const marks = slide?.marks ?? [];
+
+  useEffect(() => {
+    if (!open) return;
+    const close = (e: MouseEvent) => { if (!box.current?.contains(e.target as Node)) setOpen(false); };
+    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") setOpen(false); };
+    const up = () => { drag.current = null; };
+    window.addEventListener("mousedown", close);
+    window.addEventListener("keydown", esc);
+    window.addEventListener("pointerup", up);
+    return () => { window.removeEventListener("mousedown", close); window.removeEventListener("keydown", esc); window.removeEventListener("pointerup", up); };
+  }, [open]);
+  useEffect(() => { if (!words.length) setOpen(false); }, [words.length]);
+  if (!words.length) return null;
+
+  /** Words from..to on (or off), on top of what was highlighted when the drag began. */
+  const apply = (from: number, to: number, on: boolean, base: number[]) => {
+    const [a, b] = from <= to ? [from, to] : [to, from];
+    const range = Array.from({ length: b - a + 1 }, (_, k) => a + k);
+    setMarks(on ? [...base, ...range] : base.filter((i) => i < a || i > b));
+  };
+
+  return (
+    <div ref={box} className="relative">
+      <button onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); setAt({ top: r.bottom + 4, right: Math.max(8, window.innerWidth - r.right) }); setOpen((o) => !o); }} title="Highlight words of the verse on the screen, for the pastor to stress"
+        className={`flex h-6 items-center gap-1 rounded-md px-2 text-[11px] font-bold ${marks.length ? "bg-[#facc15] text-[#111827]" : open ? "bg-primary-soft text-primary-bright" : "text-ink-muted hover:bg-surface-4 hover:text-ink"}`}>
+        <Highlighter className="size-3.5" /> Highlight{marks.length ? ` (${marks.length})` : ""}
+      </button>
+      {open && (
+        <div style={{ top: at.top, right: at.right }} className="fixed z-[70] w-[min(460px,80vw)] rounded-xl border border-line-bright bg-surface-2 p-3 shadow-[0_16px_40px_rgba(15,23,42,0.25)]">
+          <p className="mb-2 text-[12px] text-ink-muted">Click a word, or drag across words, to highlight them on the screen now. Click again to take it off.</p>
+          <div className="max-h-[40vh] select-none overflow-y-auto text-[15px] leading-[1.9] text-ink" style={{ touchAction: "none" }}>
+            {words.map((w, i) => {
+              const on = marks.includes(i);
+              return (
+                <span key={i}>
+                  <span role="button" tabIndex={0} aria-pressed={on}
+                    onPointerDown={(e) => { e.preventDefault(); const turnOn = !on; drag.current = { from: i, on: turnOn, base: marks }; apply(i, i, turnOn, marks); }}
+                    onPointerEnter={() => { const d = drag.current; if (d) apply(d.from, i, d.on, d.base); }}
+                    onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); apply(i, i, !on, marks); } }}
+                    className={`cursor-pointer rounded px-0.5 ${on ? "bg-[#facc15] text-[#111827]" : "hover:bg-surface-4"}`}>{w}</span>{" "}
+                </span>
+              );
+            })}
+          </div>
+          <div className="mt-2 flex justify-end gap-2">
+            <button onClick={() => setMarks(words.map((_, i) => i))} className="h-8 rounded-lg px-3 text-[13px] font-semibold text-ink-muted hover:bg-surface-4 hover:text-ink">All</button>
+            <button onClick={() => setMarks([])} disabled={!marks.length} className="h-8 rounded-lg bg-surface-4 px-3 text-[13px] font-semibold text-ink hover:bg-surface-5 disabled:opacity-40">Take off the highlight</button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
 function Panel({ kind, set, screen, empty, note, onPick, onSend }: {
   kind: "preview" | "live";
   set: SlideSet | null;
@@ -75,6 +144,7 @@ function Panel({ kind, set, screen, empty, note, onPick, onSend }: {
   onPick: (i: number) => void;
   onSend: (i: number) => void;
 }) {
+  const shape = useScreenShape((s) => s.shape);
   const listRef = useRef<HTMLDivElement>(null);
   const isLivePanel = kind === "live";
   useEffect(() => {
@@ -87,6 +157,7 @@ function Panel({ kind, set, screen, empty, note, onPick, onSend }: {
         <span className={`rounded px-1.5 py-0.5 text-[11px] font-black uppercase tracking-wider ${isLivePanel ? "bg-danger text-white" : "bg-primary text-white"}`}>{isLivePanel ? "Live" : "Preview"}</span>
         <span className="min-w-0 flex-1 truncate text-[13px] font-semibold text-ink">{set?.title ?? ""}</span>
         {note && <span className="rounded bg-ink px-1.5 py-0.5 text-[10px] font-bold text-white">{note}</span>}
+        {isLivePanel && <LiveHighlight />}
         {isLivePanel && <AutoAdvance />}
         {!isLivePanel && set && (
           <button onClick={() => onSend(set.index)} title="Send to the screen (Enter)"
@@ -97,7 +168,7 @@ function Panel({ kind, set, screen, empty, note, onPick, onSend }: {
       </div>
       <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] gap-2 p-2">
         <div className="flex min-h-0 items-start justify-center">
-          <div className="aspect-video max-h-full w-full" onDoubleClick={() => set && !isLivePanel && onSend(set.index)}>
+          <div className="max-h-full w-full" style={{ aspectRatio: `${shape.w} / ${shape.h}` }} onDoubleClick={() => set && !isLivePanel && onSend(set.index)}>
             <SlidePreview slide={screen} placeholder={empty} playable={!isLivePanel} highlight={isLivePanel && screen ? "live" : undefined} />
           </div>
         </div>
