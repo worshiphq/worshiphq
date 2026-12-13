@@ -44,7 +44,7 @@ export const DEFAULT_PROMOTIONS: Promotions = {
   },
   maxIncludesLive: true,
   // Christmas upgrade sale: 30% off the first monthly payment, 20 Dec 2026 - 4 Jan 2027. Yearly untouched. Off by default.
-  planSale: { on: false, start: "2026-12-20", end: "2027-01-04", percent: 30 },
+  planSale: { on: false, start: "2026-12-20", end: "2027-01-04", percent: 40 },
 };
 
 const ghs = (n: unknown, fallback: number) => {
