@@ -286,7 +286,7 @@ function LineEditor({ line, version, editable, onClose }: { line: Line; version:
   return (
     <>
       <div className="fixed inset-0 z-40 bg-black/40 backdrop-blur-sm" onClick={onClose} />
-      <div role="dialog" aria-modal="true" aria-label={`Pay for ${line.staffName}`} className="fixed inset-y-0 right-0 z-50 flex w-full max-w-lg flex-col border-l border-line bg-surface shadow-2xl">
+      <div role="dialog" aria-modal="true" aria-label={`Pay for ${line.staffName}`} className="fixed inset-y-0 right-0 z-50 flex w-full max-w-lg flex-col border-l border-line bg-surface pb-safe pt-safe shadow-2xl">
         <div className="flex items-center justify-between border-b border-line px-5 py-4">
           <div><h2 className="font-display text-lg font-semibold">{line.staffName}</h2><div className="text-xs text-ink-muted">{line.jobTitle ?? ""}{line.isMine ? " · this is your own pay line" : ""}</div></div>
           <button type="button" onClick={onClose} aria-label="Close" className="grid size-8 place-items-center rounded-lg hover:bg-surface-2"><X className="size-5" /></button>

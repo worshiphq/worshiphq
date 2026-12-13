@@ -3,6 +3,7 @@
 import { useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowDown, ArrowUp, ListOrdered, Loader2, Plus, RotateCcw, Trash2, X } from "lucide-react";
+import { DialogFrame } from "@/components/ui/dialog-frame";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useFeedback } from "@/components/ui/feedback";
@@ -80,9 +81,8 @@ export function LeaderTitlesManager({ initial, usage }: { initial: string[]; usa
         <ListOrdered /> Leadership titles
       </Button>
 
-      {open && (
-        <div className="fixed inset-0 z-50 grid place-items-center bg-black/50 p-3 sm:p-6" onClick={() => !saving && setOpen(false)} role="dialog" aria-modal="true" aria-label="Leadership titles">
-          <div className="flex max-h-[92vh] w-full max-w-lg flex-col overflow-hidden rounded-2xl border border-line bg-surface shadow-xl" onClick={(e) => e.stopPropagation()}>
+      <DialogFrame open={open} onClose={() => setOpen(false)} canClose={!saving} bare label="Leadership titles" className="max-w-lg">
+          <div className="flex min-h-0 flex-1 flex-col">
             <div className="flex items-start justify-between gap-3 border-b border-line px-5 py-4">
               <div>
                 <h3 className="font-display text-lg font-semibold">Leadership titles</h3>
@@ -141,8 +141,7 @@ export function LeaderTitlesManager({ initial, usage }: { initial: string[]; usa
               </div>
             </div>
           </div>
-        </div>
-      )}
+      </DialogFrame>
     </>
   );
 }

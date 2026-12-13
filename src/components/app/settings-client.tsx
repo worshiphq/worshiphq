@@ -1,5 +1,6 @@
 "use client";
 
+import { DialogFrame } from "@/components/ui/dialog-frame";
 import Link from "@/components/ui/app-link";
 import { useState, useTransition, useEffect, useCallback } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -1085,8 +1086,8 @@ function BillingTab({ trial, subscription, features, ro, platformPricing, paymen
 
       {/* The plans open in a window over the page: people who never scroll still see them. */}
       {showPlans && !isGrace && (
-        <div className="fixed inset-0 z-40 flex items-start justify-center overflow-y-auto overscroll-contain bg-black/60 p-4" onClick={() => setShowPlans(false)} role="dialog" aria-modal="true" aria-label="Choose a plan">
-        <Card className="relative my-auto w-full max-w-5xl p-6" onClick={(e) => e.stopPropagation()}>
+        <DialogFrame open onClose={() => setShowPlans(false)} label="Choose a plan" className="max-w-5xl">
+        <div className="relative">
           <button type="button" onClick={() => setShowPlans(false)} aria-label="Close" className="absolute right-3 top-3 grid size-9 place-items-center rounded-lg text-ink-muted hover:bg-surface-2 hover:text-ink">
             <XIcon className="size-5" />
           </button>
@@ -1204,8 +1205,8 @@ function BillingTab({ trial, subscription, features, ro, platformPricing, paymen
               );
             })}
           </div>
-        </Card>
         </div>
+        </DialogFrame>
       )}
 
       {/* Upgrade confirmation dialog */}

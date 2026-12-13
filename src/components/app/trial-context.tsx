@@ -1,5 +1,6 @@
 "use client";
 
+import { DialogFrame } from "@/components/ui/dialog-frame";
 import { createContext, useContext, useEffect, useState, useSyncExternalStore } from "react";
 import { usePathname } from "next/navigation";
 import Link from "@/components/ui/app-link";
@@ -186,8 +187,8 @@ export function PromoWelcome() {
   const until = p.endsAt ? new Date(p.endsAt).toLocaleDateString("en-GB", { day: "numeric", month: "long", timeZone: "UTC" }) : null;
 
   return (
-    <div className="fixed inset-0 z-[70] grid place-items-center bg-black/50 p-4" role="dialog" aria-modal="true" aria-label="Your church has been upgraded">
-      <div className="max-h-[85dvh] w-full max-w-md overflow-y-auto rounded-2xl border border-line bg-surface p-6 shadow-2xl">
+    <DialogFrame open onClose={close} label="Your church has been upgraded" z="z-[70]" className="max-w-md">
+      <div>
         <div className="flex items-start justify-between gap-3">
           <div className="flex items-center gap-2 font-display text-lg font-bold"><Sparkles className="size-5 text-primary" /> You&apos;re on {cap(p.plan)}{until ? ` until ${until}` : ""}</div>
           <button onClick={close} aria-label="Close" className="rounded-lg p-1 text-ink-muted hover:bg-surface-2"><X className="size-5" /></button>
@@ -204,7 +205,7 @@ export function PromoWelcome() {
           <Button onClick={close}>Got it</Button>
         </div>
       </div>
-    </div>
+    </DialogFrame>
   );
 }
 
@@ -227,8 +228,8 @@ export function TrialWelcome() {
   const names = [...new Set(t.features.map((f) => FEATURE_LABELS[f] ?? f))];
 
   return (
-    <div className="fixed inset-0 z-[70] grid place-items-center bg-black/50 p-4" role="dialog" aria-modal="true" aria-label="Your free trial">
-      <div className="max-h-[85dvh] w-full max-w-md overflow-y-auto rounded-2xl border border-line bg-surface p-6 shadow-2xl">
+    <DialogFrame open onClose={close} label="Your free trial" z="z-[70]" className="max-w-md">
+      <div>
         <div className="flex items-start justify-between gap-3">
           <div className="flex items-center gap-2 font-display text-lg font-bold"><Sparkles className="size-5 text-primary" /> Your {cap(t.plan)} trial is on</div>
           <button onClick={close} aria-label="Close" className="rounded-lg p-1 text-ink-muted hover:bg-surface-2"><X className="size-5" /></button>
@@ -245,6 +246,6 @@ export function TrialWelcome() {
           <Button onClick={close}>Got it</Button>
         </div>
       </div>
-    </div>
+    </DialogFrame>
   );
 }

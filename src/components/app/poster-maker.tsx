@@ -1,5 +1,6 @@
 "use client";
 
+import { DialogFrame } from "@/components/ui/dialog-frame";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { QRCodeSVG } from "qrcode.react";
 import { Download, FileText, Loader2, Lock, Plus, Printer, Trash2, X } from "lucide-react";
@@ -30,8 +31,8 @@ export function PosterUpgrade({ onClose }: { onClose: () => void }) {
     return () => window.removeEventListener("keydown", h);
   }, [onClose]);
   return (
-    <div className="fixed inset-0 z-50 grid place-items-center bg-black/50 p-4" onClick={onClose} role="dialog" aria-modal="true" aria-label="Poster maker is on Starter">
-      <div className="w-full max-w-sm rounded-2xl border border-line bg-surface p-6 text-center shadow-xl" onClick={(e) => e.stopPropagation()}>
+    <DialogFrame open onClose={onClose} label="Poster maker is on Starter" className="max-w-sm">
+      <div className="text-center">
         <div className="mx-auto mb-3 grid size-12 place-items-center rounded-2xl bg-primary/10 text-primary"><Lock className="size-5" /></div>
         <h3 className="font-display text-lg font-semibold">The poster maker is on Starter</h3>
         <p className="mt-2 text-sm text-ink-muted">
@@ -42,7 +43,7 @@ export function PosterUpgrade({ onClose }: { onClose: () => void }) {
           <a href="/app/settings?tab=billing" className="flex-1"><Button type="button" className="w-full">See plans</Button></a>
         </div>
       </div>
-    </div>
+    </DialogFrame>
   );
 }
 
@@ -305,8 +306,8 @@ export function PosterMaker({
     cn("h-10 rounded-xl border px-2 text-sm font-medium transition-colors", on ? "border-primary bg-primary/10 text-primary" : "border-line text-ink-muted hover:bg-surface-2");
 
   return (
-    <div className="fixed inset-0 z-50 grid place-items-center bg-black/50 p-3 sm:p-6" onClick={onClose} role="dialog" aria-modal="true" aria-label="Poster maker">
-      <div className="flex max-h-[94vh] w-full max-w-5xl flex-col overflow-hidden rounded-2xl border border-line bg-surface shadow-xl" onClick={(e) => e.stopPropagation()}>
+    <DialogFrame open onClose={onClose} bare label="Poster maker" className="max-h-[94dvh] max-w-5xl">
+      <div className="flex min-h-0 flex-1 flex-col">
         <div className="flex items-center justify-between border-b border-line px-5 py-3.5">
           <div>
             <h3 className="font-display text-lg font-semibold">Make a poster</h3>
@@ -472,6 +473,6 @@ export function PosterMaker({
           <QRCodeSVG value={url} size={900} level="M" marginSize={0} fgColor={ink} bgColor="#ffffff" />
         </div>
       </div>
-    </div>
+    </DialogFrame>
   );
 }

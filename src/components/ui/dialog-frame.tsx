@@ -30,19 +30,28 @@ export function DialogFrame({
   onClose,
   canClose = true,
   labelledBy,
+  label,
   className,
   header,
+  bare = false,
+  z = "z-50",
   children,
 }: {
   open: boolean;
   onClose: () => void;
   /** False while a save runs: the backdrop, a drag and Escape do nothing. */
   canClose?: boolean;
-  labelledBy: string;
+  labelledBy?: string;
+  /** Used instead of labelledBy when the dialog has no visible title element to point at. */
+  label?: string;
+  /** The content brings its own padding, header and scroll area (the frame adds none). */
+  bare?: boolean;
+  /** Stacking layer for dialogs that must sit above others. */
+  z?: string;
   /** Width classes for the desktop card, e.g. "sm:max-w-md". */
   className?: string;
   /** The title row. On phones this is also a drag handle. */
-  header: ReactNode;
+  header?: ReactNode;
   children: ReactNode;
 }) {
   const phone = usePhone();
@@ -81,7 +90,7 @@ export function DialogFrame({
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             transition={{ duration: 0.2 }}
-            className="fixed inset-0 z-40 bg-black/50 backdrop-blur-sm ios:bg-black/35 ios:backdrop-blur-md android:bg-black/40 android:backdrop-blur-[6px]"
+            className={cn("fixed inset-0 bg-black/50 backdrop-blur-sm ios:bg-black/35 ios:backdrop-blur-md android:bg-black/40 android:backdrop-blur-[6px]", z === "z-50" ? "z-40" : z)}
             onClick={() => canClose && onClose()}
           />
           {phone ? (
@@ -89,7 +98,7 @@ export function DialogFrame({
               key="sheet"
               role="dialog"
               aria-modal="true"
-              aria-labelledby={labelledBy}
+              aria-labelledby={labelledBy} aria-label={labelledBy ? undefined : label}
               tabIndex={-1}
               {...sheetMotion}
               drag="y"
@@ -100,32 +109,34 @@ export function DialogFrame({
               dragSnapToOrigin
               onDragEnd={endDrag}
               className={cn(
-                "fixed inset-x-0 bottom-0 z-50 flex max-h-[92dvh] flex-col rounded-t-2xl border border-b-0 border-line bg-surface shadow-2xl outline-none",
+                z,
+                "fixed inset-x-0 bottom-0 flex max-h-[92dvh] flex-col rounded-t-2xl border border-b-0 border-line bg-surface shadow-2xl outline-none",
                 "ios:rounded-t-[22px] ios:bg-surface/90 ios:backdrop-blur-2xl ios:backdrop-saturate-150",
                 "android:rounded-t-[28px] android:bg-surface/95 android:backdrop-blur-xl",
               )}
             >
               <div
-                className="shrink-0 cursor-grab touch-none px-4 pt-2.5 active:cursor-grabbing"
+                className={cn("shrink-0 cursor-grab touch-none pt-2.5 active:cursor-grabbing", header ? "px-4" : "pb-1")}
                 onPointerDown={(e) => { if (!(e.target as HTMLElement).closest("button")) drag.start(e); }}
               >
-                <div className="mx-auto mb-3 h-1.5 w-10 rounded-full bg-ink-faint/40" aria-hidden />
+                <div className={cn("mx-auto h-1.5 w-10 rounded-full bg-ink-faint/40", header && "mb-3")} aria-hidden />
                 {header}
               </div>
-              <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-[calc(1.5rem+env(safe-area-inset-bottom,0px))]">
+              <div className={cn("min-h-0 flex-1 overscroll-contain", bare ? "flex flex-col overflow-hidden pb-safe" : "overflow-y-auto px-4 pb-[calc(1.5rem+env(safe-area-inset-bottom,0px))]")}>
                 {children}
               </div>
             </motion.div>
           ) : (
-            <div key="card-wrap" className="pointer-events-none fixed inset-0 z-50 grid place-items-center p-4">
+            <div key="card-wrap" className={cn("pointer-events-none fixed inset-0 grid place-items-center p-4", z)}>
               <motion.div
                 role="dialog"
                 aria-modal="true"
-                aria-labelledby={labelledBy}
+                aria-labelledby={labelledBy} aria-label={labelledBy ? undefined : label}
                 tabIndex={-1}
                 {...cardMotion}
                 className={cn(
                   "pointer-events-auto max-h-[90dvh] w-full overflow-y-auto overscroll-contain rounded-2xl border border-line bg-surface p-6 shadow-2xl outline-none",
+                  bare && "flex flex-col overflow-hidden p-0",
                   className,
                 )}
               >

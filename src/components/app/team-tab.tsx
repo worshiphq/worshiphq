@@ -75,7 +75,7 @@ function Drawer({ title, onClose, children, footer }: { title: string; onClose: 
   return (
     <>
       <div className="fixed inset-0 z-40 bg-black/40 backdrop-blur-sm" onClick={onClose} />
-      <div role="dialog" aria-modal="true" aria-label={title} className="fixed inset-y-0 right-0 z-50 flex w-full max-w-lg flex-col border-l border-line bg-surface shadow-2xl">
+      <div role="dialog" aria-modal="true" aria-label={title} className="fixed inset-y-0 right-0 z-50 flex w-full max-w-lg flex-col border-l border-line bg-surface pb-safe pt-safe shadow-2xl">
         <div className="flex items-center justify-between border-b border-line px-5 py-4">
           <h2 className="font-display text-lg font-semibold">{title}</h2>
           <button onClick={onClose} aria-label="Close" className="grid size-8 place-items-center rounded-lg hover:bg-surface-2"><X className="size-5" /></button>
