@@ -823,7 +823,8 @@ export async function previewPlanChangeAction(plan: string, interval: "monthly" 
   // yearly). Shown as a struck-through "was" price so the discount is visible before paying.
   const { planSalePercent } = await import("@/lib/promotions");
   const { discountedAmount } = await import("@/lib/billing/coupons");
-  const salePct = c.preview.direction === "downgrade" || c.preview.direction === "same" ? 0 : planSalePercent(c.interval, c.platformConfig.promotions);
+  const { promotionsFor } = await import("@/lib/billing/early-sale");
+  const salePct = c.preview.direction === "downgrade" || c.preview.direction === "same" ? 0 : planSalePercent(c.interval, await promotionsFor(session.churchId, c.platformConfig.promotions));
   const salePlanUsd = salePct > 0 ? discountedAmount(c.preview.amountDueUsd, "percent", salePct) : c.preview.amountDueUsd;
   return {
     direction: c.preview.direction,
@@ -871,7 +872,8 @@ export async function previewCoupon(code: string, plan: string, interval: "month
   // the code, show the sale price - and the single-use code stays unredeemed so it can be used another time.
   const { planSalePercent } = await import("@/lib/promotions");
   const { discountedAmount } = await import("@/lib/billing/coupons");
-  const salePct = planSalePercent(ctx.interval, platformConfig.promotions);
+  const { promotionsFor } = await import("@/lib/billing/early-sale");
+  const salePct = planSalePercent(ctx.interval, await promotionsFor(session.churchId, platformConfig.promotions));
   const saleAmount = salePct > 0 ? discountedAmount(listAmount, "percent", salePct) : listAmount;
   const couponNew = Math.max(0, check.newAmount!);
   const saleWins = salePct > 0 && saleAmount <= couponNew;
@@ -970,7 +972,8 @@ export async function changePlan(
   // touched. One-time: the plan renews at full list price afterwards.
   const { planSalePercent } = await import("@/lib/promotions");
   const { discountedAmount } = await import("@/lib/billing/coupons");
-  const salePct = planSalePercent(interval, platformConfig.promotions);
+  const { promotionsFor } = await import("@/lib/billing/early-sale");
+  const salePct = planSalePercent(interval, await promotionsFor(session.churchId, platformConfig.promotions));
   const saleAmount = salePct > 0 ? discountedAmount(listAmount, "percent", salePct) : listAmount;
 
   // Apply a SuperAdmin-issued discount code, if one was entered. A coupon and the sale do NOT stack: the larger

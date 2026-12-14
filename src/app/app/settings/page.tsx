@@ -1,4 +1,5 @@
 import { listCards } from "@/lib/billing/cards";
+import { promotionsFor } from "@/lib/billing/early-sale";
 import { RECOVERY_DAYS } from "@/lib/church-deletion";
 import { localPrices, isGhana } from "@/lib/billing/local-price";
 import { PageHeader } from "@/components/app/page-header";
@@ -157,7 +158,7 @@ export default async function SettingsPage() {
         deleteChurch={session.role === "Owner" && !session.isDemo && !session.impersonating
           ? { hasPassword: !!users.find((u) => u.id === session.userId)?.passwordHash, recoveryDays: RECOVERY_DAYS }
           : null}
-        platformPricing={{ ...platformConfig, ...(localPrices(platformConfig, isGhana(church?.country)) ?? {}) }}
+        platformPricing={{ ...platformConfig, promotions: await promotionsFor(session.churchId, platformConfig.promotions), ...(localPrices(platformConfig, isGhana(church?.country)) ?? {}) }}
         billingUsage={(() => {
           const limits = platformConfig.planTable[(sub?.plan ?? "free") as keyof typeof platformConfig.planTable];
           return {
