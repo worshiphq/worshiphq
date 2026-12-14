@@ -51,6 +51,7 @@ export function MemberFormFields({
   accent = "#0d7377",
   finalSlot,
   special,
+  autofill = false,
 }: {
   fields: FormField[];
   departments: { id: string; name: string }[];
@@ -63,7 +64,11 @@ export function MemberFormFields({
   accent?: string;
   finalSlot?: React.ReactNode;
   special?: Record<string, SpecialRender>;
+  /** Public forms a person fills about THEMSELVES: let the phone's browser offer their saved name, phone, email,
+   *  address and birthday. Off by default, so staff adding someone else are not offered their own details. */
+  autofill?: boolean;
 }) {
+  const ac = (id: string) => (autofill ? autofillFor(id) : undefined);
   const [values, setValues] = useState<Record<string, string>>(defaults?.scalars ?? {});
   const [depts, setDepts] = useState<string[]>(defaults?.departments ?? []);
   const [pickedGroups, setPickedGroups] = useState<string[]>([]);
@@ -138,7 +143,7 @@ export function MemberFormFields({
             onValueChange={(v) => setValue(f.id, v)}
           />
         ) : f.type === "select" ? (
-          <select name={f.id} required={f.required} value={values[f.id] ?? ""} onChange={(e) => setValue(f.id, e.target.value)} className={input}>
+          <select name={f.id} autoComplete={ac(f.id)} required={f.required} value={values[f.id] ?? ""} onChange={(e) => setValue(f.id, e.target.value)} className={input}>
             <option value="">Select…</option>
             {(f.options ?? []).map((o) => <option key={o} value={o}>{o}</option>)}
           </select>
@@ -159,11 +164,11 @@ export function MemberFormFields({
             {f.label} {f.required && <span className="text-danger">*</span>}
           </label>
         ) : f.type === "date" && isPastDate(f) ? (
-          <DateParts name={f.id} id={f.id} required={f.required} value={values[f.id] ?? ""} onChange={(v) => setValue(f.id, v)} />
+          <DateParts name={f.id} id={f.id} birthday={autofill && f.id === "dateOfBirth"} required={f.required} value={values[f.id] ?? ""} onChange={(v) => setValue(f.id, v)} />
         ) : f.type === "tel" ? (
-          <PhoneInput name={f.id} required={f.required} value={values[f.id] ?? ""} onChange={(v) => setValue(f.id, v)} />
+          <PhoneInput name={f.id} autoComplete={ac(f.id)} required={f.required} value={values[f.id] ?? ""} onChange={(v) => setValue(f.id, v)} />
         ) : (
-          <input name={f.id} type={f.type} inputMode={keypadFor(f.type)} onWheel={f.type === "number" ? blurNumberOnWheel : undefined} required={f.required} placeholder={f.placeholder} value={values[f.id] ?? ""} onChange={(e) => setValue(f.id, e.target.value)} className={input} />
+          <input name={f.id} type={f.type} autoComplete={ac(f.id)} inputMode={keypadFor(f.type)} onWheel={f.type === "number" ? blurNumberOnWheel : undefined} required={f.required} placeholder={f.placeholder} value={values[f.id] ?? ""} onChange={(e) => setValue(f.id, e.target.value)} className={input} />
         )}
         {f.help && <p className="mt-1 text-xs text-ink-faint">{f.help}</p>}
       </div>
@@ -223,6 +228,20 @@ export function MemberFormFields({
 }
 
 /** Numbered progress: finished steps show a tick, and the percentage encourages people to finish. */
+/** Browser autofill tokens for the person's OWN details. Someone else's details (emergency contact, guardian,
+ *  invited-by) are "off" so the browser does not drop the filler's own name or number into them. */
+const AUTOFILL: Record<string, string> = {
+  firstName: "given-name", lastName: "family-name", otherNames: "additional-name", name: "name",
+  email: "email", phone: "tel-national", title: "honorific-prefix", gender: "sex",
+  occupation: "organization-title", employer: "organization",
+  houseAddress: "street-address", town: "address-level2", district: "address-level2", region: "address-level1", country: "country-name",
+};
+function autofillFor(id: string): string | undefined {
+  if (AUTOFILL[id]) return AUTOFILL[id];
+  if (/^(emergency|guardian|invitedBy|workPhone|homePhone)/.test(id)) return "off";
+  return undefined;
+}
+
 function StepTracker({ steps, current, accent }: { steps: string[]; current: number; accent: string }) {
   const pct = Math.round((current / steps.length) * 100);
   return (

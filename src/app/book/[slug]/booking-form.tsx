@@ -83,6 +83,7 @@ export function BookingRequestForm({
   return (
     <form action={submit} className="rounded-2xl border border-line bg-surface p-5 shadow-sm sm:p-7">
       <MemberFormFields
+        autofill
         fields={fields}
         departments={[]}
         stepped

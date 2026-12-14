@@ -19,6 +19,7 @@ export function DynamicJoinForm({
   submitLabel = "Submit registration",
   requireGuardianConsent = false,
   footerNote,
+  autofill = true,
 }: {
   churchSlug: string;
   churchName: string;
@@ -37,6 +38,8 @@ export function DynamicJoinForm({
   requireGuardianConsent?: boolean;
   /** Small print under the button. Pass null to show nothing. */
   footerNote?: string | null;
+  /** Let the browser fill in the person's own saved details. Turn off when someone fills the form for another person. */
+  autofill?: boolean;
 }) {
   return (
     <form
@@ -46,6 +49,7 @@ export function DynamicJoinForm({
       <input type="hidden" name="churchSlug" value={churchSlug} />
 
       <MemberFormFields
+        autofill={autofill}
         fields={fields}
         departments={departments}
         groups={groups}

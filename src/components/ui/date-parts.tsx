@@ -20,7 +20,7 @@ function split(v: string) {
  * so the server sees exactly what a normal date box would send.
  */
 export function DateParts({
-  name, value, onChange, required, className, maxYear, minYear = 1900, id,
+  name, value, onChange, required, className, maxYear, minYear = 1900, id, birthday = false,
 }: {
   name: string;
   value?: string;
@@ -31,6 +31,8 @@ export function DateParts({
   maxYear?: number;
   minYear?: number;
   id?: string;
+  /** The person's own birthday: let the browser fill it from their saved details. */
+  birthday?: boolean;
 }) {
   const init = split(value ?? "");
   const [d, setD] = useState(init.d);
@@ -71,15 +73,15 @@ export function DateParts({
   return (
     <div className={cn("grid grid-cols-[minmax(4.2rem,0.9fr)_minmax(0,1.5fr)_minmax(5rem,1fr)] gap-2", className)}>
       <input type="hidden" name={name} value={full} />
-      <select id={id} aria-label="Day" value={day} onChange={(e) => setD(e.target.value)} required={required} className={box}>
+      <select id={id} autoComplete={birthday ? "bday-day" : undefined} aria-label="Day" value={day} onChange={(e) => setD(e.target.value)} required={required} className={box}>
         <option value="">Day</option>
         {Array.from({ length: maxDay }, (_, i) => String(i + 1)).map((n) => <option key={n} value={n}>{n}</option>)}
       </select>
-      <select aria-label="Month" value={m} onChange={(e) => setM(e.target.value)} required={required} className={box}>
+      <select autoComplete={birthday ? "bday-month" : undefined} aria-label="Month" value={m} onChange={(e) => setM(e.target.value)} required={required} className={box}>
         <option value="">Month</option>
         {MONTHS.map((label, i) => <option key={label} value={String(i + 1)}>{label}</option>)}
       </select>
-      <select ref={yearRef} aria-label="Year" value={y} onChange={(e) => setY(e.target.value)} required={required} className={box}>
+      <select ref={yearRef} autoComplete={birthday ? "bday-year" : undefined} aria-label="Year" value={y} onChange={(e) => setY(e.target.value)} required={required} className={box}>
         <option value="">Year</option>
         {/* An old saved year outside the list is kept so editing does not lose it. */}
         {y && (Number(y) > top || Number(y) < minYear) && <option value={y}>{y}</option>}

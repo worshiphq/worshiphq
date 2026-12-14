@@ -81,6 +81,7 @@ export default async function ChildrenPage({
         ) : (
 
           <DynamicJoinForm
+            autofill={false}
             churchSlug={church.slug}
             churchName={church.name}
             accentColor={church.accentColor}

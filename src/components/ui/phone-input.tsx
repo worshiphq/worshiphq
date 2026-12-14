@@ -94,12 +94,14 @@ type Props = {
   className?: string;
   "aria-label"?: string;
   autoFocus?: boolean;
+  /** Browser autofill token. Defaults to the person's own number; pass "off" for someone else's (emergency, guardian). */
+  autoComplete?: string;
   /** "dark" matches the SuperAdmin screens. */
   tone?: "light" | "dark";
 };
 
 export function PhoneInput({
-  name, id, value, defaultValue, onChange, defaultCountry, required, disabled, placeholder = "24 123 4567", className, autoFocus,
+  name, id, value, defaultValue, onChange, defaultCountry, required, disabled, placeholder = "24 123 4567", className, autoFocus, autoComplete = "tel-national",
   "aria-label": ariaLabel, tone = "light",
 }: Props) {
   const dark = tone === "dark";
@@ -184,7 +186,7 @@ export function PhoneInput({
         type="tel"
         size={1}
         inputMode="tel"
-        autoComplete="tel-national"
+        autoComplete={autoComplete}
         value={national}
         required={required}
         disabled={disabled}

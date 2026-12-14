@@ -160,6 +160,7 @@ export function GiveForm({
     <form onSubmit={handleSubmit} className="rounded-2xl border border-line bg-surface p-6 shadow-sm sm:p-8">
       <input type="hidden" name="churchSlug" value={churchSlug} />
       <MemberFormFields
+        autofill
         fields={fields}
         departments={[]}
         stepped

@@ -82,6 +82,7 @@ export default async function TeensPage({
         ) : (
 
           <DynamicJoinForm
+            autofill={false}
             churchSlug={church.slug}
             churchName={church.name}
             accentColor={church.accentColor}
