@@ -1,3 +1,4 @@
+import { ListedNote } from "@/components/admin/listed-note";
 import { LIVE_CHURCH } from "@/lib/live-church";
 import { Pager } from "@/components/admin/pager";
 import { paging, readPage } from "@/lib/admin-paging";
@@ -92,10 +93,11 @@ export default async function AdminRenewalsPage({ searchParams }: { searchParams
 
   return (
     <AdminShell email={sa.email} isOwner={sa.role === "owner"}>
+      <ListedNote />
       <div className="mb-6">
         <h1 className="text-lg font-bold tracking-tight">Renewals</h1>
         <p className="text-sm text-slate-400">
-          Every paid church, soonest renewal first, and what each one has been told. You get one combined email and text when
+          Paid churches, soonest renewal first, and what each one has been told. You get one combined email and text when
           churches come within a week of renewing, however many there are.
         </p>
       </div>

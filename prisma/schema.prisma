@@ -1384,6 +1384,8 @@ model SuperAdminUser {
   // Goes up whenever the password is set or reset, which signs this admin's earlier sessions and links out.
   epoch        Int       @default(0)
   active       Boolean   @default(true)
+  // Churches the owner keeps off this admin's screens, by church id (src/lib/private-churches.ts).
+  hiddenChurchIds String[] @default([])
   lastLoginAt  DateTime?
   createdAt    DateTime  @default(now())
 }

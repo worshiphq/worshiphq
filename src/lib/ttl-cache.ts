@@ -1,4 +1,5 @@
 import "server-only";
+import { privateScope, wholePlatform } from "@/lib/private-churches";
 
 /**
  * A small in-memory cache, kept inside one running server instance, for data that many requests read and that
@@ -16,13 +17,16 @@ type Entry = { value?: unknown; at: number; loading?: Promise<unknown> };
 const MAX_ENTRIES = 1000;
 const store = new Map<string, Entry>();
 
-export async function ttlCached<T>(key: string, ttlMs: number, load: () => Promise<T>): Promise<T> {
+export async function ttlCached<T>(baseKey: string, ttlMs: number, load: () => Promise<T>, opts: { /** SuperAdmin figures: an admin with private churches gets their own copy. */ perViewer?: boolean } = {}): Promise<T> {
+  const scope = opts.perViewer ? privateScope() : null;
+  const key = scope ? `${baseKey}|without:${[...scope.ids].sort().join(",")}` : baseKey;
   const now = Date.now();
   const hit = store.get(key);
   if (hit && hit.at > 0 && now - hit.at < ttlMs) return hit.value as T;
   if (hit?.loading) return hit.loading as Promise<T>;
 
-  const loading = load().then(
+  // A shared copy is always loaded in full, so one admin's view can never end up in front of everyone else.
+  const loading = (scope ? load() : wholePlatform(load)).then(
     (value) => {
       // Oldest first, because a Map keeps insertion order. Re-inserting moves a refreshed key to the back.
       store.delete(key);

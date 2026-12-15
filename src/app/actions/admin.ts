@@ -7,6 +7,7 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { randomInt } from "node:crypto";
 import { db } from "@/lib/db";
+import { wholePlatform } from "@/lib/private-churches";
 import {
   startGhostSession,
   stopGhostSession,
@@ -87,7 +88,7 @@ export async function runAutomationsNow() {
   await requireSuperAdmin();
   await logAdminAction("runAutomationsNow", {});
   const { runDailyAutomations } = await import("@/lib/automations/dispatch");
-  const summary = await runDailyAutomations(new Date(), false, true);
+  const summary = await wholePlatform(() => runDailyAutomations(new Date(), false, true));
   return { ok: true as const, summary };
 }
 

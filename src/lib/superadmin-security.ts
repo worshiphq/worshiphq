@@ -35,7 +35,7 @@ export async function saveSaPassword(hash: string): Promise<void> {
 
 // ── Who can sign in: the owner (from Vercel) and any extra admins the owner added ──
 
-export type SaAdmin = { id: string; email: string; name: string; phone: string | null; passwordHash: string | null; epoch: number; active: boolean; lastLoginAt: Date | null; createdAt: Date };
+export type SaAdmin = { id: string; email: string; name: string; phone: string | null; passwordHash: string | null; epoch: number; active: boolean; hiddenChurchIds: string[]; lastLoginAt: Date | null; createdAt: Date };
 
 /** An extra admin by email. Null if there is none, or if the table has not been created yet. */
 export async function getSaAdminByEmail(email: string): Promise<SaAdmin | null> {

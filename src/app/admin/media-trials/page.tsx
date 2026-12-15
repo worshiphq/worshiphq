@@ -1,3 +1,4 @@
+import { ListedNote } from "@/components/admin/listed-note";
 import { revalidatePath } from "next/cache";
 import { requireSuperAdmin } from "@/lib/auth";
 import { db } from "@/lib/db";
@@ -122,6 +123,7 @@ export default async function LiveAdminPage({ searchParams }: { searchParams: Pr
 
   return (
     <AdminShell email={sa.email} isOwner={sa.role === "owner"}>
+      <ListedNote />
       <div className="mx-auto max-w-4xl text-white">
         <h1 className="text-2xl font-bold">WorshipHQ Live</h1>
         <p className="mt-1 text-sm text-white/50">Who has WorshipHQ Live, gifts, and free trials. The launch switch and promotions are in Pricing › Promotions.</p>

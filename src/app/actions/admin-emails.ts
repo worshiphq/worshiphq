@@ -1,6 +1,7 @@
 "use server";
 
 import { requireSuperAdmin } from "@/lib/auth";
+import { wholePlatform } from "@/lib/private-churches";
 import { logAdminAction } from "@/lib/admin-audit";
 import { db } from "@/lib/db";
 import { resendLoggedEmail, retryFailedEmails, checkBrevoDelivery } from "@/lib/integrations/email";
@@ -22,7 +23,7 @@ export async function resendEmail(id: string, to?: string, via?: "resend" | "gma
 /** Send again every failed email from the last 3 days that can go again. */
 export async function resendAllFailed(): Promise<Result> {
   await requireSuperAdmin();
-  const r = await retryFailedEmails({ budgetMs: 45_000, limit: 200, maxTries: 10 });
+  const r = await wholePlatform(() => retryFailedEmails({ budgetMs: 45_000, limit: 200, maxTries: 10 }));
   await logAdminAction("Sent all failed emails again", r);
   if (r.waiting === 0) return { ok: true, message: "Nothing is waiting: no failed emails from the last 3 days." };
   const left = r.waiting - r.sent - r.failed;

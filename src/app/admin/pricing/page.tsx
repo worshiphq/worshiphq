@@ -1,5 +1,6 @@
 import { LIVE_CHURCH } from "@/lib/live-church";
 import { requireSuperAdmin } from "@/lib/auth";
+import { wholePlatform } from "@/lib/private-churches";
 import { AdminShell } from "@/components/admin/admin-shell";
 import { PlanEditor } from "@/components/admin/plan-editor";
 import { CouponManager } from "@/components/admin/coupon-manager";
@@ -12,7 +13,7 @@ import { db } from "@/lib/db";
 
 export default async function AdminPricingPage() {
   const sa = await requireSuperAdmin();
-  const [config, coupons, churches, planGroups] = await Promise.all([
+  const [config, coupons, churches, planGroups, allChurches] = await Promise.all([
     getPlatformConfig(),
     db.coupon.findMany({
       orderBy: { createdAt: "desc" },
@@ -24,12 +25,13 @@ export default async function AdminPricingPage() {
       select: { id: true, name: true },
       orderBy: { name: "asc" },
     }),
-    db.subscription.groupBy({ by: ["plan"], where: { church: LIVE_CHURCH }, _count: { _all: true } }),
+    wholePlatform(() => db.subscription.groupBy({ by: ["plan"], where: { church: LIVE_CHURCH }, _count: { _all: true } })),
+    wholePlatform(() => db.church.count({ where: LIVE_CHURCH })),
   ]);
   // Churches with no subscription row count as Free, which is what they get.
   const planCounts: Record<string, number> = {};
   for (const g of planGroups) planCounts[g.plan] = g._count._all;
-  planCounts.free = (planCounts.free ?? 0) + (churches.length - planGroups.reduce((t, g) => t + g._count._all, 0));
+  planCounts.free = (planCounts.free ?? 0) + (allChurches - planGroups.reduce((t, g) => t + g._count._all, 0));
 
   return (
     <AdminShell email={sa.email} isOwner={sa.role === "owner"}>

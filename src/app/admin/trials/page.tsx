@@ -1,3 +1,4 @@
+import { ListedNote } from "@/components/admin/listed-note";
 import { requireSuperAdmin } from "@/lib/auth";
 import { AdminShell } from "@/components/admin/admin-shell";
 import { Pager } from "@/components/admin/pager";
@@ -34,6 +35,7 @@ export default async function AdminTrialsPage({ searchParams }: { searchParams: 
 
   return (
     <AdminShell email={sa.email} isOwner={sa.role === "owner"}>
+      <ListedNote />
       <TrialsClient settings={cfg.trials} rows={rows} counts={overview.counts} conversionPct={overview.conversionPct} filter={filter} q={q} sort={sort} allIds={overview.allIds} stepFeatures={stepFeatures} />
       <Pager page={pg.page} pages={pg.pages} total={pg.total} size={pg.size} path="/admin/trials" params={{ q: q || undefined, filter: filter === "all" ? undefined : filter, sort: sort === "status" ? undefined : sort }} />
     </AdminShell>

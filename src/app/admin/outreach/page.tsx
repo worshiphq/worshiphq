@@ -1,3 +1,4 @@
+import { ListedNote } from "@/components/admin/listed-note";
 import { requireSuperAdmin } from "@/lib/auth";
 import { getOutreachData } from "@/app/actions/admin-outreach";
 import { AdminShell } from "@/components/admin/admin-shell";
@@ -12,6 +13,7 @@ export default async function AdminOutreachPage({ searchParams }: { searchParams
   const pick = ((await searchParams).pick ?? "").split(",").filter(Boolean).slice(0, 1000);
   return (
     <AdminShell email={sa.email} isOwner={sa.role === "owner"}>
+      <ListedNote />
       <OutreachClient data={data} preselect={pick} />
     </AdminShell>
   );

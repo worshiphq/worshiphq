@@ -23,7 +23,7 @@ const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 const day = (iso: string) => new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
 
 const TABS: { key: TrialFilter; label: string }[] = [
-  { key: "all", label: "All churches" }, { key: "eligible", label: "Can start one" }, { key: "active", label: "On a trial" },
+  { key: "all", label: "All" }, { key: "eligible", label: "Can start one" }, { key: "active", label: "On a trial" },
   { key: "ended", label: "Ended, not upgraded" }, { key: "converted", label: "Upgraded" },
 ];
 const SORTS: { key: TrialSort; label: string }[] = [

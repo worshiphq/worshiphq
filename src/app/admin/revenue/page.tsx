@@ -1,8 +1,10 @@
+import { ListedNote } from "@/components/admin/listed-note";
 import { LIVE_CHURCH } from "@/lib/live-church";
 import { Pager } from "@/components/admin/pager";
 import { paging, readPage } from "@/lib/admin-paging";
 import { Wallet, MessageSquareText, TrendingUp, Gift } from "lucide-react";
 import { requireSuperAdmin } from "@/lib/auth";
+import { wholePlatform } from "@/lib/private-churches";
 import { db } from "@/lib/db";
 import { getRevenueOverview } from "@/lib/data/revenue";
 import { getSmsStock } from "@/lib/data/sms-stock";
@@ -22,8 +24,8 @@ export default async function AdminRevenuePage({ searchParams }: { searchParams:
   const sa = await requireSuperAdmin();
   const [rev, stock, naloStock, churches, config, team, intlPrices] = await Promise.all([
     getRevenueOverview(),
-    getSmsStock("hubtel"),
-    getSmsStock("nalo"),
+    wholePlatform(() => getSmsStock("hubtel")),
+    wholePlatform(() => getSmsStock("nalo")),
     db.church.findMany({ where: LIVE_CHURCH, select: { id: true, name: true }, orderBy: { name: "asc" } }),
     getPlatformConfig(),
     db.user.findMany({ where: { church: LIVE_CHURCH }, orderBy: { createdAt: "asc" }, select: { churchId: true, name: true, role: true, email: true } }),
@@ -47,6 +49,7 @@ export default async function AdminRevenuePage({ searchParams }: { searchParams:
 
   return (
     <AdminShell email={sa.email} isOwner={sa.role === "owner"}>
+      <ListedNote />
       <div className="mb-6">
         <h1 className="text-lg font-bold tracking-tight">Revenue</h1>
         <p className="text-sm text-slate-400">What you earn from subscriptions and SMS, and your SMS profit against what the provider charges you.</p>
@@ -104,6 +107,7 @@ export default async function AdminRevenuePage({ searchParams }: { searchParams:
         </AdminCard>
       </div>
 
+      <ListedNote>SMS balances: all churches</ListedNote>
       <div className="mb-4">
         <AdminCard className="p-5">
           <SmsStockCard

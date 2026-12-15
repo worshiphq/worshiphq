@@ -1,3 +1,4 @@
+import { ListedNote } from "@/components/admin/listed-note";
 import { LIVE_CHURCH } from "@/lib/live-church";
 import { requireSuperAdmin } from "@/lib/auth";
 import { AdminShell } from "@/components/admin/admin-shell";
@@ -32,6 +33,7 @@ export default async function AdminBackupsPage() {
 
   return (
     <AdminShell email={sa.email} isOwner={sa.role === "owner"}>
+      <ListedNote />
       <BackupsAdmin
         configured={backupsConfigured()}
         enabled={platform?.backupsEnabled ?? true}

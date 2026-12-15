@@ -94,3 +94,15 @@ export async function removeSuperAdmin(id: string): Promise<Result> {
   revalidatePath("/admin/team");
   return { ok: true, message: `${admin.name} was removed.` };
 }
+
+/** Choose which churches an admin does not see. By church id; takes effect on their next page. Owner only. */
+export async function setPrivateChurches(id: string, churchIds: string[]): Promise<Result> {
+  await requireSuperAdminOwner();
+  const admin = await getSaAdminById(id);
+  if (!admin) return { ok: false, error: "Admin not found." };
+  const found = await db.church.findMany({ where: { id: { in: churchIds.filter((c) => typeof c === "string").slice(0, 500) } }, select: { id: true } });
+  await logAdminAction("setPrivateChurches", { admin: admin.email, churches: found.map((c) => c.id) });
+  await db.superAdminUser.update({ where: { id }, data: { hiddenChurchIds: found.map((c) => c.id) } });
+  revalidatePath("/admin/team");
+  return { ok: true, message: found.length ? `Saved. ${found.length} ${found.length === 1 ? "church is" : "churches are"} hidden from ${admin.name}.` : `Saved. ${admin.name} sees every church.` };
+}

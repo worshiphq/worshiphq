@@ -1,3 +1,4 @@
+import { ListedNote } from "@/components/admin/listed-note";
 import { requireSuperAdmin } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { AdminShell, AdminCard } from "@/components/admin/admin-shell";
@@ -18,7 +19,7 @@ export default async function AdminSequencePage() {
   // Who would get an email if it ran right now (read-only), as if the sequence were on with every email allowed.
   const [{ list, live }, sends, optOuts] = await Promise.all([
     // Slow to work out, so kept for 10 minutes.
-    ttlCached("sequence-due", 10 * 60_000, () => dueEmails(new Date(), { ...settings, steps: Object.fromEntries(STEPS.map((s) => [s.id, true])) })),
+    ttlCached("sequence-due", 10 * 60_000, () => dueEmails(new Date(), { ...settings, steps: Object.fromEntries(STEPS.map((s) => [s.id, true])) }), { perViewer: true }),
     db.lifecycleSend.findMany({ where: { status: { in: ["sent", "stubbed"] } }, select: { step: true, churchId: true, email: true, sentAt: true, status: true }, orderBy: { sentAt: "desc" } }),
     db.emailOptOut.count(),
   ]);
@@ -63,6 +64,7 @@ export default async function AdminSequencePage() {
 
   return (
     <AdminShell email={sa.email} isOwner={sa.role === "owner"}>
+      <ListedNote />
       <div className="mb-6">
         <h1 className="text-lg font-bold tracking-tight">Email sequence</h1>
         <p className="max-w-3xl text-sm text-slate-400">

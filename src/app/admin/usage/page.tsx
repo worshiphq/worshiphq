@@ -1,3 +1,4 @@
+import { ListedNote } from "@/components/admin/listed-note";
 import Link from "@/components/ui/app-link";
 import { requireSuperAdmin } from "@/lib/auth";
 import { db } from "@/lib/db";
@@ -118,6 +119,7 @@ export default async function UsagePage({ searchParams }: { searchParams: Promis
 
   return (
     <AdminShell email={sa.email} isOwner={sa.role === "owner"}>
+      <ListedNote />
       <div className="mx-auto max-w-6xl text-white">
         <h1 className="text-2xl font-bold">Usage</h1>
         <p className="mt-1 text-sm text-white/50">
@@ -238,7 +240,7 @@ async function ChurchDetail({ churchId, email, isOwner, now }: { churchId: strin
   return (
     <AdminShell email={email} isOwner={isOwner}>
       <div className="mx-auto max-w-5xl text-white">
-        <Link href="/admin/usage" className="text-sm text-teal-300 hover:underline">Back to all churches</Link>
+        <Link href="/admin/usage" className="text-sm text-teal-300 hover:underline">Back to the list</Link>
         <h1 className="mt-2 text-2xl font-bold">{church?.name ?? "Church"}</h1>
         <p className="mt-1 text-sm capitalize text-white/50">{paidPlan(church?.subscription ?? null, now)} plan · counted from {TRACKING_FROM}</p>
 

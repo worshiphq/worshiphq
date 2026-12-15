@@ -1,3 +1,4 @@
+import { ListedNote } from "@/components/admin/listed-note";
 import { Pager } from "@/components/admin/pager";
 import { paging, readPage } from "@/lib/admin-paging";
 import { requireSuperAdmin } from "@/lib/auth";
@@ -35,10 +36,11 @@ export default async function AdminAccessPage({ searchParams }: { searchParams: 
 
   return (
     <AdminShell email={sa.email} isOwner={sa.role === "owner"}>
+      <ListedNote />
       <div className="mb-6">
         <h1 className="text-lg font-bold tracking-tight">Access log</h1>
         <p className="text-sm text-slate-400">
-          Every time you asked to enter a church account. Code entries are consent-based; emergency entries need a recorded reason.
+          Requests to enter a church account. Code entries are consent-based; emergency entries need a recorded reason.
         </p>
       </div>
       <div className="overflow-x-auto rounded-2xl border border-white/10">

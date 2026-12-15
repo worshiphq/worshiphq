@@ -276,6 +276,11 @@ async function saSessionIdentity(payload: { se?: number; sid?: string }): Promis
   if (payload.sid) {
     const a = await getSaAdminById(payload.sid);
     if (!a || !a.active || (payload.se ?? 0) !== a.epoch) return null;
+    // From here on, this request cannot read or change the churches the owner keeps private from this admin.
+    if (a.hiddenChurchIds.length) {
+      const [{ applyPrivateChurches }, { baseDb }] = await Promise.all([import("@/lib/private-churches"), import("@/lib/db")]);
+      await applyPrivateChurches(a.hiddenChurchIds, baseDb);
+    }
     return { kind: "admin", id: a.id, email: a.email, name: a.name };
   }
   if ((payload.se ?? 0) !== (await getSaSecurity()).epoch) return null;

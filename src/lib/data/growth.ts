@@ -142,5 +142,5 @@ export function getInAppUsage(): Promise<InAppUsage> {
       features,
       recent: recentChurches.map((c) => ({ name: c.name, city: c.city, country: c.country, heardFrom: c.heardFrom ? (HEARD[c.heardFrom] ?? c.heardFrom) : null, createdAt: c.createdAt.toISOString(), members: c._count.people })),
     };
-  });
+  }, { perViewer: true });
 }

@@ -122,7 +122,7 @@ export function OutreachClient({ data, preselect = [] }: { data: OutreachData; p
     <div>
       <div className="mb-6">
         <h1 className="text-xl font-bold tracking-tight">Outreach</h1>
-        <p className="mt-1 text-sm text-slate-400">Reach the owner and admins of every church by email, SMS, call or WhatsApp. New churches get a welcome email automatically.</p>
+        <p className="mt-1 text-sm text-slate-400">Reach the owner and admins of churches by email, SMS, call or WhatsApp. New churches get a welcome email automatically.</p>
       </div>
 
       {/* Are messages really going out? */}
@@ -155,8 +155,8 @@ export function OutreachClient({ data, preselect = [] }: { data: OutreachData; p
             <p className="mt-1 text-sm text-slate-400">
               Sent automatically to every new church owner when they sign up.{" "}
               {needWelcome.length > 0
-                ? <><b className="text-amber-300">{needWelcome.length}</b> of {data.churches.length} churches on the platform have not had it yet.</>
-                : "Every church on the platform has had it."}
+                ? <><b className="text-amber-300">{needWelcome.length}</b> of {data.churches.length} churches have not had it yet.</>
+                : "Nobody is waiting for it."}
             </p>
           </div>
           <button className={primary} disabled={needWelcome.length === 0} onClick={() => setComposer({ mode: "email", churches: needWelcome, template: "welcome" })}>

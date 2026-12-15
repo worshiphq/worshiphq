@@ -5,6 +5,7 @@ import { invalidatePlatformConfig } from "@/lib/data/platform-config";
 import { revalidatePath } from "next/cache";
 import { db } from "@/lib/db";
 import { requireSuperAdmin } from "@/lib/auth";
+import { wholePlatform } from "@/lib/private-churches";
 import { createBackup, runScheduledBackups, deleteBackup, getBackupFile } from "@/lib/backups/run";
 import { sendEmail } from "@/lib/integrations/email";
 import { escapeHtml } from "@/lib/html";
@@ -42,7 +43,7 @@ export async function adminSaveBackupSettings(input: { enabled: boolean; keep: n
 export async function adminRunDueBackups() {
   await requireSuperAdmin();
   await logAdminAction("adminRunDueBackups", {});
-  const summary = await runScheduledBackups(new Date(), 45000);
+  const summary = await wholePlatform(() => runScheduledBackups(new Date(), 45000));
   revalidatePath("/admin/backups");
   return { ok: true, summary };
 }

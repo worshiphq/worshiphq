@@ -1,4 +1,5 @@
 import { requireSuperAdmin } from "@/lib/auth";
+import { isPrivate } from "@/lib/private-churches";
 import { AdminShell } from "@/components/admin/admin-shell";
 import { BiblesAdmin } from "@/components/admin/bibles-admin";
 import { db } from "@/lib/db";
@@ -28,7 +29,7 @@ export default async function AdminBiblesPage() {
           sizeBytes: b.sizeBytes,
           licence: b.licence,
           audience: b.audience as "all" | "churches",
-          churchIds: b.churchIds,
+          churchIds: b.churchIds.filter((id) => !isPrivate(id)),
           active: b.active,
           downloads: b.downloads,
           createdAt: b.createdAt.toISOString(),

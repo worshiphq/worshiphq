@@ -1,5 +1,6 @@
 import "server-only";
 import { PrismaClient } from "@prisma/client";
+import { privateClient, privateScope, type PrivateScope } from "@/lib/private-churches";
 
 import { PrismaPg } from "@prisma/adapter-pg";
 
@@ -36,7 +37,8 @@ const globalForPrisma = globalThis as unknown as { prisma?: PrismaClient };
 
 const adapter = makeAdapter();
 
-export const db =
+/** The normal client. Only lib/auth uses it directly, to work out what an admin may see. */
+export const baseDb =
   globalForPrisma.prisma ??
   new PrismaClient({
     // WHQ_LOG_QUERIES=1 prints every database query, to count what a page costs. Off in normal use.
@@ -44,4 +46,20 @@ export const db =
     ...(adapter ? { adapter } : {}),
   });
 
-if (process.env.NODE_ENV !== "production") globalForPrisma.prisma = db;
+if (process.env.NODE_ENV !== "production") globalForPrisma.prisma = baseDb;
+
+const scoped = new WeakMap<PrivateScope, PrismaClient>();
+
+/** The client every query uses. For an admin with private churches it leaves those out; for everyone else it is the normal one. */
+export const db = new Proxy(baseDb, {
+  get(target, prop) {
+    const scope = privateScope();
+    let client = target;
+    if (scope) {
+      client = scoped.get(scope) ?? privateClient(target, scope);
+      scoped.set(scope, client);
+    }
+    const value = Reflect.get(client, prop, client);
+    return typeof value === "function" ? value.bind(client) : value;
+  },
+});

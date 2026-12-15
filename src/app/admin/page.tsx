@@ -1,5 +1,6 @@
 import { Building2, Users, HandCoins, TrendingUp, UserCog, Activity } from "lucide-react";
 import { requireSuperAdmin } from "@/lib/auth";
+import { listedHere } from "@/components/admin/listed-note";
 import { getChurchesPage, getPlatformStats } from "@/lib/data/admin";
 import { readPage } from "@/lib/admin-paging";
 import { AdminShell, AdminCard } from "@/components/admin/admin-shell";
@@ -16,12 +17,13 @@ export default async function AdminOverviewPage({ searchParams }: { searchParams
     db.church.findMany({ where: { countryRequested: { not: null } }, orderBy: { countryRequestedAt: "asc" }, select: { id: true, name: true, city: true, country: true, countryRequested: true, countryRequestedAt: true } }),
   ]);
 
+  const listed = listedHere();
   const kpis = [
-    { label: "Churches", value: stats.churches, icon: Building2, hint: `${stats.activeChurches} active` },
-    { label: "Members", value: stats.members.toLocaleString(), icon: Users, hint: "across all churches" },
-    { label: "Team users", value: stats.users.toLocaleString(), icon: UserCog, hint: "leaders & staff" },
-    { label: "Giving (mo)", value: `₵${stats.givingThisMonth.toLocaleString()}`, icon: HandCoins, hint: "this month" },
-    { label: "New signups", value: stats.signupsThisMonth, icon: TrendingUp, hint: "this month" },
+    { label: "Churches", value: stats.churches, icon: Building2, hint: `${stats.activeChurches} active${listed ? `, ${listed}` : ""}` },
+    { label: "Members", value: stats.members.toLocaleString(), icon: Users, hint: listed ?? "across all churches" },
+    { label: "Team users", value: stats.users.toLocaleString(), icon: UserCog, hint: listed ?? "leaders & staff" },
+    { label: "Giving (mo)", value: `₵${stats.givingThisMonth.toLocaleString()}`, icon: HandCoins, hint: listed ?? "this month" },
+    { label: "New signups", value: stats.signupsThisMonth, icon: TrendingUp, hint: listed ? `this month, ${listed}` : "this month" },
   ];
 
   const maxTrend = Math.max(1, ...stats.trend.map((t) => t.churches));
@@ -57,7 +59,7 @@ export default async function AdminOverviewPage({ searchParams }: { searchParams
       {/* Signup trend */}
       <AdminCard className="mb-8 p-5">
         <div className="mb-4 flex items-center gap-2 text-sm font-semibold text-slate-200">
-          <Activity className="size-4 text-teal-400" /> New churches · last 6 months
+          <Activity className="size-4 text-teal-400" /> New churches · last 6 months{listed ? `, ${listed}` : ""}
         </div>
         <div className="flex h-32 items-end gap-3">
           {stats.trend.map((t) => (

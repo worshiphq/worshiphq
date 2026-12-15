@@ -1,3 +1,4 @@
+import { ListedNote } from "@/components/admin/listed-note";
 import { LIVE_CHURCH } from "@/lib/live-church";
 import { LiveSearch } from "@/components/admin/list-tools";
 import { Pager } from "@/components/admin/pager";
@@ -75,10 +76,11 @@ export default async function AdminSmsPage({
 
   return (
     <AdminShell email={sa.email} isOwner={sa.role === "owner"}>
+      <ListedNote />
       <div className="mb-6">
         <h1 className="text-lg font-bold tracking-tight">SMS records</h1>
         <p className="text-sm text-slate-400">
-          Every text any church has sent through WorshipHQ: what it said, who it reached, and what it cost them.
+          Texts churches have sent through WorshipHQ: what each said, who it reached, and what it cost.
           Churches on Pro and above read their own records in Communications.
         </p>
       </div>

@@ -1,3 +1,4 @@
+import { ListedNote } from "@/components/admin/listed-note";
 import { Users, UserPlus, Activity, Search, MousePointerClick, Eye, TrendingUp, TrendingDown, Globe2, Megaphone } from "lucide-react";
 import { requireSuperAdmin } from "@/lib/auth";
 import { AdminShell, AdminCard } from "@/components/admin/admin-shell";
@@ -106,6 +107,7 @@ export default async function AdminGrowthPage() {
 
   return (
     <AdminShell email={sa.email} isOwner={sa.role === "owner"}>
+      <ListedNote />
       <div className="mb-6">
         <h1 className="text-lg font-bold tracking-tight">Growth</h1>
         <p className="text-sm text-slate-400">

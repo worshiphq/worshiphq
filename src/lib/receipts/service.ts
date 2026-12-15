@@ -3,6 +3,7 @@ import { invalidatePlatformConfig } from "@/lib/data/platform-config";
 import "server-only";
 import type { Receipt } from "@prisma/client";
 import { db } from "@/lib/db";
+import { wholePlatform } from "@/lib/private-churches";
 import { env } from "@/lib/env";
 import { sendEmail } from "@/lib/integrations/email";
 import { escapeHtml } from "@/lib/html";
@@ -81,7 +82,8 @@ export async function createReceipt(input: NewReceipt): Promise<Receipt> {
   const items = input.items.map((i) => ({ description: i.description, ...(i.detail ? { detail: i.detail } : {}), qty: i.qty, unit: round2(i.unit) }));
   const t = totalsOf(items, input.discount ?? 0, input.paid);
   for (let attempt = 0; attempt < 6; attempt++) {
-    const last = await db.receipt.findFirst({ where: { brand: input.brand, year }, orderBy: { seq: "desc" }, select: { seq: true } });
+    // Numbers run across every receipt, including ones this admin cannot see.
+    const last = await wholePlatform(() => db.receipt.findFirst({ where: { brand: input.brand, year }, orderBy: { seq: "desc" }, select: { seq: true } }));
     try {
       return await db.receipt.create({
         data: {

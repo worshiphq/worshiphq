@@ -17,7 +17,12 @@ export async function updateMediaBible(
   if (changes.licence !== undefined) data.licence = changes.licence.trim().slice(0, 2000);
   if (changes.active !== undefined) data.active = !!changes.active;
   if (changes.audience !== undefined) data.audience = changes.audience === "churches" ? "churches" : "all";
-  if (changes.churchIds !== undefined) data.churchIds = changes.churchIds.filter(Boolean).slice(0, 500);
+  if (changes.churchIds !== undefined) {
+    // A church this admin cannot see keeps its place on the Bible.
+    const { isPrivate } = await import("@/lib/private-churches");
+    const now = await db.mediaBible.findUnique({ where: { id }, select: { churchIds: true } });
+    data.churchIds = [...new Set([...changes.churchIds.filter(Boolean), ...(now?.churchIds ?? []).filter(isPrivate)])].slice(0, 500);
+  }
   await db.mediaBible.update({ where: { id }, data });
   revalidatePath("/admin/bibles");
 }

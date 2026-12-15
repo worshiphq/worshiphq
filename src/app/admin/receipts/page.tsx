@@ -1,3 +1,4 @@
+import { ListedNote } from "@/components/admin/listed-note";
 import { requireSuperAdmin } from "@/lib/auth";
 import { getReceiptsPage } from "@/app/actions/admin-receipts";
 import { AdminShell } from "@/components/admin/admin-shell";
@@ -10,6 +11,7 @@ export default async function AdminReceiptsPage() {
   const data = await getReceiptsPage();
   return (
     <AdminShell email={sa.email} isOwner={sa.role === "owner"}>
+      <ListedNote />
       <ReceiptsClient data={data} />
     </AdminShell>
   );

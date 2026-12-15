@@ -4,6 +4,7 @@ import { LiveSearch } from "@/components/admin/list-tools";
 import Link from "@/components/ui/app-link";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { requireSuperAdmin } from "@/lib/auth";
+import { ListedNote, listedHere } from "@/components/admin/listed-note";
 import { db } from "@/lib/db";
 import { AdminShell, AdminCard } from "@/components/admin/admin-shell";
 import { AccountActions } from "@/components/admin/account-actions";
@@ -63,7 +64,7 @@ export default async function AdminAccountsPage({ searchParams }: { searchParams
     <AdminShell isOwner={sa.role === "owner"}>
       <div className="mb-6">
         <h1 className="text-xl font-bold tracking-tight">Accounts</h1>
-        <p className="mt-1 text-sm text-slate-400">Every person who signs in, grouped by church. Send someone a password reset link, or unlock an account that was locked for 24 hours. You are signed in as {sa.role === "owner" ? "the owner" : sa.name}.</p>
+        <p className="mt-1 text-sm text-slate-400">People who sign in, grouped by church. Send someone a password reset link, or unlock an account that was locked for 24 hours. You are signed in as {sa.role === "owner" ? "the owner" : sa.name}.</p>
       </div>
 
       <div className="mb-5">
@@ -74,6 +75,7 @@ export default async function AdminAccountsPage({ searchParams }: { searchParams
         <LiveSearch placeholder="Search a church, name, email or phone" className="[&_input]:h-10 [&_input]:w-full" />
       </div>
 
+      <ListedNote />
       {churches.length === 0 ? (
         <AdminCard className="p-8 text-center text-sm text-slate-400">No accounts match that.</AdminCard>
       ) : (
@@ -110,7 +112,7 @@ export default async function AdminAccountsPage({ searchParams }: { searchParams
 
       {pages > 1 && (
         <div className="mt-5 flex items-center justify-between text-sm text-slate-400">
-          <span>Page {page} of {pages} · {total} churches</span>
+          <span>Page {page} of {pages} · {total} {listedHere() ?? "churches"}</span>
           <div className="flex gap-2">
             {page > 1 && <Link href={link(page - 1)} className="inline-flex items-center gap-1 rounded-lg border border-white/10 px-3 py-1.5 hover:bg-white/5"><ChevronLeft className="size-4" /> Previous</Link>}
             {page < pages && <Link href={link(page + 1)} className="inline-flex items-center gap-1 rounded-lg border border-white/10 px-3 py-1.5 hover:bg-white/5">Next <ChevronRight className="size-4" /></Link>}

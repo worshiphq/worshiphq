@@ -1,3 +1,4 @@
+import { ListedNote } from "@/components/admin/listed-note";
 import { requireSuperAdmin } from "@/lib/auth";
 import { AdminShell } from "@/components/admin/admin-shell";
 import { LiveSearch, UrlFilter } from "@/components/admin/list-tools";
@@ -14,7 +15,7 @@ export const dynamic = "force-dynamic";
 
 const DAY = 86_400_000;
 const FILTERS = [
-  { value: "", label: "Every email" },
+  { value: "", label: "Any status" },
   { value: "failed", label: "Failed to send" },
   { value: "bad", label: "Bounced or blocked" },
   { value: "delivered", label: "Delivered or opened" },
@@ -85,10 +86,11 @@ export default async function AdminEmailsPage({ searchParams }: { searchParams: 
 
   return (
     <AdminShell email={sa.email} isOwner={sa.role === "owner"}>
+      <ListedNote />
       <div className="mb-6">
         <h1 className="text-lg font-bold tracking-tight">Emails</h1>
         <p className="text-sm text-slate-400">
-          Every email WorshipHQ sends: receipts, payment alerts, welcomes, outreach. Failed ones go again by
+          Emails WorshipHQ sends: receipts, payment alerts, welcomes, outreach. Failed ones go again by
           themselves every hour for 3 days, or press Send all failed. Sign-in codes and password links are listed
           without their contents and are never sent again.
         </p>

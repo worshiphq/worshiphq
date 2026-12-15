@@ -3,11 +3,12 @@
 import { PhoneInput } from "@/components/ui/phone-input";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { Loader2, UserPlus, ShieldCheck, Send, Unlock, Trash2 } from "lucide-react";
+import { Loader2, UserPlus, ShieldCheck, Send, Unlock, Trash2, EyeOff } from "lucide-react";
 import { AdminCard } from "@/components/admin/admin-shell";
-import { createSuperAdmin, resendAdminInvite, unlockSuperAdmin, removeSuperAdmin } from "@/app/actions/admin-team";
+import { PrivateChurchesPicker, type PickChurch } from "@/components/admin/private-churches-picker";
+import { createSuperAdmin, resendAdminInvite, unlockSuperAdmin, removeSuperAdmin, setPrivateChurches } from "@/app/actions/admin-team";
 
-export type TeamAdmin = { id: string; name: string; email: string; phone: string | null; active: boolean; invited: boolean; lastLoginAt: string | null; locked: boolean };
+export type TeamAdmin = { id: string; name: string; email: string; phone: string | null; active: boolean; invited: boolean; lastLoginAt: string | null; locked: boolean; /** Sent to the owner only. */ hiddenChurchIds?: string[] };
 
 const btn = "inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition-colors disabled:opacity-50";
 const ghost = `${btn} border border-white/10 bg-white/5 text-slate-200 hover:bg-white/10`;
@@ -15,8 +16,9 @@ const input = "w-full rounded-lg border border-white/10 bg-white/5 px-3 py-2 tex
 
 const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" }) : "never");
 
-export function TeamClient({ isOwner, ready, ownerEmail, admins }: { isOwner: boolean; ready: boolean; ownerEmail: string; admins: TeamAdmin[] }) {
+export function TeamClient({ isOwner, ready, ownerEmail, admins, churches = [] }: { isOwner: boolean; ready: boolean; ownerEmail: string; admins: TeamAdmin[]; churches?: PickChurch[] }) {
   const router = useRouter();
+  const [openFor, setOpenFor] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
 
@@ -67,6 +69,9 @@ export function TeamClient({ isOwner, ready, ownerEmail, admins }: { isOwner: bo
             </div>
             {isOwner && (
               <div className="flex flex-wrap gap-2">
+                <button className={ghost} aria-expanded={openFor === a.id} onClick={() => setOpenFor(openFor === a.id ? null : a.id)}>
+                  <EyeOff className="size-3.5" /> Hidden churches{a.hiddenChurchIds?.length ? ` (${a.hiddenChurchIds.length})` : ""}
+                </button>
                 <button className={ghost} disabled={!!busy} onClick={() => run(`re-${a.id}`, () => resendAdminInvite(a.id))}>
                   {busy === `re-${a.id}` ? <Loader2 className="size-3.5 animate-spin" /> : <Send className="size-3.5" />} {a.invited ? "Send the link again" : "Send a password link"}
                 </button>
@@ -80,6 +85,10 @@ export function TeamClient({ isOwner, ready, ownerEmail, admins }: { isOwner: bo
                   {busy === `rm-${a.id}` ? <Loader2 className="size-3.5 animate-spin" /> : <Trash2 className="size-3.5" />} Remove
                 </button>
               </div>
+            )}
+            {isOwner && openFor === a.id && (
+              <PrivateChurchesPicker key={(a.hiddenChurchIds ?? []).join()} name={a.name} churches={churches} initial={a.hiddenChurchIds ?? []}
+                saving={busy === `pc-${a.id}`} disabled={!!busy} onSave={(ids) => void run(`pc-${a.id}`, () => setPrivateChurches(a.id, ids))} />
             )}
           </div>
         ))}
