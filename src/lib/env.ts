@@ -89,7 +89,7 @@ const schema = z.object({
 
   // ── EMAIL ────────────────────────────────────────────
   EMAIL_PROVIDER: z.enum(["resend", "sendgrid", "smtp"]).default("resend"),
-  EMAIL_FROM: z.string().default("no-reply@worshiphq.org"),
+  EMAIL_FROM: z.string().default("no-reply@worshiphq.app"),
   RESEND_API_KEY: str,
   SENDGRID_API_KEY: str,
   SMTP_HOST: str,
@@ -114,7 +114,7 @@ const schema = z.object({
   // ── PUSH (Web Push / VAPID) ──────────────────────────
   NEXT_PUBLIC_VAPID_PUBLIC_KEY: str,
   VAPID_PRIVATE_KEY: str,
-  VAPID_SUBJECT: z.string().default("mailto:admin@worshiphq.org"),
+  VAPID_SUBJECT: z.string().default("mailto:info@worshiphq.app"),
 
   // ── STORAGE ──────────────────────────────────────────
   STORAGE_PROVIDER: z.enum(["cloudinary", "s3", "uploadthing", "supabase"]).default("cloudinary"),
