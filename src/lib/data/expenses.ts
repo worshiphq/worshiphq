@@ -6,8 +6,8 @@ import { db } from "@/lib/db";
 export async function fundBalances(churchId: string) {
   const [funds, given, spent] = await Promise.all([
     db.fund.findMany({ where: { churchId }, orderBy: { name: "asc" }, select: { id: true, name: true, restricted: true } }),
-    db.gift.groupBy({ by: ["fundId"], where: { churchId, fundId: { not: null } }, _sum: { amount: true } }),
-    db.expense.groupBy({ by: ["fundId"], where: { churchId, fundId: { not: null } }, _sum: { amount: true } }),
+    db.gift.groupBy({ by: ["fundId"], where: { churchId, offBalance: false, fundId: { not: null } }, _sum: { amount: true } }),
+    db.expense.groupBy({ by: ["fundId"], where: { churchId, offBalance: false, fundId: { not: null } }, _sum: { amount: true } }),
   ]);
   const g = new Map(given.map((x) => [x.fundId, Number(x._sum.amount ?? 0)]));
   const s = new Map(spent.map((x) => [x.fundId, Number(x._sum.amount ?? 0)]));
@@ -73,7 +73,7 @@ export async function vendorList(churchId: string) {
 
 /** Expenses in a period with no receipt photo and no receipt number. */
 export async function missingReceiptsCount(churchId: string, from: Date | null, to: Date | null) {
-  return db.expense.count({ where: { churchId, receiptUrl: null, receiptRef: null, ...(from && to ? { date: { gte: from, lte: to } } : {}) } });
+  return db.expense.count({ where: { churchId, receiptUrl: null, receiptRef: null, offBalance: false, ...(from && to ? { date: { gte: from, lte: to } } : {}) } });
 }
 
 /**

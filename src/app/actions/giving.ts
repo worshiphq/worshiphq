@@ -201,7 +201,12 @@ export async function saveTitheTemplate(formData: FormData) {
 }
 
 /** The date and service a whole batch was received at (both optional: today, not linked). */
-export interface BatchOptions { date?: string | null; service?: ServicePick | null }
+export interface BatchOptions {
+  date?: string | null;
+  service?: ServicePick | null;
+  /** Tithes only: text each member a receipt. Left out, receipts go only when the date is within the last week. */
+  sendReceipts?: boolean;
+}
 
 export interface TitheEntry {
   personId: string;
@@ -282,6 +287,8 @@ export async function recordTitheBatch(entries: TitheEntry[], opts: BatchOptions
   const batchAccountId = batchNotBanked ? null : await resolveAccountId(session.churchId, entries[0]?.accountId ?? null);
   const batchDate = opts.date && YMD.test(opts.date) ? formDate(opts.date) : new Date();
   const serviceIncomeId = await serviceLinkFor(session, opts.date, opts.service);
+  // Catching up on old tithes must not text everyone a receipt (and spend credits) unless they ask for it.
+  const sendReceipts = opts.sendReceipts ?? Date.now() - batchDate.getTime() <= 8 * 86400000;
 
   const [people, church] = await Promise.all([
     db.person.findMany({
@@ -327,7 +334,7 @@ export async function recordTitheBatch(entries: TitheEntry[], opts: BatchOptions
     });
     recorded++;
 
-    if (person.phone && !insufficientCredits) {
+    if (sendReceipts && person.phone && !insufficientCredits) {
       const amountStr = entry.amount.toLocaleString("en-GH", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
       const msg = template
         .replace(/\{name\}/gi, donorName)

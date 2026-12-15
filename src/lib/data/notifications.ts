@@ -28,7 +28,7 @@ async function _getRecentNotifications(churchId: string): Promise<AppNotificatio
       take: 10,
     }),
     db.gift.findMany({
-      where: { churchId, date: { gte: since } },
+      where: { churchId, offBalance: false, date: { gte: since } },
       select: { id: true, amount: true, method: true, date: true },
       orderBy: { date: "desc" },
       take: 10,

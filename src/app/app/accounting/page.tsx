@@ -28,11 +28,11 @@ export default async function AccountingPage({
     db.fund.findMany({
       where: { churchId: session.churchId },
       orderBy: { name: "asc" },
-      select: { id: true, name: true, color: true, restricted: true, gifts: { select: { amount: true } }, expenses: { select: { amount: true } } },
+      select: { id: true, name: true, color: true, restricted: true, gifts: { where: { offBalance: false }, select: { amount: true } }, expenses: { where: { offBalance: false }, select: { amount: true } } },
     }),
     db.transaction.aggregate({ where: { churchId: session.churchId, accountId: null, pendingDeposit: false }, _sum: { amount: true }, _count: true }),
-    db.gift.aggregate({ where: { churchId: session.churchId, accountId: null, pendingDeposit: false }, _sum: { amount: true }, _count: true }),
-    db.expense.aggregate({ where: { churchId: session.churchId, accountId: null }, _sum: { amount: true }, _count: true }),
+    db.gift.aggregate({ where: { churchId: session.churchId, accountId: null, pendingDeposit: false, offBalance: false }, _sum: { amount: true }, _count: true }),
+    db.expense.aggregate({ where: { churchId: session.churchId, accountId: null, offBalance: false }, _sum: { amount: true }, _count: true }),
     // Money received but not put into an account yet (e.g. cash still in hand).
     db.transaction.aggregate({ where: { churchId: session.churchId, pendingDeposit: true }, _sum: { amount: true }, _count: true }),
     db.gift.aggregate({ where: { churchId: session.churchId, pendingDeposit: true }, _sum: { amount: true }, _count: true }),

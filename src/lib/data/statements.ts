@@ -25,13 +25,19 @@ export interface StatementDetail {
   gifts: { id: string; amount: number; date: string; method: string; fund: string }[];
 }
 
-const yearStart = (year: number) => new Date(year, 0, 1);
+const inYear = (year: number) => ({ gte: new Date(year, 0, 1), lt: new Date(year + 1, 0, 1) });
+
+/** The year asked for, kept between 1980 and this year. */
+export function statementYear(v: unknown): number {
+  const now = new Date().getFullYear(), y = Math.floor(Number(v));
+  return Number.isFinite(y) && y >= 1980 && y <= now ? y : now;
+}
 
 /** One page of the people who have given this year, matching the search. Totals are worked out in the database. */
 export async function queryDonors(churchId: string, year: number, search: string, pageWanted: number) {
   const where = {
     churchId,
-    gifts: { some: { date: { gte: yearStart(year) } } },
+    gifts: { some: { date: inYear(year) } },
     AND: await personSearchAnd(churchId, search),
   };
   const total = await db.person.count({ where });
@@ -48,7 +54,7 @@ export async function queryDonors(churchId: string, year: number, search: string
   const sums = ids.length
     ? await db.gift.groupBy({
       by: ["personId", "fundId"],
-      where: { churchId, personId: { in: ids }, date: { gte: yearStart(year) } },
+      where: { churchId, personId: { in: ids }, date: inYear(year) },
       _sum: { amount: true },
       _count: { _all: true },
     })
@@ -76,7 +82,7 @@ export async function getStatement(churchId: string, year: number, personId: str
     select: {
       id: true, firstName: true, lastName: true, phone: true, email: true, memberId: true,
       gifts: {
-        where: { date: { gte: yearStart(year) } },
+        where: { date: inYear(year) },
         select: { id: true, amount: true, date: true, method: true, fund: { select: { name: true } } },
         orderBy: { date: "asc" },
       },

@@ -15,6 +15,8 @@ import { Badge } from "@/components/ui/badge";
 import { Avatar } from "@/components/ui/avatar";
 import { StatCard } from "@/components/app/stat-card";
 import { useFeedback } from "@/components/ui/feedback";
+import { PastDateHint } from "@/components/app/past-date-hint";
+import { isPastDate } from "@/lib/past-records/shared";
 import { recordTitheBatch, recordGivingBatch, saveTitheTemplate, type TitheEntry } from "@/app/actions/giving";
 import { AccountSelect, type AccountOption } from "@/components/app/account-select";
 import { CollectionForm } from "@/components/app/collection-form";
@@ -280,6 +282,10 @@ function BatchRecorder({ fundType, activeFundName, accounts, bare = false, onDon
   const [lumpMode, setLumpMode] = useState(fundType !== "tithes");
   // When it was received and at which service, so Service income can show it next to that service.
   const [date, setDate] = useState(() => new Date().toISOString().slice(0, 10));
+  // Catching up on old tithes: no receipt texts unless they ask for them.
+  const oldDate = isPastDate(date, new Date().toISOString().slice(0, 10), 7);
+  const [textOld, setTextOld] = useState(false);
+  const sendReceipts = !oldDate || textOld;
   const service = useServicePicker(date, { id: `batch-service-${fundType}` });
 
   // Members are looked up on the server as you type (after a 300ms pause), so none are loaded with the page.
@@ -333,7 +339,7 @@ function BatchRecorder({ fundType, activeFundName, accounts, bare = false, onDon
   const handleSubmit = () => {
     if (!validEntries.length) { toast("Add at least one entry with an amount", "error"); return; }
     const isTithe = fundType === "tithes";
-    showBusy(isTithe ? "Recording tithes & sending receipts…" : `Recording ${activeFundName}…`);
+    showBusy(isTithe ? (sendReceipts ? "Recording tithes & sending receipts…" : "Recording tithes…") : `Recording ${activeFundName}…`);
     startTransition(async () => {
       const batch: TitheEntry[] = validEntries.map((e) => ({
         personId: e.personId,
@@ -341,7 +347,7 @@ function BatchRecorder({ fundType, activeFundName, accounts, bare = false, onDon
         method: e.method,
         accountId: accountId || null,
       }));
-      const opts = { date, service: service.pick };
+      const opts = { date, service: service.pick, sendReceipts };
       const result = isTithe
         ? await recordTitheBatch(batch, opts)
         : await recordGivingBatch(activeFundName, batch, opts);
@@ -396,9 +402,16 @@ function BatchRecorder({ fundType, activeFundName, accounts, bare = false, onDon
 
       {/* Date and service */}
       <div className="mb-4 grid gap-3 sm:grid-cols-2">
-        <div><Label htmlFor={`batch-date-${fundType}`}>Date</Label><Input id={`batch-date-${fundType}`} type="date" value={date} onChange={(e) => setDate(e.target.value)} /></div>
+        <div><Label htmlFor={`batch-date-${fundType}`}>Date</Label><Input id={`batch-date-${fundType}`} type="date" value={date} onChange={(e) => setDate(e.target.value)} /><PastDateHint date={date} /></div>
         {service.field}
       </div>
+
+      {fundType === "tithes" && oldDate && (
+        <label className="mb-4 flex cursor-pointer items-start gap-2.5 rounded-xl border border-line bg-surface-2 p-3 text-sm">
+          <input type="checkbox" className="mt-0.5 accent-[var(--color-primary)]" checked={textOld} onChange={(e) => setTextOld(e.target.checked)} />
+          <span><span className="font-medium text-ink">Text each member a receipt</span><span className="block text-xs text-ink-muted">Off because this date is more than a week ago. Turning it on uses SMS credits.</span></span>
+        </label>
+      )}
 
       {/* Default method */}
       <div className="mb-4">

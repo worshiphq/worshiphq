@@ -66,7 +66,7 @@ export async function GET(_req: NextRequest, ctx: RouteContext<"/api/export/[typ
     headers = ["Date", "Donor", "Amount", "Currency", "Fund", "Method", "Recurring", "Reference"];
     rows = gifts.map((g) => [
       fmtDate(g.date), g.donorName, Number(g.amount).toFixed(2), g.currency, g.fund?.name,
-      g.method, g.recurring ? "Yes" : "No", g.reference,
+      g.method, g.recurring ? "Yes" : "No", g.reference?.startsWith("past:") ? "Past record" : g.reference,
     ]);
   } else if (type === "tithes") {
     if (!session.sections.includes("giving") && !session.sections.includes("accounting"))

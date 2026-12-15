@@ -1,5 +1,6 @@
 "use client";
 
+import { PastDateHint } from "@/components/app/past-date-hint";
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { AlertTriangle, Banknote, Smartphone, Landmark, Loader2, Send } from "lucide-react";
@@ -107,7 +108,7 @@ export function CollectionForm({ fundName, funds, accounts, onDone, serviceHint,
             </select>
           )}
         </div>
-        <div><Label htmlFor="col-date">Date</Label><Input id="col-date" type="date" value={date} onChange={(e) => setDate(e.target.value)} /></div>
+        <div><Label htmlFor="col-date">Date</Label><Input id="col-date" type="date" value={date} onChange={(e) => setDate(e.target.value)} /><PastDateHint date={date} /></div>
         {service.field}
       </div>
 

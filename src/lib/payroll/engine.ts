@@ -381,8 +381,8 @@ async function fundCheck(tx: Tx, churchId: string, fundId: string | null | undef
   if (!fund) throw new PayrollError("That fund was not found.");
   if (fund.restricted) {
     const [given, spent] = await Promise.all([
-      tx.gift.aggregate({ where: { churchId, fundId }, _sum: { amount: true } }),
-      tx.expense.aggregate({ where: { churchId, fundId }, _sum: { amount: true } }),
+      tx.gift.aggregate({ where: { churchId, fundId, offBalance: false }, _sum: { amount: true } }),
+      tx.expense.aggregate({ where: { churchId, fundId, offBalance: false }, _sum: { amount: true } }),
     ]);
     const balance = Number(given._sum.amount ?? 0) - Number(spent._sum.amount ?? 0);
     if (amount > balance + 0.004) throw new PayrollError(`${fund.name} only holds GHS ${balance.toFixed(2)}. Pay from another fund or none.`);

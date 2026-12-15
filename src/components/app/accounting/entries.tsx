@@ -205,6 +205,7 @@ function EntryRow({ row, canWrite, canDelete, onHide }: { row: LedgerRow; canWri
           <div className="truncate text-xs text-ink-faint">
             {row.category}{row.fund && row.fund !== row.category ? ` · ${row.fund}` : ""}{row.method ? ` · ${row.method}` : ""}{accountName ? ` · ${accountName}` : ""}
             {row.pending && <span className="ml-1.5 rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-700">Not banked yet</span>}
+            {row.past && <span className="ml-1.5 rounded-full bg-surface-2 px-1.5 py-0.5 text-[10px] font-semibold text-ink-muted">Past record</span>}
           </div>
         </button>
         <div className="flex shrink-0 items-center gap-2">

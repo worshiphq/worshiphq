@@ -1,3 +1,4 @@
+import { PastRecordsLink } from "@/components/app/past-date-hint";
 import { redirect } from "next/navigation";
 import { requireSession } from "@/lib/auth";
 import { hasSection, canEdit } from "@/lib/permissions";
@@ -52,6 +53,7 @@ export default async function MoneyOutPage({ searchParams }: { searchParams: Pro
   ]);
 
   return (
+    <>
     <MoneyOutClient
       rows={rows.map((r) => ({
         id: r.id, description: r.description, amount: r.amount, category: r.category, date: r.date.toISOString(),
@@ -71,5 +73,7 @@ export default async function MoneyOutPage({ searchParams }: { searchParams: Pro
       canWrite={canEdit(session, "expenses")}
       canDelete={canEdit(session, "expenses") && session.canDelete}
     />
+    {canEdit(session, "expenses") && <PastRecordsLink what="spending" />}
+    </>
   );
 }

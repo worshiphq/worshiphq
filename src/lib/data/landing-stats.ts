@@ -12,7 +12,7 @@ export async function getRealStats(): Promise<RealStats> {
       db.church.count({ where: live }),
       db.church.groupBy({ by: ["country"], where: live }),
       db.person.count({ where: { church: live } }),
-      db.gift.aggregate({ where: { church: live }, _sum: { amount: true } }),
+      db.gift.aggregate({ where: { church: live, offBalance: false }, _sum: { amount: true } }),
       db.attendanceRecord.count({ where: { church: live } }),
     ]);
     return {

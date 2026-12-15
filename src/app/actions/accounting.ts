@@ -22,8 +22,8 @@ export async function loadUnassignedEntries() {
   const session = await requireAccountingReader();
   const [txns, gifts, expenses] = await Promise.all([
     db.transaction.findMany({ where: { churchId: session.churchId, accountId: null }, select: { id: true, description: true, category: true, fund: true, amount: true, date: true, pendingDeposit: true } }),
-    db.gift.findMany({ where: { churchId: session.churchId, accountId: null }, select: { id: true, donorName: true, amount: true, date: true, pendingDeposit: true, fund: { select: { name: true } } } }),
-    db.expense.findMany({ where: { churchId: session.churchId, accountId: null }, select: { id: true, description: true, category: true, amount: true, date: true, vendor: true } }),
+    db.gift.findMany({ where: { churchId: session.churchId, accountId: null, offBalance: false }, select: { id: true, donorName: true, amount: true, date: true, pendingDeposit: true, fund: { select: { name: true } } } }),
+    db.expense.findMany({ where: { churchId: session.churchId, accountId: null, offBalance: false }, select: { id: true, description: true, category: true, amount: true, date: true, vendor: true } }),
   ]);
   const rows = [
     ...txns.map((t) => ({ id: t.id, description: t.description, category: t.category, fund: t.fund ?? "General", amount: Number(t.amount), date: t.date.toISOString(), source: "manual" as const, accountId: null, pending: t.pendingDeposit })),
@@ -122,12 +122,12 @@ export async function moveLedgerEntryAccount(source: "manual" | "giving" | "expe
     const exp = await db.expense.findFirst({ where: { id, churchId: session.churchId }, select: { id: true, description: true, payrollRunId: true, staffLoanId: true } });
     if (!exp) return { ok: false, error: "Entry not found." };
     if (exp.payrollRunId || exp.staffLoanId) return { ok: false, error: "This came from Payroll. Reverse it from the payroll run instead." };
-    await db.expense.update({ where: { id }, data: { accountId } });
+    await db.expense.update({ where: { id }, data: { accountId, offBalance: false } });
     await audit(session, "update", "expense", `Moved "${exp.description}" to ${account.name}`, id);
   } else {
     const gift = await db.gift.findFirst({ where: { id, churchId: session.churchId }, select: { id: true, donorName: true } });
     if (!gift) return { ok: false, error: "Entry not found." };
-    await db.gift.update({ where: { id }, data: { accountId, pendingDeposit: false } });
+    await db.gift.update({ where: { id }, data: { accountId, pendingDeposit: false, offBalance: false } });
     await audit(session, "update", "gift", `Moved ${gift.donorName ?? "gift"} to ${account.name}`, id);
   }
 

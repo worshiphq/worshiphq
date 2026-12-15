@@ -25,7 +25,8 @@ export function fundKind(name: string | null | undefined): FundKind {
 
 /** A gift written by the "record collection" form (a counted total, not a person). */
 export function isCollectionGift(g: { donorName: string | null; reference: string | null }): boolean {
-  return !g.reference && /collection/i.test(g.donorName ?? "");
+  // Past records carry a "past:" key as their reference (never a Paystack one).
+  return (!g.reference || g.reference.startsWith("past:")) && /collection/i.test(g.donorName ?? "");
 }
 
 /** Value stored on the Gift for each channel (Mobile Money keeps the network). */

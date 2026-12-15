@@ -1,3 +1,4 @@
+import { PastRecordsLink } from "@/components/app/past-date-hint";
 import { requireModule } from "@/lib/auth";
 import { canEdit } from "@/lib/permissions";
 import { getGiving, getTitheData } from "@/lib/data/giving";
@@ -69,6 +70,7 @@ export default async function GivingPage({
           customFunds={customFunds}
         />
       </div>
+      {canEdit(session, "giving") && <PastRecordsLink what="giving" />}
     </div>
   );
 }

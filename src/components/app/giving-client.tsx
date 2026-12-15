@@ -1,5 +1,6 @@
 "use client";
 
+import { PastDateHint } from "@/components/app/past-date-hint";
 import { useState, useTransition } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import {
@@ -335,7 +336,7 @@ function RecordGiftDialog({ funds, accounts, onClose }: { funds: { name: string 
             </div>
           </div>
           <div className="grid gap-3 sm:grid-cols-2">
-            <div><Label htmlFor="gdate">Date</Label><Input id="gdate" name="date" type="date" value={date} onChange={(e) => setDate(e.target.value)} /></div>
+            <div><Label htmlFor="gdate">Date</Label><Input id="gdate" name="date" type="date" value={date} onChange={(e) => setDate(e.target.value)} /><PastDateHint date={date} /></div>
             {service.field}
           </div>
           <input type="hidden" name="serviceName" value={service.pick?.name ?? ""} />

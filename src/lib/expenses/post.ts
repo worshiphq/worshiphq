@@ -139,8 +139,8 @@ export async function resolveLinks(ctx: Ctx, input: Pick<ExpenseInput, "accountI
 /** Money given to a fund minus what has been spent from it (optionally leaving one expense out). */
 export async function fundBalance(tx: Tx | typeof db, churchId: string, fundId: string, excludeExpenseId?: string): Promise<number> {
   const [given, spent] = await Promise.all([
-    tx.gift.aggregate({ where: { churchId, fundId }, _sum: { amount: true } }),
-    tx.expense.aggregate({ where: { churchId, fundId, ...(excludeExpenseId ? { id: { not: excludeExpenseId } } : {}) }, _sum: { amount: true } }),
+    tx.gift.aggregate({ where: { churchId, fundId, offBalance: false }, _sum: { amount: true } }),
+    tx.expense.aggregate({ where: { churchId, fundId, offBalance: false, ...(excludeExpenseId ? { id: { not: excludeExpenseId } } : {}) }, _sum: { amount: true } }),
   ]);
   return Number(given._sum.amount ?? 0) - Number(spent._sum.amount ?? 0);
 }

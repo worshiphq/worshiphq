@@ -1,3 +1,4 @@
+import { PastRecordsLink } from "@/components/app/past-date-hint";
 import { requireModule } from "@/lib/auth";
 import { canEdit } from "@/lib/permissions";
 import { db } from "@/lib/db";
@@ -61,6 +62,7 @@ export default async function ExpensesPage({ searchParams }: { searchParams: Pro
   const categories = [...new Set([...usedRecent.map((u) => u.category), ...EXPENSE_CATEGORIES, ...allUsed.map((e) => e.category).filter(Boolean)])];
 
   return (
+    <>
     <ExpensesClient
       ledger={ledger}
       accounts={accounts}
@@ -90,5 +92,7 @@ export default async function ExpensesPage({ searchParams }: { searchParams: Pro
       fundAccounting={ctx.fundAccounting}
       budgetsOn={ctx.budgetsOn}
     />
+    {canWrite && <PastRecordsLink what="spending" />}
+    </>
   );
 }

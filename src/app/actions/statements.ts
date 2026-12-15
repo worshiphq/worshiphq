@@ -1,7 +1,7 @@
 "use server";
 
 import { requireSession } from "@/lib/auth";
-import { queryDonors, getStatement } from "@/lib/data/statements";
+import { queryDonors, getStatement, statementYear } from "@/lib/data/statements";
 
 async function giving() {
   const session = await requireSession();
@@ -9,14 +9,14 @@ async function giving() {
   return session;
 }
 
-/** One page of this year's donors for a search. Called as the user types. */
-export async function searchDonors(search: string, _filters: Record<string, never>, page: number) {
+/** One page of one year's donors for a search. Called as the user types. */
+export async function searchDonors(search: string, filters: { year: number }, page: number) {
   const session = await giving();
-  return queryDonors(session.churchId, new Date().getFullYear(), search, page);
+  return queryDonors(session.churchId, statementYear(filters?.year), search, page);
 }
 
 /** The full statement for one donor, loaded when their row is opened. */
-export async function loadStatement(personId: string) {
+export async function loadStatement(personId: string, year?: number) {
   const session = await giving();
-  return getStatement(session.churchId, new Date().getFullYear(), personId);
+  return getStatement(session.churchId, statementYear(year), personId);
 }

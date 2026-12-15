@@ -49,6 +49,8 @@ export interface LedgerRow {
   method?: string | null;
   /** Received but not put into an account yet (e.g. cash in hand). */
   pending?: boolean;
+  /** Entered in Past records as history: counted in the totals, never in an account balance. */
+  past?: boolean;
   /** A summarised day of giving: the gifts inside it. */
   group?: LedgerRow[];
   /** Expense rows only: the details the Expenses page filters and shows. */
@@ -163,14 +165,14 @@ async function loadRows(churchId: string, from: Date | null, to: Date | null): P
   const where = { churchId, ...(from && to ? { date: { gte: from, lte: to } } : {}) };
   const [txns, gifts, expenses] = await Promise.all([
     db.transaction.findMany({ where, select: { id: true, description: true, category: true, fund: true, amount: true, date: true, accountId: true, pendingDeposit: true } }),
-    db.gift.findMany({ where, select: { id: true, donorName: true, amount: true, date: true, accountId: true, pendingDeposit: true, method: true, fund: { select: { name: true } }, person: { select: { firstName: true, lastName: true } } } }),
-    db.expense.findMany({ where, select: { id: true, description: true, category: true, amount: true, date: true, vendor: true, accountId: true, paymentMethod: true, receiptUrl: true, receiptRef: true, budgetId: true, vendorId: true, source: true } }),
+    db.gift.findMany({ where, select: { id: true, donorName: true, amount: true, date: true, accountId: true, pendingDeposit: true, offBalance: true, method: true, fund: { select: { name: true } }, person: { select: { firstName: true, lastName: true } } } }),
+    db.expense.findMany({ where, select: { id: true, description: true, category: true, amount: true, date: true, vendor: true, accountId: true, paymentMethod: true, receiptUrl: true, receiptRef: true, budgetId: true, vendorId: true, source: true, offBalance: true } }),
   ]);
   return [
     ...txns.map((t): LedgerRow => ({ id: t.id, description: t.description, category: t.category, fund: t.fund ?? "General", amount: Number(t.amount), date: t.date.toISOString(), source: "manual", accountId: t.accountId, pending: t.pendingDeposit })),
     // Expenses live in their own table (the single source of truth), shown here as outgoing rows.
     ...expenses.map((e): LedgerRow => ({
-      id: e.id, description: `${e.description}${e.vendor ? ` (${e.vendor})` : ""}`, category: e.category, fund: "General", amount: -Number(e.amount), date: e.date.toISOString(), source: "expense", accountId: e.accountId,
+      id: e.id, description: `${e.description}${e.vendor ? ` (${e.vendor})` : ""}`, category: e.category, fund: "General", amount: -Number(e.amount), date: e.date.toISOString(), source: "expense", accountId: e.accountId, past: e.offBalance,
       meta: { paymentMethod: e.paymentMethod, hasReceipt: !!(e.receiptUrl || e.receiptRef), receiptRef: e.receiptRef, budgetId: e.budgetId, vendor: e.vendor, vendorId: e.vendorId, origin: e.source },
     })),
     ...gifts.map((g): LedgerRow => ({
@@ -183,6 +185,7 @@ async function loadRows(churchId: string, from: Date | null, to: Date | null): P
       source: "giving",
       accountId: g.accountId,
       pending: g.pendingDeposit,
+      past: g.offBalance,
       method: METHOD[g.method] ?? g.method,
     })),
   ];
@@ -198,8 +201,8 @@ function filterRows(rows: LedgerRow[], f: LedgerFilters, defaultId: string | nul
     if (f.category && r.category !== f.category) return false;
     if (f.account) {
       const eff = r.accountId ?? null;
-      if (f.account === "none") { if (eff) return false; }
-      else if (r.pending || (eff ?? defaultId) !== f.account) return false; // money with no account counts under the default one (unless it's not banked yet)
+      if (f.account === "none") { if (eff || r.past) return false; }
+      else if (r.pending || r.past || (eff ?? defaultId) !== f.account) return false; // money with no account counts under the default one (unless it's not banked yet)
     }
     if (q && !`${r.description} ${r.category} ${r.fund}`.toLowerCase().includes(q)) return false;
     // Expense-only filters: a row that is not an expense never matches them.
@@ -295,7 +298,7 @@ function summariseGiving(rows: LedgerRow[]): LedgerRow[] {
   const groups = new Map<string, LedgerRow[]>();
   for (const r of rows) {
     if (r.source !== "giving") { out.push(r); continue; }
-    const k = `${r.date.slice(0, 10)}|${r.fund}|${r.accountId ?? ""}`;
+    const k = `${r.date.slice(0, 10)}|${r.fund}|${r.accountId ?? ""}|${r.past ? "past" : ""}`;
     (groups.get(k) ?? groups.set(k, []).get(k)!).push(r);
   }
   for (const [k, items] of groups) {
@@ -311,6 +314,7 @@ function summariseGiving(rows: LedgerRow[]): LedgerRow[] {
       date: latest.date,
       source: "giving",
       accountId: items[0].accountId,
+      past: items[0].past,
       group: items.sort((a, b) => b.date.localeCompare(a.date)).slice(0, 300),
     });
   }
@@ -348,7 +352,7 @@ export async function getLedger(churchId: string, period: Period, filters: Ledge
 
   const acct = new Map<string, { accountId: string | null; income: number; expenses: number; count: number }>();
   for (const r of filtered) {
-    const eff = r.pending ? null : r.accountId ?? defaultId;
+    const eff = r.pending || r.past ? null : r.accountId ?? defaultId;
     const k = eff ?? "";
     const e = acct.get(k) ?? { accountId: eff, income: 0, expenses: 0, count: 0 };
     if (r.amount >= 0) e.income += r.amount; else e.expenses += -r.amount;
@@ -390,6 +394,6 @@ export async function getLedgerRows(churchId: string, period: Period, filters: L
   ]);
   const filtered = filterRows(rows, filters, defaultId).sort((a, b) => a.date.localeCompare(b.date));
   const names = new Map(accounts.map((a) => [a.id, a.name]));
-  if (defaultId) for (const r of filtered) if (!r.accountId && !r.pending) r.accountId = defaultId;
+  if (defaultId) for (const r of filtered) if (!r.accountId && !r.pending && !r.past) r.accountId = defaultId;
   return { label, rows: filtered, accounts: names };
 }

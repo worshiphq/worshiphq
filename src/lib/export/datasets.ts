@@ -80,7 +80,7 @@ export const DATASETS: Dataset[] = [
         rows: rows.map((g) => [
           d(g.date),
           g.person ? `${g.person.firstName} ${g.person.lastName}` : (g.donorName ?? "Anonymous"),
-          n(g.amount), String(g.method).replace(/_/g, " "), g.fund?.name ?? "", g.reference ?? "",
+          n(g.amount), String(g.method).replace(/_/g, " "), g.fund?.name ?? "", g.reference?.startsWith("past:") ? "Past record" : g.reference ?? "",
         ]),
       };
     },

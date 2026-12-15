@@ -302,7 +302,7 @@ async function allTargetsFor(
       // itself, not the person) - so a second gift still gets its own thank-you,
       // but the same gift never re-fires on every hourly run within the window.
       const recentGifts = await db.gift.findMany({
-        where: { churchId, date: { gte: sevenDaysAgo }, thanksSentAt: null, personId: { not: null } },
+        where: { churchId, offBalance: false, date: { gte: sevenDaysAgo }, thanksSentAt: null, personId: { not: null } },
         select: { id: true, personId: true },
       });
       const byPerson = new Map<string, string[]>();

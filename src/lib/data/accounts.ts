@@ -28,8 +28,9 @@ export async function getAccountsWithBalances(churchId: string): Promise<Account
     }),
     // Money marked "not banked yet" is real income but sits in no account, so it is left out here.
     db.transaction.groupBy({ by: ["accountId"], where: { churchId, pendingDeposit: false }, _sum: { amount: true } }),
-    db.gift.groupBy({ by: ["accountId"], where: { churchId, pendingDeposit: false }, _sum: { amount: true } }),
-    db.expense.groupBy({ by: ["accountId"], where: { churchId }, _sum: { amount: true } }),
+    // Past records (offBalance) are history only: the opening balance already includes them.
+    db.gift.groupBy({ by: ["accountId"], where: { churchId, pendingDeposit: false, offBalance: false }, _sum: { amount: true } }),
+    db.expense.groupBy({ by: ["accountId"], where: { churchId, offBalance: false }, _sum: { amount: true } }),
   ]);
 
   // The default account (first by the ordering above) absorbs any money that was
@@ -205,8 +206,8 @@ export async function getAccountHistory(churchId: string, accountId: string): Pr
 
   const [txns, gifts, expenses] = await Promise.all([
     db.transaction.findMany({ where: { churchId, ...bankedFilter }, select: { id: true, description: true, amount: true, date: true } }),
-    db.gift.findMany({ where: { churchId, ...bankedFilter }, select: { id: true, donorName: true, amount: true, date: true, fund: { select: { name: true } } } }),
-    db.expense.findMany({ where: { churchId, ...acctFilter }, select: { id: true, description: true, amount: true, date: true, vendor: true } }),
+    db.gift.findMany({ where: { churchId, offBalance: false, ...bankedFilter }, select: { id: true, donorName: true, amount: true, date: true, fund: { select: { name: true } } } }),
+    db.expense.findMany({ where: { churchId, offBalance: false, ...acctFilter }, select: { id: true, description: true, amount: true, date: true, vendor: true } }),
   ]);
 
   type E = { id: string; date: Date; description: string; source: "manual" | "giving" | "expense"; amount: number };

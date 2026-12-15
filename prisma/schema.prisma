@@ -417,6 +417,7 @@ model Church {
   maintenanceRecords   MaintenanceRecord[]
   expenseRequests      ExpenseRequest[]
   recurringExpenses    RecurringExpense[]
+  pushSubscriptions PushSubscription[]
 }
 
 /// One encrypted snapshot of a church's data, stored in R2 (objectKey). Rows
@@ -570,6 +571,8 @@ model User {
   staffReports        StaffMember[]       @relation("StaffReportsTo")
 
   maintenanceAssigned MaintenanceRequest[]
+  pushSubscriptions PushSubscription[]
+  notificationPref  NotificationPref?
 
   @@index([churchId])
 }
@@ -953,6 +956,7 @@ model Gift {
   reference       String? // Paystack reference
   receiptSent     Boolean        @default(false)
   pendingDeposit  Boolean        @default(false) // received but not banked into an account yet
+  offBalance      Boolean        @default(false) // an old record (Past records): counted in reports for its date, never in an account or fund balance
   date            DateTime       @default(now())
   // Set once the "giving thanks" automation has texted the donor for this gift
   // specifically (see src/lib/automations/run.ts) - distinct from receiptSent,
@@ -2069,6 +2073,7 @@ model Expense {
   notes             String?             @db.Text
   createdById       String?
   createdByName     String?
+  offBalance        Boolean             @default(false) // an old record (Past records): in reports for its date, never in a balance
   updatedAt         DateTime            @default(now()) @updatedAt
   fuel              VehicleFuel?
   maintenanceRecord MaintenanceRecord?
@@ -3970,4 +3975,32 @@ model MinistryMember {
   @@unique([ministryId, personId])
   @@index([churchId])
   @@index([personId])
+}
+
+// ── Phone and computer notifications (sql/past-records-and-push.sql) ──
+/// One browser or installed app that a team member allowed to receive alerts.
+model PushSubscription {
+  id         String    @id @default(cuid())
+  userId     String
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  churchId   String
+  church     Church    @relation(fields: [churchId], references: [id], onDelete: Cascade)
+  endpoint   String    @unique @db.Text
+  p256dh     String
+  auth       String
+  device     String    @default("This device")
+  createdAt  DateTime  @default(now())
+  lastSentAt DateTime?
+  failures   Int       @default(0)
+
+  @@index([churchId])
+  @@index([userId])
+}
+
+/// Alerts a team member switched off. No row = everything their role can see.
+model NotificationPref {
+  userId    String   @id
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  muted     String[] @default([])
+  updatedAt DateTime @updatedAt
 }

@@ -8,6 +8,7 @@ export const USAGE_LABELS: Record<string, string> = {
   dayborn: "Dayborn",
   harvest: "Harvest",
   pledges: "Pledges",
+  "past-records": "Past records",
   levies: "Levies",
   "service-income": "Service income",
   welfare: "Welfare and dues",

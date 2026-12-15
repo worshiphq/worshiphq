@@ -2,15 +2,14 @@ import { requireModule } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { StatementsClient } from "@/components/app/statements-client";
 import { PageHeader } from "@/components/app/page-header";
-import { queryDonors } from "@/lib/data/statements";
+import { queryDonors, statementYear } from "@/lib/data/statements";
 
 export const metadata = { title: "Giving statements" };
 
-export default async function StatementsPage() {
+export default async function StatementsPage({ searchParams }: { searchParams: Promise<{ year?: string }> }) {
   const session = await requireModule("giving");
 
-  const now = new Date();
-  const year = now.getFullYear();
+  const year = statementYear((await searchParams).year);
 
   const [first, church] = await Promise.all([
     queryDonors(session.churchId, year, "", 1),
@@ -27,6 +26,8 @@ export default async function StatementsPage() {
         description={`${year} giving summary for each member. Click a member to view their detailed statement.`}
       />
       <StatementsClient
+        key={year}
+        thisYear={new Date().getFullYear()}
         initial={first}
         year={year}
         churchName={church?.name ?? ""}

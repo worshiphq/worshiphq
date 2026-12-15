@@ -19,7 +19,7 @@ export type ExpenseDetail = {
   assetLink: { href: string; label: string } | null;
 };
 
-const SOURCE: Record<string, string> = { fuel: "Fuel for", maintenance: "Service or repair:", repair: "Repair", request: "Paid request", recurring: "Regular payment", asset: "Purchase of" };
+const SOURCE: Record<string, string> = { fuel: "Fuel for", maintenance: "Service or repair:", repair: "Repair", request: "Paid request", recurring: "Regular payment", asset: "Purchase of", past: "Entered in Past records" };
 
 export function ExpenseSheet({ d, accountName, fundName, canWrite, canDelete, onEdit, onClose }: {
   d: ExpenseDetail; accountName: string | null; fundName: string | null; canWrite: boolean; canDelete: boolean; onEdit: () => void; onClose: () => void;

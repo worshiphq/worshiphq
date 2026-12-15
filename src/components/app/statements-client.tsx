@@ -4,7 +4,8 @@ import { useServerList } from "@/components/ui/use-server-list";
 import { searchDonors, loadStatement } from "@/app/actions/statements";
 import type { DonorRow, StatementDetail } from "@/lib/data/statements";
 import { Spinner } from "@/components/ui/spinner";
-import { useState, useRef } from "react";
+import { useState, useRef, useTransition } from "react";
+import { useRouter } from "next/navigation";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -19,11 +20,13 @@ function formatGHS(n: number) {
 export function StatementsClient({
   initial,
   year,
+  thisYear,
   churchName,
   churchAddress,
 }: {
   initial: { rows: DonorRow[]; total: number; page: number };
   year: number;
+  thisYear: number;
   churchName: string;
   churchAddress: string;
 }) {
@@ -32,13 +35,15 @@ export function StatementsClient({
   const [opening, setOpening] = useState(false);
   const printRef = useRef<HTMLDivElement>(null);
 
-  const list = useServerList<DonorRow, Record<string, never>>({ initial, query: search, filters: {}, fetchPage: searchDonors });
+  const list = useServerList<DonorRow, { year: number }>({ initial, query: search, filters: { year }, fetchPage: searchDonors });
+  const router = useRouter();
+  const [changing, startYear] = useTransition();
 
   async function openDonor(id: string) {
     if (opening) return;
     setOpening(true);
     try {
-      const full = await loadStatement(id);
+      const full = await loadStatement(id, year);
       if (full) setSelected(full);
     } catch {
       // Could not load the statement: stay on the list.
@@ -158,6 +163,14 @@ export function StatementsClient({
 
   return (
     <div className="mt-5 space-y-4">
+      <div className="flex items-center gap-2">
+        <label htmlFor="st-year" className="text-sm font-medium text-ink">Year</label>
+        <select id="st-year" value={year} disabled={changing} onChange={(e) => { const y = e.target.value; startYear(() => router.push(`/app/giving/statements?year=${y}`)); }}
+          className="h-10 rounded-xl border border-line bg-surface px-3 text-sm text-ink">
+          {Array.from({ length: thisYear - 1980 + 1 }, (_, i) => thisYear - i).map((y) => <option key={y} value={y}>{y}</option>)}
+        </select>
+        {changing && <span className="inline-flex items-center gap-2 text-sm text-ink-muted"><Spinner className="size-4" /> Opening that year…</span>}
+      </div>
       <div className="relative">
         <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-ink-faint" />
         <Input
