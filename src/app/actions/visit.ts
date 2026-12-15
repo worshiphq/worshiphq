@@ -173,6 +173,8 @@ export async function submitVisitorForm(formData: FormData) {
     await sendVisitorWelcomeNow({ churchId: church.id, churchName: church.name, visitorId: visitor.id, firstName, phone });
   }
 
+  await (await import("@/lib/notify/push")).pushToTeam(church.id, { kind: "visitors", title: "New visitor", body: `${firstName} ${lastName ?? ""} just filled in your visitor form.`, url: "/app/visitors" });
+
   redirect(`/visit/${churchSlug}/thank-you`);
 }
 
@@ -230,6 +232,7 @@ export async function addVisitor(formData: FormData) {
 
   const { audit } = await import("@/lib/audit");
   await audit(session, "create", "visitor", `Added visitor ${firstName} ${lastName}`.trim(), v.id);
+  await (await import("@/lib/notify/push")).pushToTeam(session.churchId, { kind: "visitors", title: "New visitor", body: `${firstName} ${lastName ?? ""} was added by ${session.name}.`, url: "/app/visitors", exceptUserId: session.userId });
 
   const { createAutoFollowUp } = await import("@/lib/follow-ups/auto");
   await createAutoFollowUp({

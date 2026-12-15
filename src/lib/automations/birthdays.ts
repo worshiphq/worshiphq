@@ -99,6 +99,7 @@ export async function runBirthdays(now = new Date(), ignoreHour = false, deadlin
       });
       await notifyChurchAdmins(church.id, {
         subject: "Today's birthdays",
+        push: { kind: "reports", title: "Birthdays today", body: names.slice(0, 5).join(", ") + (names.length > 5 ? ` and ${names.length - 5} more` : ""), url: "/app/birthdays" },
         // The church chose this in its birthday settings, so it goes even if form-submission alerts are off.
         force: true,
         sms,
@@ -129,6 +130,7 @@ export async function runBirthdays(now = new Date(), ignoreHour = false, deadlin
         });
         await notifyChurchAdmins(church.id, {
           subject: "This week's birthdays",
+          push: { kind: "reports", title: "Birthdays this week", body: smsList, url: "/app/birthdays" },
           force: true,
           sms,
           emailHtml: `<h2>Birthdays this week - ${escapeHtml(church.name)}</h2><ul>${people.map((p) => `<li>${escapeHtml(`${p.firstName} ${p.lastName}`)} - ${escapeHtml(labelByKey.get(p.birthday!) ?? "")}</li>`).join("")}</ul>`,

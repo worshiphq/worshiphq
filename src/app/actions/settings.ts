@@ -74,6 +74,7 @@ export async function changePassword(formData: FormData) {
     data: { passwordHash: await hashPassword(next), sessionVersion: { increment: 1 } },
   });
   await startUserSession(session.userId, { signIn: false });
+  await (await import("@/lib/notify/push")).forgetDevices(session.userId, await (await import("@/lib/notify/push-device")).thisDeviceId());
   return { ok: true };
 }
 
@@ -106,6 +107,7 @@ export async function resetPasswordWithOtp(formData: FormData) {
     data: { passwordHash: await hashPassword(next), sessionVersion: { increment: 1 } },
   });
   await startUserSession(session.userId, { signIn: false });
+  await (await import("@/lib/notify/push")).forgetDevices(session.userId, await (await import("@/lib/notify/push-device")).thisDeviceId());
   return { ok: true };
 }
 

@@ -47,6 +47,7 @@ export async function createCounselingSession(formData: FormData) {
   const { notifyChurchAdmins } = await import("@/lib/notify/admins");
   await notifyChurchAdmins(session.churchId, {
     subject: "New counselling request",
+    push: { kind: "care", section: "counseling", title: "New counselling request", body: "A counselling request was added. Open to see it.", url: "/app/counseling", exceptUserId: session.userId },
     sms: `🤝 A new counselling request (${type}) has been logged at your church. Open WorshipHQ to follow up.`,
   });
 
@@ -169,6 +170,7 @@ export async function saveCounselingSession(input: CounselingInput) {
     const { notifyChurchAdmins } = await import("@/lib/notify/admins");
     await notifyChurchAdmins(session.churchId, {
       subject: "New counselling session",
+      push: { kind: "care", section: "counseling", title: "New counselling session", body: "A counselling session was added. Open to see it.", url: "/app/counseling", exceptUserId: session.userId },
       sms: `A new counselling session (${data.type}) has been logged at your church. Open WorshipHQ to follow up.`,
     });
   }

@@ -336,6 +336,7 @@ export async function completePasswordReset(formData: FormData) {
   });
   await db.phoneVerification.deleteMany({ where: { userId, purpose: "reset-password" } });
   await clearResetToken();
+  await (await import("@/lib/notify/push")).forgetDevices(userId);
   // Resetting the password is how a locked-out person gets back in: lift both locks.
   const who = await db.user.findUnique({ where: { id: userId }, select: { email: true, phone: true } });
   if (who) {
@@ -513,6 +514,7 @@ export async function enterDemo() {
 }
 
 export async function signOut() {
+  await (await import("@/lib/notify/push-device")).forgetThisDevice();
   await clearSession();
   redirect("/sign-in");
 }

@@ -281,6 +281,8 @@ export async function checkInNewVisitor(input: { sessionId: string; firstName: s
   });
   await db.attendanceSession.update({ where: { id: ctx.sess.id }, data: { visitors: { increment: 1 } } });
 
+  await (await import("@/lib/notify/push")).pushToTeam(ctx.church.id, { kind: "visitors", title: "New visitor", body: `${firstName} ${lastName ?? ""} just checked in for the first time.`, url: "/app/visitors" });
+
   // First-visit welcome text, exactly as the visitor form does it.
   const settings = await db.church.findUnique({ where: { id: ctx.church.id }, select: { smsWelcomeVisitor: true } });
   if (settings?.smsWelcomeVisitor && (await firstWelcomeTo(ctx.church.id, phone))) {

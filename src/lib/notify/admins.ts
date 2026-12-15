@@ -3,6 +3,7 @@ import { db } from "@/lib/db";
 import { sendChurchSms } from "@/lib/sms/credits";
 import { sendEmail } from "@/lib/integrations/email";
 import { textToHtml } from "@/lib/html";
+import { pushToTeam, type PushMessage } from "@/lib/notify/push";
 import { allowAdminAlertSms } from "@/lib/public-guard";
 
 /**
@@ -13,8 +14,9 @@ import { allowAdminAlertSms } from "@/lib/public-guard";
  */
 export async function notifyChurchAdmins(
   churchId: string,
-  opts: { subject: string; sms: string; emailHtml?: string; /** Send even if the church switched submission alerts off. */ force?: boolean; /** Only these team members (user ids) instead of every admin. */ userIds?: string[]; /** Email only, no text. */ noSms?: boolean },
+  opts: { subject: string; sms: string; emailHtml?: string; /** Send even if the church switched submission alerts off. */ force?: boolean; /** Only these team members (user ids) instead of every admin. */ userIds?: string[]; /** Email only, no text. */ noSms?: boolean; /** Also alert the phones and computers of the people this is for. Each person has their own switch, so it goes even if submission texts are off. */ push?: PushMessage },
 ) {
+  if (opts.push) await pushToTeam(churchId, opts.push);
   try {
     const church = await db.church.findUnique({
       where: { id: churchId },

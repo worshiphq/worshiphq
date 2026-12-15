@@ -40,6 +40,7 @@ export async function POST(req: Request) {
           where: { id: user.id },
           data: { passwordHash: await hashPassword(next), sessionVersion: { increment: 1 } },
         });
+        await (await import("@/lib/notify/push")).forgetDevices(user.id);
         return NextResponse.json({ ok: true, reauth: true });
       }
 

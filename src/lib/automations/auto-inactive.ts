@@ -86,6 +86,7 @@ export async function runAutoInactive(now = new Date(), deadline?: Deadline) {
     const names = plan.members.slice(0, 8).map((m) => m.name).join(", ");
     await notifyChurchAdmins(church.id, {
       subject: "Members marked inactive",
+      push: { kind: "reports", title: "Members marked inactive", body: `${res.count} not seen for ${weeks}+ weeks: ${names}${plan.members.length > 8 ? " and more" : ""}.`, url: "/app/people" },
       sms: `${res.count} member${res.count === 1 ? "" : "s"} not seen for ${weeks}+ weeks ${res.count === 1 ? "was" : "were"} marked inactive: ${names}${plan.members.length > 8 ? " and more" : ""}. Set anyone back to active in People.`,
       force: true,
     });

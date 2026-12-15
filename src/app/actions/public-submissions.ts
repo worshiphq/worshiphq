@@ -47,6 +47,7 @@ export async function submitPublicTestimony(formData: FormData) {
 
   await notifyChurchAdmins(church.id, {
     subject: "New testimony submitted",
+    push: { kind: "care", section: "testimonies", title: "New testimony", body: "Someone shared a testimony. Open to review it.", url: "/app/testimonies" },
     sms: `✨ A member submitted a testimony: "${title}". Open WorshipHQ to review & approve it.`,
   });
 
@@ -88,6 +89,7 @@ export async function submitCounselingRequest(formData: FormData) {
 
   await notifyChurchAdmins(church.id, {
     subject: "New counselling request",
+    push: { kind: "care", section: "counseling", title: "New counselling request", body: "Someone asked for counselling. Open to see who.", url: "/app/counseling" },
     sms: `🤝 ${name} requested counselling (${type}). Open WorshipHQ to follow up${phone ? `, or call ${phone}` : ""}.`,
   });
 

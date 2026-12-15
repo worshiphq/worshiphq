@@ -40,6 +40,7 @@ export async function createTestimony(formData: FormData) {
   const { notifyChurchAdmins } = await import("@/lib/notify/admins");
   await notifyChurchAdmins(session.churchId, {
     subject: "New testimony",
+    push: { kind: "care", section: "testimonies", title: "New testimony", body: "A testimony was added. Open to review it.", url: "/app/testimonies", exceptUserId: session.userId },
     sms: `✨ New testimony at your church: "${title}". Open WorshipHQ to review or share it.`,
   });
 

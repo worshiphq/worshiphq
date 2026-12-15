@@ -317,6 +317,7 @@ export async function endService(formData: FormData) {
     where: { id: sess.id },
     data: { endedAt: new Date(), reportSentTo: sent, ...(thank ? { thankRequested: true } : {}) },
   });
+  await (await import("@/lib/notify/push")).pushToTeam(session.churchId, { kind: "reports", section: "attendance", title: `${sess.serviceName} has ended`, body: `${total} present. Adults ${sess.adults}, teens ${sess.teens}, children ${sess.children}, visitors ${sess.visitors}.`, url: "/app/attendance", exceptUserId: session.userId });
   // Remember the choices for next time.
   await db.church.update({
     where: { id: session.churchId },

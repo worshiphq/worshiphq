@@ -122,6 +122,7 @@ export async function clearResetToken() {
 
 /** Sign the user out of every browser and device: their existing sessions stop working. */
 export async function revokeUserSessions(userId: string) {
+  await (await import("@/lib/notify/push")).forgetDevices(userId);
   await db.user.update({ where: { id: userId }, data: { sessionVersion: { increment: 1 } } });
 }
 

@@ -82,6 +82,8 @@ export async function selfRegister(formData: FormData) {
     );
   }
 
+  await (await import("@/lib/notify/push")).pushToTeam(church.id, { kind: "registrations", title: "New member registered", body: `${data.firstName} ${data.lastName} just filled in your registration form.`, url: "/app/people" });
+
   redirect(`/join/${churchSlug}/thank-you`);
 }
 
@@ -121,6 +123,8 @@ export async function registerChild(formData: FormData) {
   await (await import("@/lib/devices/sync")).queueMemberSync(church.id, [child.id]);
   // Groups that fill themselves from a form answer (e.g. Day Born cell groups).
   await (await import("@/lib/groups/auto-rule")).applyGroupRules(church.id, [child.id]);
+
+  await (await import("@/lib/notify/push")).pushToTeam(church.id, { kind: "registrations", title: "New child registered", body: `${data.firstName} ${data.lastName} was registered by a parent or guardian.`, url: "/app/children" });
 
   redirect(`/children/${churchSlug}/thank-you`);
 }
@@ -167,6 +171,8 @@ export async function registerTeen(formData: FormData) {
   await (await import("@/lib/devices/sync")).queueMemberSync(church.id, [teen.id]);
   // Groups that fill themselves from a form answer (e.g. Day Born cell groups).
   await (await import("@/lib/groups/auto-rule")).applyGroupRules(church.id, [teen.id]);
+
+  await (await import("@/lib/notify/push")).pushToTeam(church.id, { kind: "registrations", title: "New teen registered", body: `${data.firstName} ${data.lastName} just filled in your teens form.`, url: "/app/people" });
 
   redirect(`/teens/${churchSlug}/thank-you`);
 }

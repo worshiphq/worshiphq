@@ -278,6 +278,7 @@ export async function sendFollowUpToTeam(input: { followUpId: string; userIds: s
     sms: `${from} sent you a follow-up report about ${doc.who ?? doc.title}. It is in your email, and in WorshipHQ under Follow-ups.`,
     emailHtml: followUpDocHtml(doc, { from, message, link }),
     userIds: to, force: true, noSms: !input.text,
+    push: { kind: "followups", title: "Follow-up report", body: `${from} sent you a report about ${doc.who ?? doc.title}.`, url: "/app/follow-ups", userIds: to, exceptUserId: session.userId },
   });
   const names = (await db.user.findMany({ where: { id: { in: to } }, select: { name: true } })).map((u) => u.name).join(", ");
   await audit(session, "send", "follow-up", `Sent the report on "${doc.title}" to ${names}${input.text ? " (email and text)" : " (email)"}`, doc.id);

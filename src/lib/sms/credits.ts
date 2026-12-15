@@ -11,6 +11,8 @@ import { isGhanaNumber } from "@/lib/sms/routing";
 
 /** Recipients sent per provider call; credits are reserved per chunk. */
 const SEND_CHUNK = 50;
+/** The balance at which the Main Admin and Admins are alerted to top up. */
+const LOW_CREDITS = 50;
 
 export async function getSmsBalance(churchId: string): Promise<number> {
   const c = await db.church.findUnique({ where: { id: churchId }, select: { smsCredits: true } });
@@ -418,6 +420,11 @@ export async function sendChurchSms(
     results,
     communicationId: opts?.communicationId,
   });
+
+  // Told once, as the balance passes the line, not on every text after it.
+  if (balance >= LOW_CREDITS && balanceAfter < LOW_CREDITS) {
+    await (await import("@/lib/notify/push")).pushToTeam(churchId, { kind: "account", title: "SMS credits are running low", body: `${balanceAfter} credit${balanceAfter === 1 ? "" : "s"} left. Top up so your messages keep going out.`, url: "/app/settings?tab=billing" });
+  }
 
   if (sent === 0) {
     return { ok: false, sent: 0, cost: estimatedCost, balance: balanceAfter, insufficient: ranOut || undefined, results, logId, foreign };

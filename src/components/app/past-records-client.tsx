@@ -414,7 +414,7 @@ export function PastRecordsClient({ today, funds: initialFunds, services, accoun
       ) : <p className="text-sm text-ink-muted">Your role can see these records but not change them.</p>}
 
       {canWrite && (
-        <div className="sticky bottom-3 z-20 space-y-2 rounded-2xl border border-line bg-elevated p-3 shadow-xl">
+        <div className="space-y-2 rounded-2xl border border-line bg-elevated p-3">
           <FormError error={error} />
           <div className="flex flex-wrap items-center justify-between gap-3">
             <p className="text-sm text-ink-muted" aria-live="polite">

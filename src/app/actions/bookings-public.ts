@@ -96,6 +96,7 @@ export async function requestFacilityBooking(formData: FormData): Promise<Result
   const { notifyChurchAdmins } = await import("@/lib/notify/admins");
   await notifyChurchAdmins(church.id, {
     subject: "New facility booking request",
+    push: { kind: "bookings", title: "New booking request", body: `${name} wants ${facility.name} on ${when}.`, url: "/app/bookings" },
     sms: `New booking request: ${name} wants ${facility.name} on ${when} (${purpose}). Open WorshipHQ > Facility bookings to confirm or decline.`,
   });
   return { ok: true };

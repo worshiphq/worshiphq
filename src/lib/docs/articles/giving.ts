@@ -32,6 +32,36 @@ export const giving: DocArticle[] = [
     ],
   },
   {
+    slug: "past-records",
+    section: "giving",
+    title: "Enter past records",
+    summary: "Bring in the giving and spending you kept in books or Excel before you joined WorshipHQ, back to 1980.",
+    appPath: "/app/past-records",
+    body: [
+      { p: "New to WorshipHQ? Open **Past records** under Finance & giving to enter what you kept before. Nobody is texted a receipt or a thank you, and your account balances stay as they are unless you choose otherwise." },
+      { h: "Choose how much detail" },
+      { table: { head: ["Choose", "What you enter", "Good for"], rows: [
+        ["By service", "One total per fund for each service day, for example Offertory on Sunday 2 March", "This year"],
+        ["By month", "One total per fund for the whole month", "Older years"],
+        ["By member", "What each member gave each month", "Tithes, so giving statements are complete"],
+        ["Spending", "What was spent each month, by category (Starter plan and above)", "Seeing giving against spending"],
+      ] } },
+      { tip: "We suggest this year **by service**, the one or two years before that **by month**, and members' tithes for this year only. Going further back is possible, but it is a lot of typing for little use." },
+      { h: "Enter the amounts" },
+      { steps: [
+        "Choose the **Year**, and for services the **Month**, the **Service day** and which service.",
+        "Type each amount. Press Enter to move down. Or copy a block of cells in Excel, click the first box here and paste.",
+        "Add a missing fund or category with **Add a fund**, and an extra date (a convention or a watch night) with **Add another date this month**.",
+        "Choose **Save records**. Changed boxes are highlighted until they are saved, and boxes that are not amounts turn red.",
+      ] },
+      { p: "Each box is one record. Saving again never enters it twice. To correct an amount, change the box and save; to remove it, clear the box and save. Removed records go to the Recycle bin for 7 days." },
+      { note: "Enter each amount in **one** place. If you put March in by month, do not enter the same March again by service or by member. **Already in WorshipHQ** beside a row shows what is already recorded another way." },
+      { h: "Account balances" },
+      { p: "Old money was banked or spent long ago, so your balance today already includes it. That is why **No, keep my balances as they are** is chosen for you. Choose **Yes, add it to an account** only if that account started at zero in WorshipHQ and you are entering everything since then. The records count in your reports, charts and giving statements either way." },
+      { note: "If you use **Levies**, a levy that starts before today also counts past giving in the periods it covers." },
+    ],
+  },
+  {
     slug: "levies",
     section: "giving",
     title: "Levies and remittances",
@@ -125,6 +155,7 @@ export const giving: DocArticle[] = [
         "**Monthly report**: **Total collected**, **Unique payers**, **Avg per payer**, a **Weekly breakdown** and a **Payer summary**. **Export Excel** downloads it.",
         "**SMS receipt template**: edit the receipt wording, or choose **Reset to default**.",
       ] },
+      { p: "If the date is more than a week ago, receipts are **not** texted unless you tick **Text each member a receipt**. For a lot of old tithes, use **Past records**, By member." },
     ],
   },
   {
@@ -141,6 +172,7 @@ export const giving: DocArticle[] = [
         "Choose **Print** to print it or save it as a PDF.",
       ] },
       { tip: "Statements are useful at year end, or when a member asks for a record of their giving." },
+      { p: "Choose the **Year** at the top to open or print a statement for a past year." },
     ],
   },
   {

@@ -38,6 +38,7 @@ export async function submitPublicPrayerRequest(formData: FormData) {
   const { notifyChurchAdmins } = await import("@/lib/notify/admins");
   await notifyChurchAdmins(church.id, {
     subject: "New prayer request",
+    push: { kind: "care", section: "prayer-requests", title: "New prayer request", body: `${displayName} asked for prayer.`, url: "/app/prayer-requests" },
     sms: `🙏 New prayer request from ${displayName}: "${request.slice(0, 100)}${request.length > 100 ? "…" : ""}". Open WorshipHQ to respond.`,
   });
 

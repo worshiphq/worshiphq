@@ -106,7 +106,7 @@ export async function recordOnlineGift(
   // ── Send a receipt (SMS + email). Stub mode just logs. ──
   const church = await db.church.findUnique({
     where: { id: churchId },
-    select: { name: true, smsSenderId: true, smsSenderIdStatus: true, smsProvider: true, smsSenderIdProvider: true },
+    select: { name: true, hideAmounts: true, smsSenderId: true, smsSenderIdStatus: true, smsProvider: true, smsSenderIdProvider: true },
   });
   const churchName = church?.name ?? "your church";
   const amountStr = `GHc ${amount.toLocaleString("en-GH", { minimumFractionDigits: 2 })}`;
@@ -138,6 +138,12 @@ export async function recordOnlineGift(
   if (receiptSent) {
     await db.gift.update({ where: { id: gift.id }, data: { receiptSent: true } });
   }
+
+  // Lock-screen alerts are easy to read over a shoulder: a church that hides amounts gets no names or figures.
+  await (await import("@/lib/notify/push")).pushToTeam(churchId, {
+    kind: "giving", title: "Online gift received", url: "/app/giving",
+    body: church?.hideAmounts ? "Someone just gave online. Open WorshipHQ to see it." : `${donorName} gave ${amountStr}${fundSuffix}.`,
+  });
 
   return { created: true, giftId: gift.id };
 }

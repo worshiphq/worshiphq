@@ -159,7 +159,8 @@ export async function runAbsenceCheck(now = new Date(), ignoreHour = false, dead
       });
       // The text names up to 12; the email lists everyone, with phone numbers, so nobody has to open the app to see them.
       const { awayListHtml } = await import("@/lib/automations/away-list");
-      await notifyChurchAdmins(church.id, { subject: "Members not seen in a while", sms: msg, emailHtml: awayListHtml(church.name, "Away", church.absenceWeeks, fresh, msg), force: true, userIds: team.length ? team : undefined });
+      await notifyChurchAdmins(church.id, { subject: "Members not seen in a while", sms: msg, emailHtml: awayListHtml(church.name, "Away", church.absenceWeeks, fresh, msg), force: true, userIds: team.length ? team : undefined,
+        push: { kind: "reports", title: "Members not seen lately", body: `${fresh.length} ${fresh.length === 1 ? "member has" : "members have"} been away for ${church.absenceWeeks}+ weeks: ${fresh.slice(0, 4).map((m) => m.name).join(", ")}${fresh.length > 4 ? " and more" : ""}.`, url: "/app/follow-ups", ...(team.length ? { userIds: team } : {}) } });
       alerts++;
     }
     await db.person.updateMany({ where: { id: { in: fresh.map((m) => m.id) } }, data: { lapsedAlertedAt: now } });

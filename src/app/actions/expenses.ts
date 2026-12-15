@@ -48,8 +48,10 @@ function expenseFields(fd: FormData): ExpenseInput {
 
 /** Email whoever can approve: Owner and Admin, plus anyone whose custom role manages Expenses. */
 async function tellApprovers(session: Session, subject: string, lines: string[]) {
-  const users = await db.user.findMany({ where: { churchId: session.churchId, id: { not: session.userId } }, select: { email: true, role: true, customRole: { select: { manageSections: true } } } });
-  const to = [...new Set(users.filter((u) => ["Owner", "Admin"].includes(u.role) || (u.customRole?.manageSections ?? []).includes("expenses")).map((u) => u.email).filter(real))];
+  const users = await db.user.findMany({ where: { churchId: session.churchId, id: { not: session.userId } }, select: { id: true, email: true, role: true, customRole: { select: { manageSections: true } } } });
+  const approvers = users.filter((u) => ["Owner", "Admin"].includes(u.role) || (u.customRole?.manageSections ?? []).includes("expenses"));
+  await (await import("@/lib/notify/push")).pushToTeam(session.churchId, { kind: "requests", title: "A request needs your approval", body: lines.join(" "), url: "/app/expenses?tab=approvals", userIds: approvers.map((u) => u.id), exceptUserId: session.userId });
+  const to = [...new Set(approvers.map((u) => u.email).filter(real))];
   if (!to.length) return;
   const url = `${env.NEXT_PUBLIC_APP_URL.replace(/\/$/, "")}/app/expenses?tab=approvals`;
   await sendEmail({
@@ -183,6 +185,7 @@ export async function decideExpenseRequest(fd: FormData): Promise<ActionResult> 
     // The requester hears the outcome.
     const req = await db.expenseRequest.findFirst({ where: { id: r.id, churchId: session.churchId }, select: { requestedById: true, description: true, amount: true, decisionNote: true } });
     const who = req?.requestedById ? await db.user.findFirst({ where: { id: req.requestedById, churchId: session.churchId }, select: { email: true } }) : null;
+    if (req?.requestedById) await (await import("@/lib/notify/push")).pushToTeam(session.churchId, { kind: "requests", title: `Request ${decision === "approve" ? "approved" : "declined"}`, body: `GHS ${req.amount} for ${req.description}.`, url: "/app", userIds: [req.requestedById], exceptUserId: session.userId });
     if (req && real(who?.email)) {
       await sendEmail({
         to: who!.email, subject: `Your request was ${decision === "approve" ? "approved" : "declined"} - ${session.churchName}`,

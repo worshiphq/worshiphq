@@ -29,6 +29,9 @@ import { OverLimitBanner } from "@/components/app/over-limit-banner";
 import { TrialProvider, TrialWelcome, PromoWelcome } from "@/components/app/trial-context";
 import { getTrialAccess } from "@/lib/trials";
 import { NavProgress } from "@/components/app/nav-progress";
+import { AlertsPrompt, AlertsProvider } from "@/components/pwa/alerts";
+import { pushPublicKey } from "@/lib/notify/push";
+import { thisDeviceId } from "@/lib/notify/push-device";
 import { UsageBeacon } from "@/components/app/usage-beacon";
 
 export const metadata: Metadata = {
@@ -113,6 +116,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const tablePlan = heldBack.size ? { ...planTable, [plan]: { ...planTable[plan], features: planTable[plan].features.filter((f) => !heldBack.has(f)) } } : planTable;
   return (
     <TrialProvider value={{ plan: trialAccess?.plan ?? null, features: trialAccess?.usable ?? [], startedAt: trialAccess?.startedAt ?? null, endsAt: trialAccess?.endsAt ?? null, daysLeft: trialAccess?.daysLeft ?? 0, commsDaysLeft: trialOn ? comms.daysLeft : null, billing, promo }}>
+    <AlertsProvider publicKey={session.isDemo || session.impersonating ? null : pushPublicKey()} userId={session.userId} known={!!(await thisDeviceId())}>
     <TrialWelcome />
     <PromoWelcome />
     <AppShell
@@ -140,6 +144,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
               {session.role === "Owner" && !session.isDemo && !session.impersonating && <TrialBanner churchId={session.churchId} />}
               {/* Locked members affect everyone who runs the church day to day, so admins see it too. */}
               {(session.role === "Owner" || session.role === "Admin") && !session.isDemo && !session.impersonating && <OverLimitBanner churchId={session.churchId} />}
+              <AlertsPrompt />
               {children}
               {/* WorshipHQ Live videos, bottom right on large screens (SuperAdmin › Live panel). */}
               {!session.isDemo && platformConfig.promotions.launch.on && await getLiveAd().then((ad) => liveAdRunning(ad) && <LiveAdPanel ad={{ title: ad.title, text: ad.text, button: ad.button, link: ad.link, videos: ad.videos }} />).catch(() => null)}
@@ -148,6 +153,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         </TourProvider>
       </RecycleBinProvider>
     </AppShell>
+    </AlertsProvider>
     </TrialProvider>
   );
 }

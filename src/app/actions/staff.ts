@@ -114,6 +114,7 @@ export async function setStaffStatus(id: string, status: string, endDate: string
   // Someone who has left loses their portal login straight away.
   if (status === "left" && row.userId) {
     const u = await db.user.findFirst({ where: { id: row.userId, churchId: s.churchId }, select: { staffPortalOnly: true } });
+    if (u?.staffPortalOnly) await (await import("@/lib/notify/push")).forgetDevices(row.userId);
     if (u?.staffPortalOnly) await db.user.updateMany({ where: { id: row.userId, churchId: s.churchId }, data: { sessionVersion: { increment: 1 }, inviteToken: null, passwordHash: null } });
   }
   await writeEvent(db, { churchId: s.churchId, staffId: row.id, action: "staff.status", actorId: s.userId, actorName: s.name, detail: `${row.firstName} ${row.lastName} marked ${status}` });

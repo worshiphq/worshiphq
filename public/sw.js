@@ -80,3 +80,61 @@ self.addEventListener("fetch", (event) => {
 self.addEventListener("message", (e) => {
   if (e.data === "SKIP_WAITING") self.skipWaiting();
 });
+
+// ── Alerts ──────────────────────────────────────────────────────────────────
+// Every message MUST show something: Safari switches alerts off for a site that stays silent.
+self.addEventListener("push", (event) => {
+  let d = {};
+  try { d = event.data ? event.data.json() : {}; } catch { /* show the plain version below */ }
+  event.waitUntil(
+    (async () => {
+      const tag = d.tag || "worshiphq";
+      let body = d.body || "Something new is waiting for you.";
+      let count = 1;
+      let again = true;
+      let at = Date.now();
+      try {
+        // Alerts about the same thing share one line ("and 3 more") instead of filling the screen.
+        const [old] = await self.registration.getNotifications({ tag });
+        if (old) {
+          count = ((old.data && old.data.count) || 1) + 1;
+          body = `${body}\nand ${count - 1} more`;
+          const last = (old.data && old.data.at) || 0;
+          again = Date.now() - last > 60000; // a rush of sign-ups buzzes once a minute, not every time
+          if (!again) at = last;
+        }
+      } catch { /* some browsers cannot list them */ }
+      await self.registration.showNotification(d.title || "WorshipHQ", {
+        body, tag, renotify: again, icon: "/icon.png",
+        data: { url: d.url || "/app", count, at },
+      });
+    })(),
+  );
+});
+
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  const url = new URL((event.notification.data && event.notification.data.url) || "/app", self.location.origin);
+  if (url.origin !== self.location.origin) return;
+  event.waitUntil(
+    (async () => {
+      const windows = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+      const open = windows.find((w) => new URL(w.url).pathname.startsWith("/app"));
+      if (open) {
+        try { await open.focus(); await open.navigate(url.href); return; } catch { /* open a new one instead */ }
+      }
+      await self.clients.openWindow(url.href);
+    })(),
+  );
+});
+
+// The browser sometimes replaces its push address by itself: save the new one so alerts never go quiet.
+self.addEventListener("pushsubscriptionchange", (event) => {
+  event.waitUntil(
+    (async () => {
+      const key = event.oldSubscription && event.oldSubscription.options && event.oldSubscription.options.applicationServerKey;
+      const sub = event.newSubscription || (key ? await self.registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key }) : null);
+      if (sub) await fetch("/api/push", { method: "POST", credentials: "include", headers: { "content-type": "application/json" }, body: JSON.stringify(sub) });
+    })().catch(() => {}),
+  );
+});

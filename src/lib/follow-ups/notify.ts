@@ -24,9 +24,14 @@ export async function notifyFollowUpAssignee(opts: {
       opts.visitorId ? db.visitor.findFirst({ where: { id: opts.visitorId, churchId: opts.churchId }, select: { firstName: true, lastName: true, phone: true } }) : Promise.resolve(null),
       db.church.findUnique({ where: { id: opts.churchId }, select: { name: true, messageTemplates: true } }),
     ]);
-    if (!assignee || (!assignee.phone && !assignee.email)) return;
+    if (!assignee) return;
 
     const who = person ?? visitor;
+    await (await import("@/lib/notify/push")).pushToTeam(opts.churchId, {
+      kind: "followups", title: "A follow-up for you", url: "/app/follow-ups", userIds: [opts.assigneeId],
+      body: who ? `Please reach out to ${who.firstName} ${who.lastName}.` : opts.title,
+    });
+    if (!assignee.phone && !assignee.email) return;
     const whoLine = who ? `Reach out to ${who.firstName} ${who.lastName}${who.phone ? ` (${who.phone})` : ""}.` : "";
     const due = opts.dueDate ? ` Due ${opts.dueDate.toLocaleDateString("en-GB", { day: "numeric", month: "short" })}.` : "";
 

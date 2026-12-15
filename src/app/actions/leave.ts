@@ -72,7 +72,7 @@ export async function requestLeave(input: { staffId?: string; leaveTypeId: strin
   const staffId = input.staffId && who.manager ? String(input.staffId) : s.staffId;
   if (!staffId || (!who.manager && staffId !== s.staffId)) return { ok: false, error: "You can only ask for your own leave." };
   try {
-    const staff = await db.staffMember.findFirst({ where: { id: staffId, churchId: s.churchId }, select: { id: true, firstName: true, lastName: true, startDate: true, status: true } });
+    const staff = await db.staffMember.findFirst({ where: { id: staffId, churchId: s.churchId }, select: { id: true, firstName: true, lastName: true, startDate: true, status: true, reportsToUserId: true } });
     if (!staff || staff.status === "left") return { ok: false, error: "Staff record not found." };
     const type = await db.leaveType.findFirst({ where: { id: String(input.leaveTypeId), churchId: s.churchId, active: true } });
     if (!type) return { ok: false, error: "Choose a leave type." };
@@ -96,6 +96,11 @@ export async function requestLeave(input: { staffId?: string; leaveTypeId: strin
         ...(direct ? { status: "approved", decidedById: s.userId, decidedByName: s.name, decidedAt: new Date() } : {}),
       },
     });
+    if (!direct) {
+      // Leave is private to the Main Admin, staff managers and the person's own line manager.
+      const bosses = await db.user.findMany({ where: { churchId: s.churchId, OR: [{ role: "Owner" }, { payrollAccess: "manage" }, ...(staff.reportsToUserId ? [{ id: staff.reportsToUserId }] : [])] }, select: { id: true } });
+      await (await import("@/lib/notify/push")).pushToTeam(s.churchId, { kind: "requests", title: "Leave request", body: `${staff.firstName} ${staff.lastName} asked for ${days} day${days === 1 ? "" : "s"} off.`, url: "/app/staff", userIds: bosses.map((b) => b.id), exceptUserId: s.userId });
+    }
     if (!type.paid && direct) await writeEvent(db, { churchId: s.churchId, staffId, action: "leave.unpaid_approved", actorId: s.userId, actorName: s.name, detail: `Recorded ${days} unpaid leave day(s) for ${staff.firstName} ${staff.lastName}` });
     // Warn (never block) when paid leave goes below zero.
     let warning: string | undefined;
@@ -143,6 +148,7 @@ export async function decideLeave(id: string, decision: "approved" | "declined",
     const when = req.startDate.toISOString().slice(0, 10);
     await sendChurchSms(session.churchId, req.staff.phone, `Your ${req.leaveType.name.toLowerCase()} from ${when} was ${decision === "approved" ? "approved" : "not approved"}.`, { note: "Leave decision" }).catch(() => null);
   }
+  if (req.staff.userId) await (await import("@/lib/notify/push")).pushToTeam(session.churchId, { kind: "requests", title: `Leave ${decision}`, body: `Your ${req.leaveType.name.toLowerCase()} from ${req.startDate.toISOString().slice(0, 10)} was ${decision}.`, url: "/app/my-pay", userIds: [req.staff.userId] });
   touch();
   return { ok: true, message: decision === "approved" ? "Leave approved" : "Leave declined" };
 }

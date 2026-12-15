@@ -7,6 +7,8 @@ import { Search, Bell, BellRing, ChevronDown, LogOut, Settings, Menu, UserCircle
 import { MemberAvatar } from "@/components/ui/member-avatar";
 import { OfflineIndicator } from "@/components/app/offline-indicator";
 import { TrialCountdown } from "@/components/app/trial-context";
+import { useAlerts } from "@/components/pwa/alerts";
+import Link from "@/components/ui/app-link";
 import { signOut } from "@/app/actions/auth";
 import type { Session } from "@/lib/permissions";
 import type { AppNotification } from "@/lib/data/notifications";
@@ -96,7 +98,7 @@ export function Topbar({
               <div role="menu" aria-label="Notifications" className="absolute right-0 top-12 z-20 w-80 rounded-xl border border-line bg-elevated p-2 shadow-2xl">
                 <div className="flex items-center justify-between px-2.5 py-1.5">
                   <span className="text-sm font-semibold">Notifications</span>
-                  <EnableAlerts />
+                  <EnableAlerts onLeave={() => setNotifOpen(false)} />
                 </div>
                 {notifications.length === 0 ? (
                   <div className="px-2.5 py-4 text-center text-sm text-ink-faint">No recent activity</div>
@@ -279,25 +281,13 @@ function GlobalSearch() {
   );
 }
 
-/** Ask for browser-notification permission (one-tap). */
-function EnableAlerts() {
-  const [perm, setPerm] = useState<NotificationPermission | "unsupported">("default");
-  useEffect(() => {
-    if (typeof Notification === "undefined") setPerm("unsupported");
-    else setPerm(Notification.permission);
-  }, []);
-
-  if (perm === "unsupported" || perm === "granted") return null;
-  if (perm === "denied") return <span className="text-[10px] text-ink-faint">Alerts blocked</span>;
-
-  return (
-    <button
-      onClick={async () => { const p = await Notification.requestPermission(); setPerm(p); }}
-      className="inline-flex items-center gap-1 rounded-md bg-primary/10 px-2 py-0.5 text-[11px] font-medium text-primary-bright hover:bg-primary/20"
-    >
-      <BellRing className="size-3" /> Enable alerts
-    </button>
-  );
+/** Turns on real alerts for this device, or leads to the help when the browser is in the way. */
+function EnableAlerts({ onLeave }: { onLeave: () => void }) {
+  const { state, busy, turnOn } = useAlerts();
+  const cls = "inline-flex items-center gap-1 rounded-md bg-primary/10 px-2 py-0.5 text-[11px] font-medium text-primary-bright hover:bg-primary/20";
+  if (state === "ask") return <button type="button" onClick={turnOn} disabled={busy} className={cls}>{busy ? <Loader2 className="size-3 animate-spin" /> : <BellRing className="size-3" />} {busy ? "Turning on…" : "Turn on alerts"}</button>;
+  if (state === "blocked" || state === "install") return <Link href="/app/account#alerts" onClick={onLeave} className={cls}><BellRing className="size-3" /> Turn on alerts</Link>;
+  return state === "on" ? <Link href="/app/account#alerts" onClick={onLeave} className="text-[11px] text-ink-muted underline">Alert settings</Link> : null;
 }
 
 function formatTimeAgo(iso: string): string {

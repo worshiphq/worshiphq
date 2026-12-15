@@ -38,7 +38,7 @@ const realEmail = (e: string | null | undefined) => !!e && !e.endsWith("@invite.
 
 export async function noticeChurch(churchId: string, n: ChurchNotice): Promise<{ delivered: boolean; channels: string[] }> {
   const church = await db.church.findUnique({ where: { id: churchId }, select: { name: true } });
-  const owners = await db.user.findMany({ where: { churchId, role: "Owner" }, select: { email: true, phone: true, name: true } });
+  const owners = await db.user.findMany({ where: { churchId, role: "Owner" }, select: { id: true, email: true, phone: true, name: true } });
 
   const channels: string[] = [];
   const url = billingUrl();
@@ -74,6 +74,8 @@ export async function noticeChurch(churchId: string, n: ChurchNotice): Promise<{
       }
     }
   }
+
+  await (await import("@/lib/notify/push")).pushToTeam(churchId, { kind: "account", title: n.title, body: n.paragraphs[0] ?? n.sms, url: "/app/settings?tab=billing", userIds: owners.map((o) => o.id) });
 
   const delivered = channels.length > 0;
   await logBillingEvent(churchId, { kind: n.kind, title: n.title, detail: n.sms, channels, delivered });
