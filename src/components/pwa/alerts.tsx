@@ -3,8 +3,9 @@
 // Phone and computer alerts: the one place that asks the browser, remembers this device and explains what is in the way.
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
-import { Bell, BellRing, Loader2, MoreVertical, PlusSquare, Share, X } from "lucide-react";
+import { Bell, BellRing, Loader2, MoreVertical, PlusSquare, Share } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Modal } from "@/components/ui/modal";
 import { turnOffAlertsHere, turnOnAlerts } from "@/app/actions/push";
 
 /**
@@ -19,7 +20,7 @@ export const useAlerts = () => useContext(Ctx);
 
 const OFF_KEY = "whq-alerts-off"; // they switched alerts off on this device: do not switch them on again by ourselves
 const SYNC_KEY = "whq-alerts-synced";
-const LATER_KEY = "whq-alerts-later";
+const LATER_KEY = "whq-alerts-ask-after";
 
 const read = (k: string) => { try { return localStorage.getItem(k); } catch { return null; } };
 const write = (k: string, v: string | null) => { try { if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch { /* private window */ } };
@@ -113,7 +114,7 @@ export function HomeScreenSteps() {
     <ol className="space-y-2 text-sm text-ink-muted">
       <li className="flex items-start gap-2"><Share className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden /><span>Open WorshipHQ in <b className="text-ink">Safari</b> and tap the <b className="text-ink">Share</b> button.</span></li>
       <li className="flex items-start gap-2"><PlusSquare className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden /><span>Choose <b className="text-ink">Add to Home Screen</b>, then <b className="text-ink">Add</b>.</span></li>
-      <li className="flex items-start gap-2"><Bell className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden /><span>Open WorshipHQ from its new icon and tap <b className="text-ink">Turn on alerts</b>.</span></li>
+      <li className="flex items-start gap-2"><Bell className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden /><span>Open WorshipHQ from its new icon and tap <b className="text-ink">Allow alerts</b>.</span></li>
     </ol>
   );
 }
@@ -127,40 +128,51 @@ export function UnblockSteps() {
     : <p className="text-sm text-ink-muted">This browser is blocking alerts from WorshipHQ. Tap the icon beside the web address (or <MoreVertical className="inline size-3.5" aria-label="the menu" /> then Settings), open <b className="text-ink">Notifications</b> or <b className="text-ink">Site settings</b>, choose <b className="text-ink">Allow</b>, then reload this page.</p>;
 }
 
-/** Shown at the top of the app until the person decides. "Later" brings it back after a few days, not on every page. */
+/**
+ * The pop-up that asks, until the person decides. "Later" brings it back the next day. It waits its turn: never on top
+ * of another window, and never while somebody is typing.
+ */
 export function AlertsPrompt() {
   const { state, busy, error, turnOn } = useAlerts();
-  const [hidden, setHidden] = useState(true);
-  useEffect(() => {
-    const [until] = (read(LATER_KEY) ?? "0").split("|").map(Number);
-    setHidden(Date.now() < until);
-  }, []);
-  if (hidden || (state !== "ask" && state !== "install") || (state === "ask" && read(OFF_KEY) === "1")) return null;
+  const [open, setOpen] = useState(false);
+  const wanted = state === "ask" || state === "install";
 
-  const later = () => {
-    const times = (Number((read(LATER_KEY) ?? "0|0").split("|")[1]) || 0) + 1;
-    write(LATER_KEY, `${Date.now() + (times >= 3 ? 21 : 3) * 86400000}|${times}`);
-    setHidden(true);
-  };
+  useEffect(() => {
+    if (!wanted) return;
+    if (read(OFF_KEY) === "1" || Date.now() < Number(read(LATER_KEY) ?? 0)) return;
+    let clear = 0; // the screen must be free twice in a row, so the first-visit tips go first
+    const timer = setInterval(() => {
+      if (document.visibilityState !== "visible" || document.querySelector('[role="dialog"], [aria-modal="true"], [data-tour-open]')) { clear = 0; return; }
+      if (document.activeElement?.matches("input, textarea, select, [contenteditable=true]")) return;
+      if (++clear < 2) return;
+      clearInterval(timer);
+      setOpen(true);
+    }, 2500);
+    return () => clearInterval(timer);
+  }, [wanted]);
+
+  const later = useCallback(() => {
+    write(LATER_KEY, String(Date.now() + 20 * 3_600_000)); // 20 hours, so the same time tomorrow counts as the next day
+    setOpen(false);
+  }, []);
+  const allow = async () => { if (await turnOn()) setOpen(false); };
+
   return (
-    <section aria-label="Turn on alerts" className="mb-5 rounded-2xl border border-primary/30 bg-primary/10 p-4">
-      <div className="flex items-start gap-3">
-        <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-primary text-white"><BellRing className="size-5" aria-hidden /></span>
-        <div className="min-w-0 flex-1 space-y-3">
-          <div>
-            <h2 className="text-sm font-semibold text-ink">Know the moment something happens</h2>
-            <p className="mt-0.5 text-sm text-ink-muted">Get an alert on this device when someone registers, visits, gives online or asks for prayer, even when WorshipHQ is closed.</p>
-          </div>
-          {state === "install" ? <HomeScreenSteps /> : (
-            <div className="flex flex-wrap gap-2">
-              <Button type="button" size="sm" onClick={turnOn} disabled={busy}>{busy ? <><Loader2 className="size-4 animate-spin" /> Turning on…</> : <><Bell className="size-4" /> Turn on alerts</>}</Button>
-              <Button type="button" size="sm" variant="secondary" onClick={later} disabled={busy}>Later</Button>
-            </div>
-          )}
-          {error && <p role="alert" className="text-sm text-danger">{error}</p>}
+    <Modal open={open && state !== "on" && state !== "none"} onClose={busy ? () => {} : later} title="Know the moment something happens">
+      <div className="space-y-5">
+        <div className="flex items-start gap-3">
+          <span className="grid size-12 shrink-0 place-items-center rounded-2xl bg-primary text-white"><BellRing className="size-6" aria-hidden /></span>
+          <p className="text-sm text-ink-muted">Get an alert on this device when someone registers, visits, gives online or asks for prayer, even when WorshipHQ is closed. It is free and uses no SMS.</p>
         </div>
-        <button type="button" onClick={later} aria-label="Hide for now" className="grid size-8 shrink-0 place-items-center rounded-lg text-ink-muted hover:bg-surface-2"><X className="size-4" /></button>
+        {state === "install" && <div className="rounded-xl bg-surface-2 p-4"><p className="mb-3 text-sm font-medium text-ink">On an iPhone or iPad, add WorshipHQ to your Home Screen first.</p><HomeScreenSteps /></div>}
+        {state === "blocked" && <div className="rounded-xl bg-surface-2 p-4"><UnblockSteps /></div>}
+        {state === "ask" && <p className="text-sm text-ink">Choose <b>Allow alerts</b>, then choose <b>Allow</b> when your phone or browser asks.</p>}
+        {error && <p role="alert" className="text-sm text-danger">{error}</p>}
+        <div className="flex flex-col gap-2">
+          {state === "ask" && <Button type="button" size="lg" className="w-full" onClick={allow} disabled={busy}>{busy ? <><Loader2 className="size-4 animate-spin" /> Turning on alerts…</> : <><Bell className="size-4" /> Allow alerts</>}</Button>}
+          <Button type="button" variant="secondary" className="w-full" onClick={later} disabled={busy}>{state === "ask" ? "Later" : "Close"}</Button>
+        </div>
       </div>
-    </section>
+    </Modal>
   );
 }

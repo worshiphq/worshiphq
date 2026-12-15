@@ -226,12 +226,12 @@ export const gettingStarted: DocArticle[] = [
     summary: "Know when someone registers, visits, gives or asks for prayer, even when WorshipHQ is closed.",
     appPath: "/app/account",
     body: [
-      { p: "Alerts are free and use no SMS credits. Each person turns them on once on each phone or computer they use." },
+      { p: "Alerts are free and use no SMS credits. Each person turns them on once on each phone or computer they use. If you choose **Later**, WorshipHQ asks again the next day." },
       { h: "Computer or Android phone" },
-      { steps: ["Open WorshipHQ and choose **Turn on alerts** in the card at the top, or under the bell.", "When the browser asks, choose **Allow**.", "Go to **My account**, **Alerts** and choose **Send a test** to check."] },
+      { steps: ["Open WorshipHQ and choose **Allow alerts** in the window that appears, or **Turn on alerts** under the bell.", "When the browser asks, choose **Allow**.", "Go to **My account**, **Alerts** and choose **Send a test** to check."] },
       { h: "iPhone or iPad" },
       { p: "Apple only allows alerts from an app on your Home Screen (iOS 16.4 or newer)." },
-      { steps: ["Open WorshipHQ in **Safari** and tap **Share**.", "Tap **Add to Home Screen**, then **Add**.", "Open WorshipHQ from the new icon, sign in and tap **Turn on alerts**, then **Allow**."] },
+      { steps: ["Open WorshipHQ in **Safari** and tap **Share**.", "Tap **Add to Home Screen**, then **Add**.", "Open WorshipHQ from the new icon, sign in and tap **Allow alerts**, then **Allow**."] },
       { h: "Who hears what" },
       { table: { head: ["Alert", "Who gets it"], rows: [
         ["New members, teens, children and visitors", "Main Admin, Admins, Pastors, Leaders"],

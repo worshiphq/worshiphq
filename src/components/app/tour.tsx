@@ -61,6 +61,7 @@ export function TourProvider({ children }: { children: React.ReactNode }) {
     if (!tourId || steps.length === 0) return;
     if (typeof window === "undefined") return;
     if (localStorage.getItem(seenKey(tourId))) return;
+    if (document.querySelector('[role="dialog"]')) return; // a window is open: the tips come on the next visit
     localStorage.setItem(seenKey(tourId), "1");
     const t = setTimeout(() => setIndex(0), 600);
     return () => clearTimeout(t);
@@ -163,7 +164,7 @@ function Coachmark({
   }
 
   return (
-    <div className="fixed inset-0 z-[95]">
+    <div data-tour-open className="fixed inset-0 z-[95]">
       {/* Dim + spotlight */}
       <div className="absolute inset-0 bg-black/50" onClick={onClose} />
       {rect && (
