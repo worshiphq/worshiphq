@@ -2,6 +2,10 @@
 # Netlify found Next.js but no build command, so it published the source files as a static site and every page was a 404.
 
 [build]
+  # Netlify builds are OFF (16 Dec 2026): the live site is on Vercel, and every push was using Netlify credits.
+  # "exit 0" tells Netlify to skip the build. Remove this line to use Netlify again.
+  ignore = "exit 0"
+
   # Prisma's engine must also be built for Netlify's servers (Amazon Linux, "rhel-openssl-3.0.x"), or every page that reads
   # the database fails. This adds it for the Netlify build only, so the schema used by Vercel is unchanged.
   command = '''sed -i 's/provider = "prisma-client-js"/provider = "prisma-client-js"\n  binaryTargets = ["native", "rhel-openssl-3.0.x"]/' prisma/schema.prisma && npm run build'''
