@@ -5,7 +5,7 @@ import { requireModule, requireManage } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { sendChurchSms } from "@/lib/sms/credits";
 import { audit } from "@/lib/audit";
-import { RecycleBin, moveToBin } from "@/lib/recycle-bin";
+import { moveToBin } from "@/lib/recycle-bin";
 import {
   DEFAULT_PLEDGE_TEMPLATE,
   DEFAULT_PLEDGE_PAYMENT_TEMPLATE,
@@ -217,16 +217,62 @@ export async function setPledgeHarvest(formData: FormData) {
   return { ok: true };
 }
 
-export async function deletePledge(formData: FormData) {
+/**
+ * The accounting entries made when these payments were recorded. A payment does not store its entry's id, so the entry
+ * is the one with the same amount and giver, posted within two minutes of the payment. One that was already removed or
+ * changed by hand in Accounting is not found, and so is never taken out twice.
+ */
+async function ledgerEntriesFor(churchId: string, donorName: string, payments: { amount: unknown; createdAt: Date }[]) {
+  const ids: string[] = [];
+  let missing = 0;
+  for (const pay of payments) {
+    const from = pay.createdAt.getTime();
+    const entry = await db.transaction.findFirst({
+      where: {
+        churchId, amount: Number(pay.amount), id: { notIn: ids },
+        date: { gte: new Date(from - 5_000), lte: new Date(from + 120_000) },
+        OR: [{ description: `Pledge payment - ${donorName}` }, { AND: [{ description: { startsWith: "Harvest " } }, { description: { endsWith: ` - pledge payment, ${donorName}` } }] }],
+      },
+      orderBy: { date: "asc" },
+      select: { id: true },
+    });
+    if (entry) ids.push(entry.id);
+    else missing += Number(pay.amount);
+  }
+  return { ids, missing };
+}
+
+/** Deletes a pledge with its payments, and takes those payments out of the accounts and the campaign total too. */
+export async function deletePledge(formData: FormData): Promise<{ ok: boolean; error?: string; removed?: number; missing?: number }> {
   const session = await requireManage("pledges");
-  if (session.isDemo) return;
+  if (session.isDemo) return { ok: false, error: "Read-only demo." };
 
   const id = String(formData.get("id"));
-  const p = await db.pledge.findFirst({ where: { id, churchId: session.churchId }, select: { donorName: true } });
-  await RecycleBin.capturePledge(session, id);
-  await db.pledge.deleteMany({ where: { id, churchId: session.churchId } });
-  if (p) await audit(session, "delete", "pledge", `Deleted ${p.donorName}'s pledge`, id);
+  const p = await db.pledge.findFirst({
+    where: { id, churchId: session.churchId },
+    select: { donorName: true, campaignId: true, payments: { orderBy: { createdAt: "asc" }, select: { amount: true, createdAt: true } } },
+  });
+  if (!p) return { ok: false, error: "Pledge not found." };
+  const paid = p.payments.reduce((s, x) => s + Number(x.amount), 0);
+  const { ids, missing } = await ledgerEntriesFor(session.churchId, p.donorName, p.payments);
+
+  // Everything goes into the bin together, so restoring the pledge puts the same accounting entries back.
+  const binned = await moveToBin(session, "pledge", "Pledge", id, {
+    alsoRoots: ids.map((x) => ({ model: "Transaction" as const, id: x })),
+    extra: p.campaignId && paid ? { campaignId: p.campaignId, campaignRaised: paid } : undefined,
+  });
+  if (!binned) return { ok: false, error: "Couldn't delete this pledge. Nothing was changed. Please try again." };
+  await db.$transaction([
+    db.pledge.deleteMany({ where: { id, churchId: session.churchId } }),
+    db.transaction.deleteMany({ where: { id: { in: ids }, churchId: session.churchId } }),
+    ...(p.campaignId && paid ? [db.campaign.updateMany({ where: { id: p.campaignId, churchId: session.churchId }, data: { raised: { decrement: paid } } })] : []),
+  ]);
+  const removed = Math.round((paid - missing) * 100) / 100;
+  await audit(session, "delete", "pledge", `Deleted ${p.donorName}'s pledge${removed ? ` and took its payments (${money(removed)}) out of accounting` : ""}`, id);
   revalidatePath("/app/pledges");
+  revalidatePath("/app/accounting");
+  revalidatePath("/app/harvest");
+  return { ok: true, removed, missing };
 }
 
 /** Admin settings: when to auto-remind, and the message wording. */

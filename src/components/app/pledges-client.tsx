@@ -93,6 +93,23 @@ export function PledgesClient({
     start(async () => { await fn(fd); toast(msg, "info"); router.refresh(); });
   };
 
+  const [deleting, setDeleting] = useState<string | null>(null);
+  const removePledge = (p: PledgeRow) => {
+    const paid = p.payments.reduce((s, x) => s + x.amount, 0);
+    if (!confirmBinDelete(paid > 0 ? `Delete this pledge and its payments? ${formatGHS(paid)} will also be taken out of Accounting.` : "Delete this pledge?")) return;
+    const fd = new FormData();
+    fd.set("id", p.id);
+    setDeleting(p.id);
+    start(async () => {
+      const res = await deletePledge(fd).catch(() => ({ ok: false, error: "Couldn't delete. Please try again.", missing: 0 }));
+      setDeleting(null);
+      if (!res.ok) toast(res.error ?? "Couldn't delete", "error");
+      else if (res.missing) toast(`Pledge deleted. ${formatGHS(res.missing)} of its payments had no matching entry in Accounting. Please check there.`, "info");
+      else toast(BIN_TOAST, "info");
+      router.refresh();
+    });
+  };
+
   return (
     <div className={cn("mt-5 space-y-6", pending && "opacity-60")}>
       {/* Totals */}
@@ -361,9 +378,9 @@ export function PledgesClient({
                           <BellRing className="size-3.5" />
                         </Button>
                       )}
-                      <button onClick={() => { if (confirmBinDelete("Delete this pledge and its payments?")) simple(deletePledge, p.id, BIN_TOAST); }}
-                        className="rounded-lg p-1.5 text-ink-faint hover:bg-danger/10 hover:text-danger">
-                        <Trash2 className="size-4" />
+                      <button onClick={() => removePledge(p)} disabled={pending} title="Delete pledge"
+                        className="flex items-center gap-1 rounded-lg p-1.5 text-xs text-ink-faint hover:bg-danger/10 hover:text-danger">
+                        {deleting === p.id ? <><Loader2 className="size-4 animate-spin" /> Deleting…</> : <Trash2 className="size-4" />}
                       </button>
                     </div>
                   </div>

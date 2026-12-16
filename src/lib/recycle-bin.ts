@@ -340,6 +340,10 @@ const AFTER_RESTORE: Partial<Record<string, (churchId: string, snap: Snapshot) =
       await db.harvest.update({ where: { id: c.harvestId }, data: { raised: { increment: Number(c.amount) } } }).catch(() => {});
     }
   },
+  async pledge(churchId, snap) {
+    const { campaignId, campaignRaised } = (snap.extra ?? {}) as { campaignId?: string; campaignRaised?: number };
+    if (campaignId && campaignRaised) await db.campaign.updateMany({ where: { id: campaignId, churchId }, data: { raised: { increment: campaignRaised } } });
+  },
   async serviceSlot(churchId, snap) {
     if (snap.extra?.turnedOffServiceTimes) await db.church.update({ where: { id: churchId }, data: { serviceTimesOn: true } });
   },

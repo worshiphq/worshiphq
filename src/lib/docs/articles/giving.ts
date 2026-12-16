@@ -241,6 +241,8 @@ export const giving: DocArticle[] = [
       { h: "Record a payment" },
       { steps: ["Find the pledge and choose **Pay**.", "Enter the amount, choose the account to deposit into, and tick **Text them a receipt** if you like.", "Choose **Record**."] },
       { p: "Each pledge shows what's **Received** and **Outstanding**, and is marked **Fulfilled** or **Overdue**." },
+      { h: "Delete a pledge" },
+      { p: "Use the bin icon on the pledge. Its payments go with it, and the same amounts are **taken out of Accounting**, the harvest and the campaign total. Restore it from the **Recycle bin** and everything comes back. Nobody is texted. If a payment was already removed or changed by hand in Accounting, you are told, so you can check it." },
       { h: "Pledges toward a harvest" },
       { p: "When a pledge is for a harvest, every payment you record here **counts toward that harvest and its goal by itself**, and goes into Accounting once, as Harvest. Do not enter it again in **Harvest**. If you forgot to choose the harvest, pick it under **Counts toward** on the pledge: the payments already made are counted too." },
       { h: "Automatic reminders" },
