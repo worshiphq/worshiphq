@@ -18,6 +18,8 @@ export interface HarvestContributionRow {
   photoUrl: string | null;
   envelopeCount: number | null;
   note: string | null;
+  /** A payment on a pledge made toward this harvest. It lives in Pledges (and is in the accounts from there), so it is read-only here. */
+  fromPledge: boolean;
 }
 
 export interface HarvestData {
@@ -39,6 +41,18 @@ export interface HarvestData {
   envelopeCount: number;
 }
 
+/**
+ * Payments on pledges made toward a harvest. They count toward the harvest like any other contribution, read straight
+ * from Pledges, so the same money is never entered (or posted to the accounts) twice.
+ */
+export function harvestPledgePayments(churchId: string, harvestId: string) {
+  return db.pledgePayment.findMany({
+    where: { churchId, pledge: { harvestId } },
+    orderBy: { date: "desc" },
+    include: { pledge: { select: { donorName: true, donorPhone: true, donorType: true, personId: true, person: { select: { photoUrl: true } } } } },
+  });
+}
+
 export async function getHarvestData(churchId: string, year: number): Promise<HarvestData> {
   const [harvest] = await Promise.all([
     db.harvest.findUnique({
@@ -56,7 +70,8 @@ export async function getHarvestData(churchId: string, year: number): Promise<Ha
     return { harvest: null, contributions: [], totalRaised: 0, contributorCount: 0, memberCount: 0, visitorCount: 0, anonymousTotal: 0, envelopeCount: 0 };
   }
 
-  const contributions: HarvestContributionRow[] = harvest.contributions.map((c) => ({
+  const pledgePayments = await harvestPledgePayments(churchId, harvest.id);
+  const recorded: HarvestContributionRow[] = harvest.contributions.map((c) => ({
     id: c.id,
     donorName: c.donorName,
     donorPhone: c.donorPhone,
@@ -69,7 +84,26 @@ export async function getHarvestData(churchId: string, year: number): Promise<Ha
     photoUrl: c.person?.photoUrl ?? null,
     envelopeCount: c.envelopeCount,
     note: c.note,
+    fromPledge: false,
   }));
+  const contributions = [
+    ...recorded,
+    ...pledgePayments.map((p): HarvestContributionRow => ({
+      id: `pledge:${p.id}`,
+      donorName: p.pledge.donorName,
+      donorPhone: p.pledge.donorPhone,
+      donorType: p.pledge.donorType === "visitor" ? "visitor" : "member",
+      personId: p.pledge.personId,
+      amount: Number(p.amount),
+      method: METHOD_LABEL[p.method] ?? "Cash",
+      date: p.date.toISOString(),
+      receiptSent: false,
+      photoUrl: p.pledge.person?.photoUrl ?? null,
+      envelopeCount: null,
+      note: p.note,
+      fromPledge: true,
+    })),
+  ].sort((a, b) => b.date.localeCompare(a.date));
 
   const totalRaised = contributions.reduce((s, c) => s + c.amount, 0);
   const memberContribs = contributions.filter((c) => c.donorType === "member");

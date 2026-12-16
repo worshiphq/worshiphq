@@ -103,7 +103,7 @@ export function GivingClient({ year, month, kind, entries, pageInfo, funds, stat
         <Modal open onClose={() => setRecording(null)} title="Record giving" description="What are you recording?">
           <div className="grid gap-2.5">
             {[
-              { icon: Sparkles, title: "Tithes", body: "Several members at once. Each gets an SMS receipt.", go: recordTithes },
+              { icon: Sparkles, title: "Tithes", body: "Several members or visitors at once. Each gets an SMS receipt.", go: recordTithes },
               { icon: HandCoins, title: "Offertory", body: "The service total, counted together. No names needed.", go: () => setRecording("collection") },
               { icon: Gift, title: "A gift from one person", body: "A donation, pledge payment or special offering.", go: () => setRecording("gift") },
             ].map((o) => (

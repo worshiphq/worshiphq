@@ -11,10 +11,10 @@ import { SubmitButton } from "@/components/ui/submit-button";
 import { useFeedback } from "@/components/ui/feedback";
 import {
   Search, Target, Calendar, Trash2, CheckCircle2, Clock, HandCoins,
-  Phone, BellRing, Settings2, ChevronDown, ChevronRight,
+  Phone, BellRing, Settings2, ChevronDown, ChevronRight, Loader2,
 } from "lucide-react";
 import {
-  recordPledgePayment, deletePledge, deleteCampaign, savePledgeSettings, sendPledgeReminder, searchPledges,
+  recordPledgePayment, deletePledge, deleteCampaign, savePledgeSettings, sendPledgeReminder, searchPledges, setPledgeHarvest,
 } from "@/app/actions/pledges";
 import { AccountSelect, type AccountOption } from "@/components/app/account-select";
 import { cn } from "@/lib/utils";
@@ -34,6 +34,7 @@ type PledgeRow = {
   fulfilled: number;
   dueAt: string | null;
   campaignName: string | null;
+  harvestId: string | null;
   harvestLabel: string | null;
   notes: string | null;
   payments: PaymentRow[];
@@ -56,6 +57,8 @@ export function PledgesClient({
   receiptTemplate,
   reminderTemplate,
   accounts = [],
+  harvests = [],
+  canWrite = false,
   isDemo,
 }: {
   campaigns: CampaignRow[];
@@ -65,6 +68,8 @@ export function PledgesClient({
   receiptTemplate: string | null;
   reminderTemplate: string | null;
   accounts?: AccountOption[];
+  harvests?: { id: string; label: string }[];
+  canWrite?: boolean;
   isDemo: boolean;
 }) {
   const [search, setSearch] = useState("");
@@ -72,6 +77,7 @@ export function PledgesClient({
   const [openRow, setOpenRow] = useState<string | null>(null);
   const [showSettings, setShowSettings] = useState(false);
   const [pending, start] = useTransition();
+  const [savingHarvest, setSavingHarvest] = useState<string | null>(null);
   const { toast } = useFeedback();
   const router = useRouter();
 
@@ -265,6 +271,31 @@ export function PledgesClient({
                           </button>
                         )}
                       </div>
+
+                      {canWrite && harvests.length > 0 && (
+                        <label className="mt-2 flex flex-wrap items-center gap-2 text-xs text-ink-muted">
+                          Counts toward
+                          <select
+                            value={p.harvestId ?? ""}
+                            disabled={pending}
+                            onChange={(e) => {
+                              const fd = new FormData(); fd.set("id", p.id); fd.set("harvestId", e.target.value);
+                              setSavingHarvest(p.id);
+                              start(async () => {
+                                const res = await setPledgeHarvest(fd).catch(() => ({ ok: false, error: "Couldn't save. Please try again." }));
+                                setSavingHarvest(null);
+                                toast(res.ok ? "Saved. Payments on this pledge now follow it." : (res.error ?? "Couldn't save"), res.ok ? "success" : "error");
+                                router.refresh();
+                              });
+                            }}
+                            className="h-8 max-w-full rounded-lg border border-line bg-surface px-2 text-xs text-ink outline-none"
+                          >
+                            <option value="">No harvest</option>
+                            {harvests.map((h) => <option key={h.id} value={h.id}>{h.label}</option>)}
+                          </select>
+                          {savingHarvest === p.id && <span className="flex items-center gap-1"><Loader2 className="size-3 animate-spin" /> Saving…</span>}
+                        </label>
+                      )}
 
                       {open && p.payments.length > 0 && (
                         <div className="mt-2 divide-y divide-line-soft rounded-lg border border-line">

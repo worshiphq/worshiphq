@@ -27,7 +27,7 @@ export default async function HarvestPage({
     // Pledges is the single engine - Harvest just reads the ones tagged to it.
     db.pledge.findMany({
       where: { churchId: session.churchId, harvest: { year } },
-      select: { id: true, donorName: true, amount: true, fulfilled: true, dueAt: true },
+      select: { id: true, personId: true, donorName: true, amount: true, fulfilled: true, dueAt: true },
       orderBy: [{ dueAt: "asc" }, { donorName: "asc" }],
     }),
     getAccountOptions(session.churchId),
@@ -44,6 +44,7 @@ export default async function HarvestPage({
         year={year}
         accounts={accounts}
         canWrite={canEdit(session, "harvest")}
+        openPledges={harvestPledges.filter((p) => Number(p.fulfilled) < Number(p.amount)).map((p) => ({ personId: p.personId, name: p.donorName, owed: Number(p.amount) - Number(p.fulfilled) }))}
         harvestTemplate={church?.harvestReceiptTemplate ?? null}
       />
 
@@ -54,7 +55,7 @@ export default async function HarvestPage({
               <h2 className="font-display text-[1rem] font-semibold">Pledges toward {year} harvest</h2>
               <p className="text-xs text-ink-muted">
                 {harvestPledges.length} pledge{harvestPledges.length !== 1 ? "s" : ""} ·
-                {" "}₵{pledgePaid.toLocaleString()} received of ₵{pledgedTotal.toLocaleString()} pledged
+                {" "}₵{pledgePaid.toLocaleString()} received of ₵{pledgedTotal.toLocaleString()} pledged · payments are already in the total above
               </p>
             </div>
             <Link href="/app/pledges" className="text-sm font-semibold text-primary hover:underline">

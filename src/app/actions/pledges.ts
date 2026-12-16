@@ -146,7 +146,7 @@ export async function recordPledgePayment(formData: FormData) {
 
   const pledge = await db.pledge.findFirst({
     where: { id, churchId: session.churchId },
-    select: { id: true, fulfilled: true, amount: true, campaignId: true, donorName: true, donorPhone: true },
+    select: { id: true, fulfilled: true, amount: true, campaignId: true, donorName: true, donorPhone: true, harvest: { select: { year: true } } },
   });
   if (!pledge) return { ok: false, error: "Pledge not found." };
 
@@ -185,14 +185,33 @@ export async function recordPledgePayment(formData: FormData) {
 
   const { postLedgerToAccount } = await import("@/lib/data/accounts");
   await postLedgerToAccount(session.churchId, {
-    description: `Pledge payment - ${pledge.donorName}`,
-    category: "Pledge",
+    // Money pledged toward a harvest is harvest money: the accounts and a levy on Harvest must agree with the Harvest page.
+    ...(pledge.harvest
+      ? { description: `Harvest ${pledge.harvest.year} - pledge payment, ${pledge.donorName}`, category: "Harvest", fund: "Harvest" }
+      : { description: `Pledge payment - ${pledge.donorName}`, category: "Pledge", fund: "Pledges" }),
     amount: payment,
-    fund: "Pledges",
     accountId: String(formData.get("accountId") ?? "").trim() || null,
   });
 
   await audit(session, "create", "pledge-payment", `Payment ${payment} on ${pledge.donorName}'s pledge`, pledge.id);
+  revalidatePath("/app/pledges");
+  revalidatePath("/app/accounting");
+  revalidatePath("/app/harvest");
+  return { ok: true };
+}
+
+/** Say which harvest a pledge is for (or none). Its payments, past and future, then count toward that harvest. */
+export async function setPledgeHarvest(formData: FormData) {
+  const session = await requireManage("pledges");
+  if (session.isDemo) return { ok: false, error: "Read-only demo." };
+  const id = String(formData.get("id"));
+  const wanted = String(formData.get("harvestId") ?? "").trim() || null;
+  const harvest = wanted ? await db.harvest.findFirst({ where: { id: wanted, churchId: session.churchId }, select: { id: true, title: true, year: true } }) : null;
+  if (wanted && !harvest) return { ok: false, error: "Harvest not found." };
+  const pledge = await db.pledge.findFirst({ where: { id, churchId: session.churchId }, select: { id: true, donorName: true } });
+  if (!pledge) return { ok: false, error: "Pledge not found." };
+  await db.pledge.update({ where: { id: pledge.id }, data: { harvestId: harvest?.id ?? null } });
+  await audit(session, "update", "pledge", harvest ? `${pledge.donorName}'s pledge is now for ${harvest.title} ${harvest.year}` : `${pledge.donorName}'s pledge is no longer for a harvest`, pledge.id);
   revalidatePath("/app/pledges");
   revalidatePath("/app/harvest");
   return { ok: true };

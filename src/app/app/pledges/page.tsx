@@ -77,6 +77,8 @@ export default async function PledgesPage() {
         receiptTemplate={church?.pledgeReceiptTemplate ?? null}
         reminderTemplate={church?.pledgeReminderTemplate ?? null}
         accounts={accounts}
+        harvests={harvests.map((h) => ({ id: h.id, label: `${h.title} ${h.year}` }))}
+        canWrite={canEdit(session, "pledges")}
         isDemo={session.isDemo}
       />
     </div>

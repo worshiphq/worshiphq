@@ -42,6 +42,7 @@ export interface TitheRecord {
   receiptSent: boolean;
   phone: string | null;
   photoUrl: string | null;
+  isVisitor: boolean;
 }
 
 export interface WeekGroup {
@@ -97,7 +98,7 @@ export async function getTitheData(churchId: string, year: number, month: number
       ? db.gift.findMany({
           where: { churchId, fundId: titheFund.id, date: { gte: startOfMonth, lte: endOfMonth } },
           orderBy: { date: "desc" },
-          include: { person: { select: { firstName: true, lastName: true, phone: true, photoUrl: true } } },
+          include: { person: { select: { firstName: true, lastName: true, phone: true, photoUrl: true, status: true } } },
         })
       : [],
   ]);
@@ -119,6 +120,7 @@ export async function getTitheData(churchId: string, year: number, month: number
         receiptSent: g.receiptSent,
         phone: g.person?.phone ?? null,
         photoUrl: g.person?.photoUrl ?? null,
+        isVisitor: g.person?.status === "visitor",
       })),
       total: weekGifts.reduce((sum, g) => sum + Number(g.amount), 0),
     };

@@ -20,7 +20,7 @@ export interface PickerQuery {
   skip?: number;
 }
 
-export interface PickerOption { value: string; label: string; hint?: string; phone?: string | null; memberId?: string | null; photoUrl?: string | null }
+export interface PickerOption { value: string; label: string; hint?: string; phone?: string | null; memberId?: string | null; photoUrl?: string | null; isVisitor?: boolean }
 
 /**
  * The people to offer in a "choose a person" box: the top matches for what has been typed, by name, member ID, email or
@@ -42,7 +42,7 @@ export async function queryPickerPeople(churchId: string, search: string, q: Pic
     orderBy: [{ firstName: "asc" }, { lastName: "asc" }, { id: "asc" }],
     take: PICKER_LIMIT,
     skip: Math.max(0, Math.min(q.skip ?? 0, 5000)),
-    select: { id: true, firstName: true, lastName: true, phone: true, memberId: true, photoUrl: true },
+    select: { id: true, firstName: true, lastName: true, phone: true, memberId: true, photoUrl: true, status: true },
   });
   return people.map((p) => ({
     value: p.id,
@@ -51,6 +51,7 @@ export async function queryPickerPeople(churchId: string, search: string, q: Pic
     phone: p.phone,
     memberId: p.memberId,
     photoUrl: p.photoUrl,
+    isVisitor: p.status === "visitor",
   }));
 }
 

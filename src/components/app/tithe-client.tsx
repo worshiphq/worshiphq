@@ -1,12 +1,12 @@
 "use client";
 
 import { usePagedList } from "@/components/ui/list-pager";
-import { useState, useMemo, useEffect, useTransition } from "react";
+import { useState, useMemo, useEffect, useId, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import {
   Search, Plus, Trash2, Send, ChevronDown, ChevronRight,
   Download, Calendar, Smartphone, CreditCard, Banknote,
-  CheckCircle2, AlertCircle, Users, Receipt, Landmark,
+  CheckCircle2, AlertCircle, Users, Receipt, Landmark, UserPlus, Loader2,
 } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Modal } from "@/components/ui/modal";
@@ -17,19 +17,21 @@ import { StatCard } from "@/components/app/stat-card";
 import { useFeedback } from "@/components/ui/feedback";
 import { PastDateHint } from "@/components/app/past-date-hint";
 import { isPastDate } from "@/lib/past-records/shared";
-import { recordTitheBatch, recordGivingBatch, saveTitheTemplate, type TitheEntry } from "@/app/actions/giving";
+import { recordTitheBatch, recordGivingBatch, addGivingVisitor, saveTitheTemplate, type TitheEntry } from "@/app/actions/giving";
 import { AccountSelect, type AccountOption } from "@/components/app/account-select";
 import { CollectionForm } from "@/components/app/collection-form";
 import { useServicePicker } from "@/components/app/service-picker";
 import { Pencil, MessageSquare, X } from "lucide-react";
 import { Input, Label } from "@/components/ui/input";
+import { PhoneInput } from "@/components/ui/phone-input";
+import { isValidPhone, phoneValidityMessage } from "@/lib/phone";
 import { formatCurrency } from "@/config/brand";
 import { formatDate, cn } from "@/lib/utils";
 import type { WeekGroup } from "@/lib/data/giving";
 import { searchPickerPeople } from "@/app/actions/lists";
 
-/** A member offered by the server-side search in the recorder. */
-type TitheMember = { id: string; name: string; phone: string | null; memberId: string | null; photoUrl: string | null };
+/** A member or visitor offered by the server-side search in the recorder. */
+type TitheMember = { id: string; name: string; phone: string | null; memberId: string | null; photoUrl: string | null; isVisitor: boolean };
 
 import { matchesPerson } from "@/lib/search";
 const methods = ["MTN MoMo", "Telecel Cash", "AirtelTigo", "Card", "Bank", "Cash"] as const;
@@ -37,7 +39,8 @@ const methodIcon: Record<string, typeof Smartphone> = {
   "MTN MoMo": Smartphone, "Telecel Cash": Smartphone, AirtelTigo: Smartphone, Card: CreditCard, Bank: Landmark, Cash: Banknote,
 };
 
-type LocalEntry = { personId: string; name: string; amount: string; method: string; phone: string | null; photoUrl: string | null };
+/** `key` tells rows apart; a guest (not on the church's list) has no personId. */
+type LocalEntry = { key: string; personId: string | null; name: string; amount: string; method: string; phone: string | null; photoUrl: string | null; isVisitor: boolean };
 
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 
@@ -254,7 +257,7 @@ export function TitheClient({
 
       {tab === "record" && canWrite && <BatchRecorder key={fundType} fundType={fundType} activeFundName={activeFundName} accounts={accounts} />}
       {tithePopup && canWrite && (
-        <Modal open wide onClose={() => setTithePopup(false)} title="Record tithes" description={`Pick members, enter each amount, and they get an SMS receipt. Recorded for ${monthLabel}.`}>
+        <Modal open wide onClose={() => setTithePopup(false)} title="Record tithes" description={`Pick members or visitors, enter each amount, and they get an SMS receipt. Recorded for ${monthLabel}.`}>
           <BatchRecorder fundType="tithes" activeFundName="Tithes" accounts={accounts} bare onDone={() => setTithePopup(false)} />
         </Modal>
       )}
@@ -268,6 +271,7 @@ export function TitheClient({
 
 function BatchRecorder({ fundType, activeFundName, accounts, bare = false, onDone }: { fundType: string; activeFundName: string; accounts: AccountOption[]; bare?: boolean; onDone?: () => void }) {
   const router = useRouter();
+  const vid = useId();
   const [entries, setEntries] = useState<LocalEntry[]>([]);
   const [search, setSearch] = useState("");
   const [method, setMethod] = useState<string>("Cash");
@@ -297,12 +301,48 @@ function BatchRecorder({ fundType, activeFundName, accounts, bare = false, onDon
     setLooking(true);
     const t = setTimeout(() => {
       searchPickerPeople("giving", search.trim(), { who: "activeOrVisitor" })
-        .then((res) => { if (live) setFiltered(res.map((o) => ({ id: o.value, name: o.label, phone: o.phone ?? null, memberId: o.memberId ?? null, photoUrl: o.photoUrl ?? null }))); })
+        .then((res) => { if (live) setFiltered(res.map((o) => ({ id: o.value, name: o.label, phone: o.phone ?? null, memberId: o.memberId ?? null, photoUrl: o.photoUrl ?? null, isVisitor: !!o.isVisitor }))); })
         .catch(() => { if (live) setFiltered([]); })
         .finally(() => { if (live) setLooking(false); });
     }, search ? 300 : 0);
     return () => { live = false; clearTimeout(t); };
   }, [search, showList]);
+
+  // Someone who is not on the list: recorded by name only, unless they ask for the person to be saved as a visitor.
+  const [visitor, setVisitor] = useState<{ firstName: string; lastName: string; phone: string; save: boolean } | null>(null);
+  const [addingVisitor, setAddingVisitor] = useState(false);
+  const openVisitor = () => {
+    // What was typed in the search box is usually the name (or the number) of the person who was not found.
+    const typed = search.trim();
+    const isNumber = /^[+\d][\d\s\-()]*$/.test(typed);
+    const [first = "", ...rest] = isNumber ? [] : typed.split(/\s+/);
+    setVisitor({ firstName: first, lastName: rest.join(" "), phone: isNumber ? typed : "", save: false });
+    setShowList(false);
+  };
+  const saveVisitor = async () => {
+    if (!visitor || addingVisitor) return;
+    if (!visitor.firstName.trim()) { toast("Type the person's first name", "error"); return; }
+    if (visitor.phone && !isValidPhone(visitor.phone)) { toast(phoneValidityMessage(visitor.phone), "error"); return; }
+    if (!visitor.save) {
+      const name = `${visitor.firstName.trim()} ${visitor.lastName.trim()}`.trim();
+      setEntries((prev) => [...prev, { key: `guest-${Date.now()}`, personId: null, name, amount: "", method, phone: visitor.phone || null, photoUrl: null, isVisitor: false }]);
+      setVisitor(null);
+      setSearch("");
+      return;
+    }
+    setAddingVisitor(true);
+    try {
+      const res = await addGivingVisitor({ firstName: visitor.firstName, lastName: visitor.lastName, phone: visitor.phone, date });
+      if (!res.ok) { toast(res.error, "error"); return; }
+      setVisitor(null);
+      if (res.existing) toast(`${res.person.name} is already on your list, so we used that record`, "success");
+      addEntry({ ...res.person, memberId: null });
+    } catch {
+      toast("Could not add the visitor. Please try again.", "error");
+    } finally {
+      setAddingVisitor(false);
+    }
+  };
 
   const addEntry = (member: TitheMember) => {
     if (entries.some((e) => e.personId === member.id)) {
@@ -310,12 +350,14 @@ function BatchRecorder({ fundType, activeFundName, accounts, bare = false, onDon
       return;
     }
     setEntries((prev) => [...prev, {
+      key: member.id,
       personId: member.id,
       name: member.name,
       amount: "",
       method,
       phone: member.phone,
       photoUrl: member.photoUrl ?? null,
+      isVisitor: member.isVisitor,
     }]);
     setSearch("");
     setShowList(false);
@@ -342,7 +384,7 @@ function BatchRecorder({ fundType, activeFundName, accounts, bare = false, onDon
     showBusy(isTithe ? (sendReceipts ? "Recording tithes & sending receipts…" : "Recording tithes…") : `Recording ${activeFundName}…`);
     startTransition(async () => {
       const batch: TitheEntry[] = validEntries.map((e) => ({
-        personId: e.personId,
+        ...(e.personId ? { personId: e.personId } : { guest: { name: e.name, phone: e.phone } }),
         amount: Number(e.amount),
         method: e.method,
         accountId: accountId || null,
@@ -385,8 +427,8 @@ function BatchRecorder({ fundType, activeFundName, accounts, bare = false, onDon
           <h3 className="font-display text-lg font-semibold">Record {activeFundName}</h3>
           <p className="text-sm text-ink-muted">
             {fundType === "tithes"
-              ? "Select members, enter amounts, then send receipts via SMS."
-              : `Record ${activeFundName} per member below.`}
+              ? "Select members or visitors, enter amounts, then send receipts via SMS."
+              : `Record ${activeFundName} per person below.`}
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -409,7 +451,7 @@ function BatchRecorder({ fundType, activeFundName, accounts, bare = false, onDon
       {fundType === "tithes" && oldDate && (
         <label className="mb-4 flex cursor-pointer items-start gap-2.5 rounded-xl border border-line bg-surface-2 p-3 text-sm">
           <input type="checkbox" className="mt-0.5 accent-[var(--color-primary)]" checked={textOld} onChange={(e) => setTextOld(e.target.checked)} />
-          <span><span className="font-medium text-ink">Text each member a receipt</span><span className="block text-xs text-ink-muted">Off because this date is more than a week ago. Turning it on uses SMS credits.</span></span>
+          <span><span className="font-medium text-ink">Text each person a receipt</span><span className="block text-xs text-ink-muted">Off because this date is more than a week ago. Turning it on uses SMS credits.</span></span>
         </label>
       )}
 
@@ -430,8 +472,9 @@ function BatchRecorder({ fundType, activeFundName, accounts, bare = false, onDon
         </div>
       </div>
 
-      {/* Member search */}
-      <div className="relative mb-4" data-arrow-list>
+      {/* Member and visitor search */}
+      <div className="mb-4 flex flex-col gap-2 sm:flex-row">
+      <div className="relative min-w-0 flex-1" data-arrow-list>
         <div className="flex items-center gap-2 rounded-xl border border-line bg-surface px-3.5 py-2.5 focus-within:border-primary/60 focus-within:ring-2 focus-within:ring-primary/30">
           <Search className="size-4 text-ink-faint" />
           <input
@@ -439,8 +482,8 @@ function BatchRecorder({ fundType, activeFundName, accounts, bare = false, onDon
             onChange={(e) => { setSearch(e.target.value); setShowList(true); }}
             onFocus={() => setShowList(true)}
             placeholder="Search by name, phone or member ID…"
-            aria-label="Search members by name, phone or member ID"
-            className="flex-1 bg-transparent text-sm outline-none placeholder:text-ink-faint"
+            aria-label="Search members and visitors by name, phone or member ID"
+            className="min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-ink-faint"
           />
         </div>
         {showList && (
@@ -448,7 +491,14 @@ function BatchRecorder({ fundType, activeFundName, accounts, bare = false, onDon
             <div className="fixed inset-0 z-10" onClick={() => setShowList(false)} />
             <div className="absolute left-0 right-0 top-full z-20 mt-1 max-h-60 overflow-y-auto overscroll-contain rounded-xl border border-line bg-surface shadow-xl">
               {filtered.length === 0 ? (
-                <div className="p-4 text-center text-sm text-ink-faint">{looking ? "Searching…" : "No members found"}</div>
+                <div className="p-4 text-center text-sm text-ink-faint">
+                  {looking ? "Searching…" : (
+                    <>
+                      <p>Nobody found</p>
+                      <Button type="button" size="sm" variant="secondary" className="mt-2 max-w-full" onClick={openVisitor}><UserPlus /> Not on the list? Add them</Button>
+                    </>
+                  )}
+                </div>
               ) : filtered.map((m) => (
                 <button
                   key={m.id}
@@ -461,7 +511,7 @@ function BatchRecorder({ fundType, activeFundName, accounts, bare = false, onDon
                 >
                   <Avatar name={m.name} src={m.photoUrl ?? undefined} size="sm" />
                   <div className="min-w-0 flex-1">
-                    <div className="font-medium">{m.name}</div>
+                    <div className="flex items-center gap-2 font-medium"><span className="truncate">{m.name}</span>{m.isVisitor && <Badge variant="warning">Visitor</Badge>}</div>
                     {m.phone && <div className="text-xs text-ink-faint">{m.phone}</div>}
                   </div>
                   {entries.some((e) => e.personId === m.id) ? (
@@ -475,6 +525,29 @@ function BatchRecorder({ fundType, activeFundName, accounts, bare = false, onDon
           </>
         )}
       </div>
+        <Button type="button" variant="secondary" onClick={openVisitor} disabled={!!visitor}><UserPlus /> Not on the list</Button>
+      </div>
+
+      {/* Someone not on the list */}
+      {visitor && (
+        <div className="mb-4 rounded-xl border border-primary/20 bg-primary/5 p-4" onKeyDown={(e) => { if (e.key === "Enter" && e.target instanceof HTMLInputElement) { e.preventDefault(); saveVisitor(); } }}>
+          <h4 className="text-sm font-semibold">Someone not on your list</h4>
+          <p className="mb-3 mt-0.5 text-xs text-ink-muted">For example, a relative who brought their tithe here. Only the giving is recorded, they are not registered.</p>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div><Label htmlFor={`${vid}-first`}>First name</Label><Input id={`${vid}-first`} autoFocus value={visitor.firstName} onChange={(e) => setVisitor((v) => v && { ...v, firstName: e.target.value })} placeholder="Kwame" /></div>
+            <div><Label htmlFor={`${vid}-last`}>Last name (optional)</Label><Input id={`${vid}-last`} value={visitor.lastName} onChange={(e) => setVisitor((v) => v && { ...v, lastName: e.target.value })} placeholder="Mensah" /></div>
+            <div className="sm:col-span-2"><Label htmlFor={`${vid}-phone`}>{fundType === "tithes" ? "Phone (for the receipt)" : "Phone (optional)"}</Label><PhoneInput id={`${vid}-phone`} value={visitor.phone} onChange={(phone) => setVisitor((v) => v && { ...v, phone })} /></div>
+          </div>
+          <label className="mt-3 flex cursor-pointer items-start gap-2.5 text-sm">
+            <input type="checkbox" className="mt-0.5 accent-[var(--color-primary)]" checked={visitor.save} onChange={(e) => setVisitor({ ...visitor, save: e.target.checked })} />
+            <span><span className="font-medium text-ink">Also save them as a visitor</span><span className="block text-xs text-ink-muted">Adds them to Visitors with a follow-up task.</span></span>
+          </label>
+          <div className="mt-3 flex gap-2">
+            <Button type="button" size="sm" onClick={saveVisitor} disabled={addingVisitor}>{addingVisitor ? <><Loader2 className="animate-spin" /> Saving visitor…</> : "Add to list"}</Button>
+            <Button type="button" size="sm" variant="ghost" onClick={() => setVisitor(null)} disabled={addingVisitor}>Cancel</Button>
+          </div>
+        </div>
+      )}
 
       {/* Entries list */}
       {entries.length > 0 && (
@@ -482,10 +555,10 @@ function BatchRecorder({ fundType, activeFundName, accounts, bare = false, onDon
           {entries.map((entry, idx) => {
             const Icon = methodIcon[entry.method] ?? Banknote;
             return (
-              <div key={entry.personId} className="flex flex-wrap items-center gap-3 rounded-xl border border-line bg-surface-2/50 px-3 py-3 sm:flex-nowrap sm:px-4">
+              <div key={entry.key} className="flex flex-wrap items-center gap-3 rounded-xl border border-line bg-surface-2/50 px-3 py-3 sm:flex-nowrap sm:px-4">
                 <Avatar name={entry.name} src={entry.photoUrl ?? undefined} size="sm" />
                 <div className="min-w-0 flex-1">
-                  <div className="text-sm font-medium">{entry.name}</div>
+                  <div className="flex items-center gap-2 text-sm font-medium"><span className="truncate">{entry.name}</span>{entry.isVisitor && <Badge variant="warning">Visitor</Badge>}{!entry.personId && <Badge>Guest</Badge>}</div>
                   {entry.phone && <div className="text-xs text-ink-faint">{entry.phone}</div>}
                 </div>
                 <div className="flex w-full items-center gap-2 sm:w-auto">
@@ -560,7 +633,7 @@ function BatchRecorder({ fundType, activeFundName, accounts, bare = false, onDon
         <div className="rounded-xl border-2 border-dashed border-line p-8 text-center">
           <Users className="mx-auto mb-3 size-10 text-ink-faint" />
           <p className="text-sm font-medium text-ink-muted">No entries yet</p>
-          <p className="mt-1 text-xs text-ink-faint">Search and select members above to start recording tithes</p>
+          <p className="mt-1 text-xs text-ink-faint">Search for members or visitors above, or choose Not on the list</p>
         </div>
       )}
     </Card>
@@ -638,7 +711,7 @@ function WeeklyRecords({ weeks }: { weeks: WeekGroup[] }) {
                   <div key={r.id} className="flex items-center gap-3 px-5 py-3">
                     <Avatar name={r.donorName} src={r.photoUrl ?? undefined} size="sm" />
                     <div className="min-w-0 flex-1">
-                      <div className="text-sm font-medium">{r.donorName}</div>
+                      <div className="flex items-center gap-2 text-sm font-medium"><span className="truncate">{r.donorName}</span>{r.isVisitor && <Badge variant="warning">Visitor</Badge>}{!r.personId && r.donorName !== "Anonymous" && <Badge>Guest</Badge>}</div>
                       <div className="flex items-center gap-1.5 text-xs text-ink-faint">
                         <Icon className="size-3" /> {r.method} · {formatDate(r.date)}
                       </div>

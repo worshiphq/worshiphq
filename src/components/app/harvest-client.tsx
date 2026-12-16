@@ -5,6 +5,7 @@ import { PhoneInput } from "@/components/ui/phone-input";
 import { useState, useMemo, useEffect, useTransition } from "react";
 import { searchPickerPeople } from "@/app/actions/lists";
 import { useRouter } from "next/navigation";
+import Link from "@/components/ui/app-link";
 import {
   Search, Plus, Trash2, Pencil, Send, Download, Calendar, Settings2,
   Smartphone, CreditCard, Banknote, Users, UserPlus,
@@ -55,8 +56,9 @@ export function HarvestClient({
   year,
   accounts = [],
   canWrite,
+  openPledges = [],
   harvestTemplate,
-}: HarvestData & { year: number; accounts?: AccountOption[]; canWrite: boolean; harvestTemplate: string | null }) {
+}: HarvestData & { year: number; accounts?: AccountOption[]; canWrite: boolean; openPledges?: OpenPledge[]; harvestTemplate: string | null }) {
   const [tab, setTab] = useState<"record" | "contributions" | "report">(harvest ? "contributions" : "record");
   const [selectedYear, setSelectedYear] = useState(year);
   const currentYear = new Date().getFullYear();
@@ -135,7 +137,7 @@ export function HarvestClient({
         <>
           <HarvestEditBar harvest={harvest} year={year} />
           <HarvestTemplateEditor template={harvestTemplate} />
-          <RecordModeSwitch year={year} accounts={accounts} harvestDate={harvest.date} />
+          <RecordModeSwitch year={year} accounts={accounts} harvestDate={harvest.date} openPledges={openPledges} />
         </>
       )}
       {tab === "contributions" && <ContributionsList contributions={contributions} canWrite={canWrite} />}
@@ -289,7 +291,7 @@ function HarvestTemplateEditor({ template }: { template: string | null }) {
 
 /* ────── Record: named contributions or a counted total ────── */
 
-function RecordModeSwitch({ year, accounts, harvestDate }: { year: number; accounts: AccountOption[]; harvestDate: string | null }) {
+function RecordModeSwitch({ year, accounts, harvestDate, openPledges }: { year: number; accounts: AccountOption[]; harvestDate: string | null; openPledges: OpenPledge[] }) {
   const [mode, setMode] = useState<"named" | "total">("named");
   return (
     <div className="space-y-3">
@@ -312,7 +314,7 @@ function RecordModeSwitch({ year, accounts, harvestDate }: { year: number; accou
         ))}
       </div>
       {mode === "named" ? (
-        <ContributionRecorder year={year} accounts={accounts} />
+        <ContributionRecorder year={year} accounts={accounts} openPledges={openPledges} />
       ) : (
         <TotalRecorder year={year} accounts={accounts} harvestDate={harvestDate} />
       )}
@@ -414,10 +416,13 @@ function TotalRecorder({ year, accounts, harvestDate }: { year: number; accounts
   );
 }
 
+/** A pledge toward this harvest that is not fully paid yet. */
+type OpenPledge = { personId: string | null; name: string; owed: number };
+
 /** A member offered by the server-side search in the recorder. */
 type HarvestMember = { id: string; name: string; phone: string | null; photoUrl: string | null };
 
-function ContributionRecorder({ year, accounts }: { year: number; accounts: AccountOption[] }) {
+function ContributionRecorder({ year, accounts, openPledges }: { year: number; accounts: AccountOption[]; openPledges: OpenPledge[] }) {
   const router = useRouter();
   const [entries, setEntries] = useState<LocalEntry[]>([]);
   const [search, setSearch] = useState("");
@@ -444,6 +449,8 @@ function ContributionRecorder({ year, accounts }: { year: number; accounts: Acco
     }, search ? 300 : 0);
     return () => { live = false; clearTimeout(t); };
   }, [search, showList]);
+
+  const owes = (e: LocalEntry) => openPledges.find((p) => (p.personId ? p.personId === e.personId : p.name.trim().toLowerCase() === e.name.trim().toLowerCase()));
 
   const addMember = (m: HarvestMember) => {
     setEntries((prev) => [...prev, {
@@ -600,6 +607,11 @@ function ContributionRecorder({ year, accounts }: { year: number; accounts: Acco
                   </Badge>
                 </div>
                 {entry.phone && <div className="text-xs text-ink-faint">{entry.phone}</div>}
+                {owes(entry) && (
+                  <p className="mt-1 text-xs text-warning">
+                    Has a pledge with {formatCurrency(owes(entry)!.owed, { decimals: true })} left to pay. If this money is for the pledge, record it in <Link href="/app/pledges" className="font-semibold underline">Pledges</Link> instead. It shows here by itself.
+                  </p>
+                )}
               </div>
               <div className="flex items-center gap-2">
                 <div className="relative">
@@ -776,6 +788,7 @@ function ContributionsList({ contributions, canWrite }: { contributions: Harvest
                 <div className="flex items-center gap-2">
                   <span className="text-sm font-medium">{c.donorName}</span>
                   <DonorBadge type={c.donorType} />
+                  {c.fromPledge && <Badge variant="info" className="text-[10px]">Pledge payment</Badge>}
                 </div>
                 <div className="flex flex-wrap items-center gap-1.5 text-xs text-ink-faint">
                   <Icon className="size-3" /> {c.method} · {formatDate(c.date)}
@@ -788,7 +801,8 @@ function ContributionsList({ contributions, canWrite }: { contributions: Harvest
                   <div className="text-sm font-semibold text-success">{formatCurrency(c.amount, { decimals: true })}</div>
                   {c.receiptSent && <div className="flex items-center gap-1 text-xs text-success"><CheckCircle2 className="size-3" /> Sent</div>}
                 </div>
-                {canWrite && !isDeleting && (
+                {c.fromPledge && <Link href="/app/pledges" className="text-xs font-semibold text-primary hover:underline">Pledges</Link>}
+                {canWrite && !c.fromPledge && !isDeleting && (
                   <div className="flex items-center gap-1">
                     <button onClick={() => startEdit(c)} title="Edit contribution"
                       className="grid size-7 place-items-center rounded-lg text-ink-faint hover:bg-primary/10 hover:text-primary">

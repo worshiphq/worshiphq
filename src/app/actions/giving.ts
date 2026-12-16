@@ -209,11 +209,84 @@ export interface BatchOptions {
 }
 
 export interface TitheEntry {
-  personId: string;
+  /** Who gave, when they are on the church's list. Left out for a guest. */
+  personId?: string | null;
+  /** Someone who is not on the list and does not want to be (a relative passing through, say): the gift keeps the name, nobody is registered. */
+  guest?: { name: string; phone?: string | null } | null;
   amount: number;
   method: string;
   /** Optional account the whole batch is banked into (else the default). */
   accountId?: string | null;
+}
+
+/**
+ * Add a first-time visitor while recording tithes or another named gift. They become a visitor like any other: on the
+ * Visitors list, with a follow-up task. Someone already on the list is never added twice: the same first name with the
+ * same phone is that person, and the same full name with nothing to tell them apart is sent back to the search.
+ */
+export async function addGivingVisitor(input: { firstName: string; lastName?: string; phone?: string; date?: string }) {
+  const session = await requireSession();
+  assertCanWrite(session, "giving");
+  const clean = (v: unknown, max: number) => String(v ?? "").trim().replace(/\s+/g, " ").slice(0, max);
+  const firstName = clean(input.firstName, 60);
+  const lastName = clean(input.lastName, 60);
+  const phone = clean(input.phone, 25);
+  if (!firstName) return { ok: false as const, error: "Type the visitor's first name." };
+  if (phone) {
+    const { isValidPhone, phoneValidityMessage } = await import("@/lib/phone");
+    if (!isValidPhone(phone)) return { ok: false as const, error: phoneValidityMessage(phone) };
+  }
+
+  const select = { id: true, firstName: true, lastName: true, phone: true, photoUrl: true, status: true } as const;
+  const same = (v: string) => ({ equals: v, mode: "insensitive" as const });
+  const out = (p: { id: string; firstName: string; lastName: string; phone: string | null; photoUrl: string | null; status: string }, existing: boolean) =>
+    ({ ok: true as const, existing, person: { id: p.id, name: `${p.firstName} ${p.lastName}`.trim(), phone: p.phone, photoUrl: p.photoUrl, isVisitor: p.status === "visitor" } });
+
+  if (phone) {
+    const { idsByPhone, phoneKeyOf } = await import("@/lib/data/person-search");
+    const found = await db.person.findFirst({
+      where: { churchId: session.churchId, id: { in: await idsByPhone(session.churchId, phoneKeyOf(phone)) }, firstName: same(firstName), status: { in: ["active", "visitor"] } },
+      select,
+    });
+    if (found) return out(found, true);
+  } else if (await db.person.findFirst({ where: { churchId: session.churchId, firstName: same(firstName), lastName: same(lastName), status: { in: ["active", "visitor"] } }, select: { id: true } })) {
+    return { ok: false as const, error: `${`${firstName} ${lastName}`.trim()} is already on your list. Search for the name and pick them, or add a phone number if this is someone else.` };
+  }
+
+  const visitDate = input.date && YMD.test(input.date) ? formDate(input.date) : new Date();
+  const { person, visitor } = await db.$transaction(async (tx) => {
+    const person = await tx.person.create({ data: { churchId: session.churchId, firstName, lastName, phone: phone || null, status: "visitor" }, select });
+    const visitor = await tx.visitor.create({ data: { churchId: session.churchId, personId: person.id, firstName, lastName, phone: phone || null, visitDate, lastVisit: visitDate }, select: { id: true } });
+    return { person, visitor };
+  });
+
+  const name = `${firstName} ${lastName}`.trim();
+  await logAudit({ churchId: session.churchId, userId: session.userId, action: "create", entity: "visitor", entityId: visitor.id, detail: `Added visitor ${name} while recording giving` });
+  // Catching up on old records must not fill the follow-up list with people who came long ago.
+  if (Date.now() - visitDate.getTime() <= 8 * 86400000) {
+    const { createAutoFollowUp } = await import("@/lib/follow-ups/auto");
+    await createAutoFollowUp({ churchId: session.churchId, type: "new_visitor", visitorId: visitor.id, title: `Follow up with visitor ${name}`, note: "Added while recording giving.", dueInDays: 2 });
+  }
+  revalidatePath("/app/visitors");
+  return out(person, false);
+}
+
+type Giver = { id: string | null; name: string; phone: string | null };
+/** Who each entry is from: a person of this church, or a guest by name only. Null when neither can be found. */
+async function giversFor(churchId: string, entries: TitheEntry[]): Promise<(Giver | null)[]> {
+  const ids = entries.flatMap((e) => (e.personId ? [e.personId] : []));
+  const people = ids.length ? await db.person.findMany({ where: { id: { in: ids }, churchId }, select: { id: true, firstName: true, lastName: true, phone: true } }) : [];
+  const byId = new Map(people.map((p) => [p.id, p]));
+  const { isValidPhone } = await import("@/lib/phone");
+  return entries.map((e) => {
+    if (e.personId) {
+      const p = byId.get(e.personId);
+      return p ? { id: p.id, name: `${p.firstName} ${p.lastName}`.trim(), phone: p.phone } : null;
+    }
+    const name = String(e.guest?.name ?? "").trim().replace(/\s+/g, " ").slice(0, 120);
+    const phone = String(e.guest?.phone ?? "").trim().slice(0, 25);
+    return name ? { id: null, name, phone: isValidPhone(phone) ? phone : null } : null;
+  });
 }
 
 export async function recordGivingBatch(fundName: string, entries: TitheEntry[], opts: BatchOptions = {}) {
@@ -228,11 +301,7 @@ export async function recordGivingBatch(fundName: string, entries: TitheEntry[],
     (await db.fund.findFirst({ where: { churchId: session.churchId, name: { equals: fundName, mode: "insensitive" } } })) ??
     (await db.fund.create({ data: { churchId: session.churchId, name: fundName } }));
 
-  const people = await db.person.findMany({
-    where: { id: { in: entries.map((e) => e.personId) }, churchId: session.churchId },
-    select: { id: true, firstName: true, lastName: true, phone: true },
-  });
-  const personMap = new Map(people.map((p) => [p.id, p]));
+  const givers = await giversFor(session.churchId, entries);
 
   const { resolveAccountId } = await import("@/lib/data/accounts");
   const batchNotBanked = entries[0]?.accountId === "none";
@@ -241,16 +310,16 @@ export async function recordGivingBatch(fundName: string, entries: TitheEntry[],
   const serviceIncomeId = await serviceLinkFor(session, opts.date, opts.service);
 
   let recorded = 0;
-  for (const entry of entries) {
-    const person = personMap.get(entry.personId);
-    if (!person) continue;
+  for (const [i, entry] of entries.entries()) {
+    const giver = givers[i];
+    if (!giver) continue;
     const method = METHOD_FROM_LABEL[entry.method] ?? "Cash";
     await db.gift.create({
       data: {
         churchId: session.churchId,
         branchId: session.branchId ?? undefined,
-        personId: person.id,
-        donorName: `${person.firstName} ${person.lastName}`,
+        personId: giver.id,
+        donorName: giver.name,
         fundId: fund.id,
         ...(batchAccountId ? { accountId: batchAccountId } : {}),
         pendingDeposit: batchNotBanked,
@@ -290,17 +359,13 @@ export async function recordTitheBatch(entries: TitheEntry[], opts: BatchOptions
   // Catching up on old tithes must not text everyone a receipt (and spend credits) unless they ask for it.
   const sendReceipts = opts.sendReceipts ?? Date.now() - batchDate.getTime() <= 8 * 86400000;
 
-  const [people, church] = await Promise.all([
-    db.person.findMany({
-      where: { id: { in: entries.map((e) => e.personId) }, churchId: session.churchId },
-      select: { id: true, firstName: true, lastName: true, phone: true },
-    }),
+  const [givers, church] = await Promise.all([
+    giversFor(session.churchId, entries),
     db.church.findUnique({
       where: { id: session.churchId },
       select: { name: true, titheReceiptTemplate: true },
     }),
   ]);
-  const personMap = new Map(people.map((p) => [p.id, p]));
 
   const defaultTemplate = "Dear {name}, your Tithe of GHS {amount} has been received by {church}. God Bless You for paying your Tithes to the Lord. Malachi 3:10 Shalom!";
   const template = church?.titheReceiptTemplate || defaultTemplate;
@@ -309,18 +374,18 @@ export async function recordTitheBatch(entries: TitheEntry[], opts: BatchOptions
   let smsSent = 0;
   let insufficientCredits = false;
 
-  for (const entry of entries) {
-    const person = personMap.get(entry.personId);
-    if (!person) continue;
+  for (const [i, entry] of entries.entries()) {
+    const giver = givers[i];
+    if (!giver) continue;
 
     const method = METHOD_FROM_LABEL[entry.method] ?? "Cash";
-    const donorName = `${person.firstName} ${person.lastName}`;
+    const donorName = giver.name;
 
     const gift = await db.gift.create({
       data: {
         churchId: session.churchId,
         branchId: session.branchId ?? undefined,
-        personId: person.id,
+        personId: giver.id,
         donorName,
         fundId: titheFund.id,
         ...(batchAccountId ? { accountId: batchAccountId } : {}),
@@ -334,13 +399,13 @@ export async function recordTitheBatch(entries: TitheEntry[], opts: BatchOptions
     });
     recorded++;
 
-    if (sendReceipts && person.phone && !insufficientCredits) {
+    if (sendReceipts && giver.phone && !insufficientCredits) {
       const amountStr = entry.amount.toLocaleString("en-GH", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
       const msg = template
         .replace(/\{name\}/gi, donorName)
         .replace(/\{amount\}/gi, amountStr)
         .replace(/\{church\}/gi, church?.name ?? "your church");
-      const smsResult = await sendChurchSms(session.churchId, person.phone, msg, { note: "Tithe receipt" });
+      const smsResult = await sendChurchSms(session.churchId, giver.phone, msg, { note: "Tithe receipt" });
       if (smsResult.ok) {
         smsSent++;
         await db.gift.update({ where: { id: gift.id }, data: { receiptSent: true } });

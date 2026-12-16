@@ -13,6 +13,7 @@ export interface PledgeListRow {
   fulfilled: number;
   dueAt: string | null;
   campaignName: string | null;
+  harvestId: string | null;
   harvestLabel: string | null;
   notes: string | null;
   payments: { id: string; amount: number; method: string; note: string | null; date: string }[];
@@ -56,6 +57,7 @@ export async function queryPledges(churchId: string, search: string, pageWanted:
     fulfilled: Number(p.fulfilled),
     dueAt: p.dueAt?.toISOString() ?? null,
     campaignName: p.campaign?.name ?? null,
+    harvestId: p.harvestId,
     harvestLabel: p.harvest ? `${p.harvest.title} ${p.harvest.year}` : null,
     notes: p.notes,
     payments: p.payments.map((pay) => ({

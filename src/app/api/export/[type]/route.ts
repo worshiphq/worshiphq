@@ -146,10 +146,12 @@ export async function GET(_req: NextRequest, ctx: RouteContext<"/api/export/[typ
     reportTitle = `Harvest ${hYear}`;
     subtitle = harvest ? harvest.title : "";
     headers = ["Date", "Name", "Type", "Phone", "Amount (GHS)", "Method"];
-    if (!harvest || harvest.contributions.length === 0) {
+    // Payments on pledges toward this harvest count too (they are kept in Pledges).
+    const pledgePaid = harvest ? await (await import("@/lib/data/harvest")).harvestPledgePayments(churchId, harvest.id) : [];
+    if (!harvest || harvest.contributions.length + pledgePaid.length === 0) {
       rows = [];
     } else {
-      const total = harvest.contributions.reduce((s, c) => s + Number(c.amount), 0);
+      const total = [...harvest.contributions, ...pledgePaid].reduce((s, c) => s + Number(c.amount), 0);
       rows = [
         ...harvest.contributions.map((c) => [
           fmtDate(c.date),
@@ -158,6 +160,7 @@ export async function GET(_req: NextRequest, ctx: RouteContext<"/api/export/[typ
           c.donorPhone ?? "",
           Number(c.amount).toFixed(2), c.method,
         ]),
+        ...pledgePaid.map((p) => [fmtDate(p.date), `${p.pledge.donorName} (pledge payment)`, p.pledge.donorType, p.pledge.donorPhone ?? "", Number(p.amount).toFixed(2), p.method]),
         [],
         ["", "", "", "TOTAL", total.toFixed(2), ""],
         ["", "", "", `${harvest.title} ${hYear}`, "", ""],
